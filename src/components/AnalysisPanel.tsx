@@ -8,7 +8,7 @@ import { estimatePerformance, applyRatingOffset, type PerformanceEstimate } from
 import { queryTablebase, countPiecesOnBoard, type TablebaseEvaluation } from "../services/tablebaseService";
 import { ENGINE_HELP_LOCKED_MESSAGE } from "../engine/engineHelpLock";
 import { reviewKeyStep } from "../services/reviewKeys";
-import { queryLiveOpening, isBookMove, type CloudOpeningResponse } from "../services/cloudOpeningService";
+import { queryLiveOpening, isBookMove, type BookResult } from "../services/cloudOpeningService";
 import {
   Copy,
   Check,
@@ -31,6 +31,7 @@ import {
   ShieldCheck,
   Globe,
   Loader2,
+  AlertCircle,
 } from "lucide-react";
 
 interface AnalysisPanelProps {
@@ -119,7 +120,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   // Tablebase & Opening Book state (Phase 2)
   // Lookups are stored with the FEN they belong to; "loading" and "stale" are derived from that.
   const [tablebaseResult, setTablebaseResult] = useState<{ fen: string; data: TablebaseEvaluation | null } | null>(null);
-  const [cloudResult, setCloudResult] = useState<{ fen: string; data: CloudOpeningResponse | null } | null>(null);
+  const [cloudResult, setCloudResult] = useState<{ fen: string; result: BookResult } | null>(null);
   const [previewResetPly, setPreviewResetPly] = useState(selectedPly);
 
   const moveListRef = useRef<HTMLDivElement>(null);
@@ -141,7 +142,8 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   const wantsCloud = !locked && !!selectedMove && selectedMove.moveNumber <= 15;
   const tablebaseData = wantsTablebase && tablebaseResult?.fen === lookupFen ? tablebaseResult.data : null;
   const isLoadingTablebase = wantsTablebase && tablebaseResult?.fen !== lookupFen;
-  const cloudOpeningData = wantsCloud && cloudResult?.fen === lookupFen ? cloudResult.data : null;
+  const cloudBook = wantsCloud && cloudResult?.fen === lookupFen ? cloudResult.result : null;
+  const cloudOpeningData = cloudBook?.status === "ok" ? cloudBook.data : null;
   const isLoadingCloudOpening = wantsCloud && cloudResult?.fen !== lookupFen;
 
   // Query Syzygy Tablebase or Cloud Opening Book for the selected move
@@ -154,7 +156,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
     }
     if (wantsCloud) {
       queryLiveOpening(lookupFen).then((co) => {
-        if (!isCancelled) setCloudResult({ fen: lookupFen, data: co.status === "ok" ? co.data : null });
+        if (!isCancelled) setCloudResult({ fen: lookupFen, result: co });
       });
     }
     return () => {
@@ -827,6 +829,30 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                     </div>
                   </>
                 )}
+              </div>
+            )}
+
+            {/* Book status line: reserved while the lookup is pending, empty or failed, so the panel does not jump */}
+            {wantsCloud && !(cloudOpeningData && cloudOpeningData.moves.length > 0) && (
+              <div
+                role="status"
+                className="min-h-8 px-1 flex items-start gap-1.5 text-[10px] leading-snug text-slate-400"
+              >
+                {isLoadingCloudOpening ? (
+                  <>
+                    <Loader2 className="w-3 h-3 mt-px shrink-0 animate-spin text-sky-400" />
+                    <span>Checking the Lichess masters book...</span>
+                  </>
+                ) : cloudBook?.status === "error" ? (
+                  <>
+                    <AlertCircle className="w-3 h-3 mt-px shrink-0 text-amber-400" />
+                    <span>
+                      <span className="text-amber-400">Opening book unavailable.</span> {cloudBook.message}
+                    </span>
+                  </>
+                ) : cloudBook ? (
+                  <span>No Lichess masters games reach this position.</span>
+                ) : null}
               </div>
             )}
 
