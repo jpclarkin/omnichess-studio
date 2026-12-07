@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import type { GameAnalysisReport, AnalyzedMove, MoveGrade, EngineCandidateLine } from "../types/chess";
 import { estimatePerformance, applyRatingOffset, type PerformanceEstimate } from "../engine/performanceModel";
 import { queryTablebase, countPiecesOnBoard, type TablebaseEvaluation } from "../services/tablebaseService";
-import { queryLiveOpening, type CloudOpeningResponse } from "../services/cloudOpeningService";
+import { queryLiveOpening, isBookMove, type CloudOpeningResponse } from "../services/cloudOpeningService";
 import {
   Copy,
   Check,
@@ -145,7 +145,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
     }
     if (wantsCloud) {
       queryLiveOpening(lookupFen).then((co) => {
-        if (!isCancelled) setCloudResult({ fen: lookupFen, data: co });
+        if (!isCancelled) setCloudResult({ fen: lookupFen, data: co.status === "ok" ? co.data : null });
       });
     }
     return () => {
@@ -760,12 +760,12 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                   <div className="flex items-center gap-1.5">
                     <Globe className="w-3.5 h-3.5 text-sky-400" />
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
-                      Master Opening Book
+                      Master Opening Book (Lichess masters)
                     </span>
                     {isLoadingCloudOpening && <Loader2 className="w-3 h-3 animate-spin text-sky-400" />}
                   </div>
 
-                  {cloudOpeningData.moves.some((m) => m.san === selectedMove.san) ? (
+                  {isBookMove(cloudOpeningData, { san: selectedMove.san, uci: selectedMove.uci }) ? (
                     <span className="text-[9px] bg-emerald-950/80 text-emerald-300 border border-emerald-500/40 px-1.5 py-0.2 rounded font-mono font-semibold flex items-center gap-1">
                       <CheckCircle2 className="w-2.5 h-2.5" />
                       Book Move
@@ -797,20 +797,15 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                           {isPlayedInGame && (
                             <span className="text-[9px] text-emerald-400 font-mono">(Played)</span>
                           )}
-                          {m.gamesCount && (
-                            <span className="text-[10px] text-slate-500 font-mono">
-                              ({m.gamesCount.toLocaleString()} games)
-                            </span>
-                          )}
+                          <span className="text-[10px] text-slate-500 font-mono">
+                            ({m.games.toLocaleString()} games)
+                          </span>
                         </div>
 
                         <div className="flex items-center gap-2 font-mono text-[11px]">
-                          <span className="text-slate-300">{m.evalDisplay}</span>
-                          {m.winrate !== undefined && (
-                            <span className="text-[10px] text-emerald-400 bg-emerald-950/60 px-1.5 py-0.2 rounded border border-emerald-500/30">
-                              {m.winrate}% W
-                            </span>
-                          )}
+                          <span className="text-[10px] text-slate-300" title="White wins / draws / Black wins">
+                            {m.whitePct}% / {m.drawPct}% / {m.blackPct}%
+                          </span>
                           <button
                             type="button"
                             onClick={(e) => {
