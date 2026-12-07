@@ -292,3 +292,21 @@ export function orderDrills(drills: MistakeExample[], progress: Record<string, D
     return b.winDrop - a.winDrop;
   });
 }
+
+/**
+ * The drill to show. The list is rebuilt whenever games or the plan change (background
+ * analysis keeps saving games), so an index into it can drift onto a different drill
+ * mid-attempt. The drill the user is on is therefore pinned by id; the index is only the
+ * starting point before anything is pinned or if the pinned drill no longer exists.
+ */
+export function currentDrill(drills: MistakeExample[], pinnedId: string | null, startIdx = 0): MistakeExample | null {
+  if (!drills.length) return null;
+  return drills.find((d) => d.id === pinnedId) ?? drills[startIdx % drills.length];
+}
+
+/** Id of the drill after `currentId` (wrapping); the first drill if `currentId` is gone. */
+export function nextDrillId(drills: MistakeExample[], currentId: string | null): string | null {
+  if (!drills.length) return null;
+  const i = drills.findIndex((d) => d.id === currentId);
+  return drills[(i + 1) % drills.length].id;
+}
