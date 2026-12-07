@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
-import type { GameAnalysisReport, AnalyzedMove, MoveGrade, EngineCandidateLine } from "../types/chess";
+import type { GameAnalysisReport, AnalyzedMove, EngineCandidateLine } from "../types/chess";
+import { displayGrade, type DisplayGrade } from "../engine/gradeDisplay";
 import { estimatePerformance, applyRatingOffset, type PerformanceEstimate } from "../engine/performanceModel";
 import { queryTablebase, countPiecesOnBoard, type TablebaseEvaluation } from "../services/tablebaseService";
 import { queryLiveOpening, isBookMove, type CloudOpeningResponse } from "../services/cloudOpeningService";
@@ -308,10 +309,12 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
     }
   };
 
-  const gradeInfo: Record<MoveGrade, { label: string; badgeClass: string; dotClass: string; glyph: string }> = {
+  const gradeInfo: Record<DisplayGrade, { label: string; badgeClass: string; dotClass: string; glyph: string }> = {
     brilliant: { label: "Brilliant", badgeClass: "bg-cyan-950/80 text-cyan-300 border-cyan-500/60", dotClass: "bg-cyan-400", glyph: "!!" },
     great: { label: "Great", badgeClass: "bg-sky-950/80 text-sky-300 border-sky-500/60", dotClass: "bg-sky-400", glyph: "!" },
     best: { label: "Best", badgeClass: "bg-emerald-950/80 text-emerald-300 border-emerald-500/60", dotClass: "bg-emerald-400", glyph: "★" },
+    // Display-only: stored "best" for a move the engine did not rank first (see engine/gradeDisplay.ts).
+    excellent: { label: "Excellent", badgeClass: "bg-teal-950/80 text-teal-300 border-teal-500/60", dotClass: "bg-teal-400", glyph: "✓✓" },
     good: { label: "Good", badgeClass: "bg-slate-800 text-slate-300 border-slate-600", dotClass: "bg-slate-400", glyph: "✓" },
     inaccuracy: { label: "Inaccuracy", badgeClass: "bg-amber-950/80 text-amber-300 border-amber-500/60", dotClass: "bg-amber-400", glyph: "?!" },
     mistake: { label: "Mistake", badgeClass: "bg-orange-950/80 text-orange-300 border-orange-500/60", dotClass: "bg-orange-400", glyph: "?" },
@@ -471,10 +474,10 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                 <span>{selectedMove.san}</span>
                 <span
                   className={`text-[10px] px-1.5 py-0.2 rounded border font-semibold uppercase ${
-                    gradeInfo[selectedMove.grade]?.badgeClass || "bg-slate-800 text-slate-300"
+                    gradeInfo[displayGrade(selectedMove)]?.badgeClass || "bg-slate-800 text-slate-300"
                   }`}
                 >
-                  {gradeInfo[selectedMove.grade]?.glyph} {gradeInfo[selectedMove.grade]?.label}
+                  {gradeInfo[displayGrade(selectedMove)]?.glyph} {gradeInfo[displayGrade(selectedMove)]?.label}
                 </span>
               </h4>
             </div>
@@ -929,10 +932,10 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                   {row.white && (
                     <span
                       className={`text-[9px] px-1 py-0.2 rounded font-mono font-bold ${
-                        gradeInfo[row.white.grade]?.badgeClass || ""
+                        gradeInfo[displayGrade(row.white)]?.badgeClass || ""
                       }`}
                     >
-                      {gradeInfo[row.white.grade]?.glyph}
+                      {gradeInfo[displayGrade(row.white)]?.glyph}
                     </span>
                   )}
                 </div>
@@ -955,10 +958,10 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                   {row.black && (
                     <span
                       className={`text-[9px] px-1 py-0.2 rounded font-mono font-bold ${
-                        gradeInfo[row.black.grade]?.badgeClass || ""
+                        gradeInfo[displayGrade(row.black)]?.badgeClass || ""
                       }`}
                     >
-                      {gradeInfo[row.black.grade]?.glyph}
+                      {gradeInfo[displayGrade(row.black)]?.glyph}
                     </span>
                   )}
                 </div>
