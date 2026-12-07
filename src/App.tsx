@@ -18,6 +18,8 @@ import { replayToPly } from "./engine/replayToPly";
 import { analyzeGame, scoreToDisplayCp } from "./engine/gameAnalysis";
 import { EngineCancelled, stockfishService } from "./engine/stockfishService";
 import { engineHelpLocked } from "./engine/engineHelpLock";
+import { shouldWarnBeforeLeaving, isTimedGameLive, leaveWarningMessage } from "./engine/leaveGameWarning";
+import { LeaveGameDialog } from "./components/LeaveGameDialog";
 import { gameStore, type GameRecord } from "./services/gameStore";
 import { cloudSync } from "./services/cloudSync";
 import { getRatingOffsets, offsetKey, type RatingOffset } from "./services/ratingOffset";
@@ -319,6 +321,24 @@ export function App() {
   };
 
   // Run Game Review with Stockfish on the game on the board
+  // Switching away from a timed live game keeps its clock running: confirm first.
+  const [pendingLeave, setPendingLeave] = useState<{ next: GameMode; via: "tab" | "review-button" } | null>(null);
+  const guardLeave = (next: GameMode, via: "tab" | "review-button") => {
+    if (shouldWarnBeforeLeaving({ mode, nextMode: next, liveMode, timeControl, isClockActive, gameOver: !!gameOverReason })) {
+      setPendingLeave({ next, via });
+      return false;
+    }
+    return true;
+  };
+  const timedGameLive = isTimedGameLive({ liveMode, timeControl, isClockActive, gameOver: !!gameOverReason });
+  // Closing or reloading the browser tab also leaves the running clock behind.
+  useEffect(() => {
+    if (!timedGameLive) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [timedGameLive]);
+
   const handleRunAnalysis = async () => {
     setMode("analysis");
     if (storedGameId && analysisReport) return; // already analyzed in the background
@@ -501,16 +521,20 @@ export function App() {
     setLastMove(last ? { from: last.from, to: last.to } : null);
   };
 
+  const selectTab = (m: GameMode) => {
+    setMode(m);
+    if (m === "analysis" && !analysisReport && moves.length > 0) {
+      handleRunAnalysis();
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#0b0c10] text-slate-100 flex flex-col selection:bg-emerald-700 selection:text-white">
       {/* Top Navigation */}
       <Navbar
         currentMode={mode}
         onSelectMode={(m) => {
-          setMode(m);
-          if (m === "analysis" && !analysisReport && moves.length > 0) {
-            handleRunAnalysis();
-          }
+          if (guardLeave(m, "tab")) selectTab(m);
         }}
         theme={theme}
         onChangeTheme={setTheme}
@@ -712,7 +736,9 @@ export function App() {
                     }}
                     onTakeback={handleTakeback}
                     onNewGame={() => setIsNewGameModalOpen(true)}
-                    onAnalyzeGame={handleRunAnalysis}
+                    onAnalyzeGame={() => {
+                      if (guardLeave("analysis", "review-button")) handleRunAnalysis();
+                    }}
                     canTakeback={moves.length > 0}
                     isGameOver={!!gameOverReason}
                   />
@@ -747,6 +773,19 @@ export function App() {
         onStartGame={handleStartGame}
         initialMode={mode === "pass-play" ? "pass-play" : "vs-computer"}
       />
+
+      {pendingLeave && (
+        <LeaveGameDialog
+          message={leaveWarningMessage(pendingLeave.next)}
+          onStay={() => setPendingLeave(null)}
+          onLeave={() => {
+            const { next, via } = pendingLeave;
+            setPendingLeave(null);
+            if (via === "review-button") handleRunAnalysis();
+            else selectTab(next);
+          }}
+        />
+      )}
 
       {/* AI Coach Drawer */}
       <AiCoachDrawer
