@@ -1,0 +1,126 @@
+/**
+ * Which board does the AI Coach look at? Exactly the one on the active tab.
+ *
+ * `selectCoachContext` is pure: given the tab id and the state each tab owns, it returns the
+ * position to coach (or null when the tab has no board). Tabs that own their own board
+ * (Opening Explorer, Puzzles, My Improvement drills) publish it to `coachBoards`; App passes the
+ * live game and the Game Review view. The live game is only read when the active tab is a play tab.
+ */
+import { Chess } from "chess.js";
+import type { GameMode } from "../types/chess";
+
+export type CoachBoardSource = "live-game" | "game-review" | "opening-explorer" | "puzzle" | "drill";
+
+export interface CoachContext {
+  tab: GameMode;
+  fen: string;
+  /** SAN moves from the standard start position; empty when the board began from a custom FEN. */
+  movesSan: string[];
+  /** Opening name for this exact move list, when one is known. */
+  openingName?: string;
+  /** Side shown at the bottom of the board. */
+  orientation: "w" | "b";
+  source: CoachBoardSource;
+}
+
+/** What a tab publishes about its own board. */
+export interface PublishedBoard {
+  fen: string;
+  movesSan: string[];
+  orientation: "w" | "b";
+  /** Short label for the header, e.g. a drill or puzzle title. */
+  label?: string;
+}
+
+export interface BoardSnapshot {
+  fen: string;
+  movesSan: string[];
+}
+
+export interface CoachContextInputs {
+  /** The live Play vs Engine / Pass & Play game. */
+  live: BoardSnapshot;
+  /** The board Game Review is showing (viewed ply or engine preview). */
+  review: BoardSnapshot;
+  isFlipped: boolean;
+  /** Boards published by tabs that keep their own state, keyed by tab id. */
+  published: Partial<Record<GameMode, PublishedBoard>>;
+  /** Opening lookup for a move list; injected so this stays pure and testable. */
+  openingFor: (movesSan: string[]) => string | undefined;
+}
+
+/**
+ * Snapshot of a chess.js game for the coach. `movesSan` is the history only if replaying it from the
+ * standard start really reaches this position; otherwise (board built from a FEN, e.g. an engine
+ * preview in Game Review) it is empty, so a partial list never gets an opening name.
+ */
+export function snapshotOf(game: Chess): BoardSnapshot {
+  const fen = game.fen();
+  const history = game.history();
+  if (history.length === 0) return { fen, movesSan: [] };
+  try {
+    const replay = new Chess();
+    for (const m of history) replay.move(m);
+    return { fen, movesSan: replay.fen() === fen ? history : [] };
+  } catch {
+    return { fen, movesSan: [] };
+  }
+}
+
+export function selectCoachContext(tab: GameMode, inputs: CoachContextInputs): CoachContext | null {
+  const flip: "w" | "b" = inputs.isFlipped ? "b" : "w";
+  const named = (movesSan: string[]) => {
+    const openingName = movesSan.length ? inputs.openingFor(movesSan) : undefined;
+    return openingName ? { openingName } : {};
+  };
+  switch (tab) {
+    case "vs-computer":
+    case "pass-play":
+      return { tab, fen: inputs.live.fen, movesSan: inputs.live.movesSan, orientation: flip, source: "live-game", ...named(inputs.live.movesSan) };
+    case "analysis":
+      return { tab, fen: inputs.review.fen, movesSan: inputs.review.movesSan, orientation: flip, source: "game-review", ...named(inputs.review.movesSan) };
+    case "openings": {
+      const b = inputs.published.openings;
+      if (!b) return null;
+      return { tab, fen: b.fen, movesSan: b.movesSan, orientation: b.orientation, source: "opening-explorer", ...named(b.movesSan) };
+    }
+    case "puzzles":
+    case "training": {
+      const b = inputs.published[tab];
+      if (!b) return null;
+      return { tab, fen: b.fen, movesSan: b.movesSan, orientation: b.orientation, source: tab === "puzzles" ? "puzzle" : "drill" };
+    }
+  }
+}
+
+const SOURCE_LABEL: Record<CoachBoardSource, string> = {
+  "live-game": "Live game",
+  "game-review": "Game Review",
+  "opening-explorer": "Opening Explorer",
+  puzzle: "Puzzle",
+  drill: "Drill",
+};
+
+/** Header text for the drawer. */
+export function describeCoachContext(ctx: CoachContext | null, label?: string): string {
+  if (!ctx) return "No board on this tab. General questions only.";
+  const side = ctx.fen.split(" ")[1] === "b" ? "Black" : "White";
+  const name = label ?? ctx.openingName ?? (ctx.movesSan.length === 0 ? "starting position" : "current position");
+  return `${SOURCE_LABEL[ctx.source]}: ${name} (${side} to move)`;
+}
+
+/** Registry where tabs with their own board publish it. Module-level on purpose: App never mirrors it into state. */
+const boards: Partial<Record<GameMode, PublishedBoard>> = {};
+
+export const coachBoards = {
+  /** Publish a tab's board. Returns a cleanup that clears it only if it is still the published one. */
+  publish(tab: GameMode, board: PublishedBoard): () => void {
+    boards[tab] = board;
+    return () => {
+      if (boards[tab] === board) delete boards[tab];
+    };
+  },
+  snapshot(): Partial<Record<GameMode, PublishedBoard>> {
+    return { ...boards };
+  },
+};

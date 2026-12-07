@@ -1,11 +1,14 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
   aiCoachService,
-  type CoachContext,
+  cancelCoachSearch,
+  type CoachExtras,
   type CoachMessage,
   type OpenSourceModelId,
   DEFAULT_GROQ_MODEL,
 } from "../services/aiCoachService";
+import { describeCoachContext, type CoachContext } from "../services/coachContext";
+import { CoachMarkdown } from "./CoachMarkdown";
 import {
   Bot,
   X,
@@ -17,19 +20,34 @@ import {
 interface AiCoachDrawerProps {
   isOpen: boolean;
   onClose: () => void;
-  context: CoachContext;
+  /** Board on the active tab, read fresh each time (never cached), or null when the tab has none. */
+  getBoard: () => CoachContext | null;
+  /** Per-question extras (review move info, weaknesses). */
+  getExtras: () => CoachExtras;
+}
+
+let messageCounter = 0;
+function makeMessage(sender: CoachMessage["sender"], rest: Pick<CoachMessage, "text" | "kind" | "positionNote">): CoachMessage {
+  messageCounter += 1;
+  return {
+    id: `${sender}-${messageCounter}`,
+    sender,
+    timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    ...rest,
+  };
 }
 
 export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
   isOpen,
   onClose,
-  context,
+  getBoard,
+  getExtras,
 }) => {
   const [messages, setMessages] = useState<CoachMessage[]>(() => [
     {
       id: "welcome-1",
       sender: "coach",
-      text: "Hi! Ask me about the current position, a move from your game review, or your improvement plan. By default I answer with built-in templates; connect Groq or Ollama in settings for a real language model.",
+      text: "Hi! Ask me about the board on the tab you came from. Without a connected language model I answer with fixed templates plus a real Stockfish analysis; add a Groq key or Ollama in settings for a language model.",
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     },
   ]);
@@ -65,39 +83,41 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
     }
   }, [messages, isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) cancelCoachSearch();
+  }, [isOpen]);
+
   if (!isOpen) return null;
+
+  const board = getBoard();
+  const extras = getExtras();
 
   const handleSendMessage = async (queryToSend?: string) => {
     const text = (queryToSend || inputQuery).trim();
     if (!text || isThinking) return;
 
-    const userMsg: CoachMessage = {
-      id: `user-${Date.now()}`,
-      sender: "user",
-      text,
-      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-    };
+    const userMsg = makeMessage("user", { text });
 
     setMessages((prev) => [...prev, userMsg]);
     if (!queryToSend) setInputQuery("");
     setIsThinking(true);
 
     try {
-      const response = await aiCoachService.askCoach(text, messages, context);
-      const coachMsg: CoachMessage = {
-        id: `coach-${Date.now()}`,
-        sender: "coach",
-        text: response,
-        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      };
+      const asked = getBoard();
+      const response = await aiCoachService.askCoach(text, messages, asked, asked ? getExtras() : {});
+      // The board may have changed while the engine was thinking; the answer is for the position it was asked about.
+      const now = getBoard();
+      const changed = (now?.fen ?? null) !== (asked?.fen ?? null);
+      const coachMsg = makeMessage("coach", {
+        text: response.text,
+        kind: response.kind,
+        positionNote: describeCoachContext(asked) + (changed ? " (the board has changed since)" : ""),
+      });
       setMessages((prev) => [...prev, coachMsg]);
     } catch {
-      const errorMsg: CoachMessage = {
-        id: `error-${Date.now()}`,
-        sender: "coach",
+      const errorMsg = makeMessage("coach", {
         text: "I encountered an issue connecting to the inference engine. Please check your settings or switch to the built-in coach.",
-        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      };
+      });
       setMessages((prev) => [...prev, errorMsg]);
     } finally {
       setIsThinking(false);
@@ -121,7 +141,7 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
     setSettings((prev) => ({ ...prev, selectedModel: modelId }));
   };
 
-  const suggestedPrompts = aiCoachService.getSuggestedPrompts(context);
+  const suggestedPrompts = aiCoachService.getSuggestedPrompts({ board, playedMove: extras.playedMove, engineMove: extras.engineMove });
 
   const modelLabels: Record<OpenSourceModelId, string> = {
     "builtin-gm": "Built-in coach (offline, rule-based)",
@@ -143,9 +163,15 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
                 <h3 className="text-sm font-bold text-white tracking-wide">
                   AI Coach
                 </h3>
-                <span className="text-[10px] font-mono text-emerald-300 border border-emerald-500/50 px-1.5 py-0.2 rounded bg-emerald-950/60 font-semibold">
-                  FIDE Senior Trainer
-                </span>
+                {aiCoachService.hasLanguageModel() ? (
+                  <span className="text-[10px] font-mono text-emerald-300 border border-emerald-500/50 px-1.5 py-0.5 rounded bg-emerald-950/60 font-semibold">
+                    {modelLabels[settings.selectedModel]}
+                  </span>
+                ) : (
+                  <span className="text-[10px] font-mono text-amber-300 border border-amber-500/50 px-1.5 py-0.5 rounded bg-amber-950/40 font-semibold">
+                    Template mode: no language model
+                  </span>
+                )}
               </div>
               <p className="text-[11px] text-slate-400">
                 Technical back-and-forth guidance & position clarifications
@@ -280,19 +306,15 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
           <div className="flex items-center gap-2 truncate">
             <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0 animate-pulse" />
             <span className="font-medium text-slate-300 truncate">
-              {context.playedMove
-                ? `Reviewing Move ${context.moveNumber}: ${context.playedMove.san} (${context.playedMove.grade}) vs ${context.engineMove?.san}★`
-                : context.currentDrill
-                ? `Drill Context: ${context.currentDrill.title}`
-                : context.openingName
-                ? `Position: ${context.openingName}`
-                : `Position: ${context.turn === "w" ? "White" : "Black"} to move`}
+              {board && extras.playedMove
+                ? `Reviewing Move ${extras.moveNumber}: ${extras.playedMove.san} (${extras.playedMove.grade}) vs ${extras.engineMove?.san}★`
+                : describeCoachContext(board)}
             </span>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
             <span className="text-[10px] font-mono text-slate-400 bg-[#1a1d27] px-2 py-0.5 rounded border border-[#2c3243]">
-              {modelLabels[settings.selectedModel].split(" ")[0]}
+              {aiCoachService.hasLanguageModel() ? modelLabels[settings.selectedModel].split(" ")[0] : "Template"}
             </span>
           </div>
         </div>
@@ -311,13 +333,12 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
                     : "bg-[#1d212d] text-slate-200 border border-[#2d3446] rounded-bl-none shadow-md"
                 }`}
               >
-                {/* Render markdown-style paragraphs cleanly */}
-                <div className="space-y-2 whitespace-pre-line font-sans">
-                  {msg.text}
-                </div>
+                {msg.sender === "coach" ? <CoachMarkdown text={msg.text} /> : <div className="font-sans whitespace-pre-wrap">{msg.text}</div>}
               </div>
               <span className="text-[10px] text-slate-500 mt-1 font-mono px-1">
                 {msg.timestamp}
+                {msg.positionNote ? ` · ${msg.positionNote}` : ""}
+                {msg.kind === "template" ? " · template" : ""}
               </span>
             </div>
           ))}

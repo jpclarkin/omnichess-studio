@@ -25,6 +25,7 @@ import { loadPlan } from "./services/coachPlan";
 import { cloneWithHistory, takeBack, takebackPlies } from "./engine/takeback";
 import { detectOpening } from "./data/openings";
 import { useEcoTableReady } from "./data/useEcoTableReady";
+import { coachBoards, selectCoachContext, snapshotOf } from "./services/coachContext";
 import { flagMessage, tickSeconds } from "./services/clock";
 import { BOT_PROFILES, TIME_CONTROLS } from "./data/bots";
 import type { GameMode, BoardTheme, BotProfile, TimeControl, GameAnalysisReport, AnalyzedMove } from "./types/chess";
@@ -725,29 +726,28 @@ export function App() {
       <AiCoachDrawer
         isOpen={isAiCoachOpen}
         onClose={() => setIsAiCoachOpen(false)}
-        context={{
-          fen: game.fen(),
-          turn: game.turn(),
-          currentPly,
-          moveNumber: Math.floor(currentPly / 2) + 1,
-          playedMove:
-            mode === "analysis" && analysisReport && analysisReport.moves[analysisPly - 1]
-              ? {
-                  san: analysisReport.moves[analysisPly - 1].san,
-                  grade: analysisReport.moves[analysisPly - 1].grade,
-                  eval: analysisReport.moves[analysisPly - 1].evalAfter,
-                  explanation: analysisReport.moves[analysisPly - 1].explanation,
-                }
-              : undefined,
-          engineMove:
-            mode === "analysis" && analysisReport && analysisReport.moves[analysisPly - 1]
-              ? {
-                  san: analysisReport.moves[analysisPly - 1].bestMoveSan,
-                  eval: analysisReport.moves[analysisPly - 1].evalBefore,
-                }
-              : undefined,
-          openingName: detectedOpeningName || undefined,
-          weaknesses: loadPlan()?.focus.map((f) => `${f.title} — ${f.evidence}`) ?? [],
+        getBoard={() =>
+          selectCoachContext(mode, {
+            live: snapshotOf(game),
+            review: snapshotOf(viewGame),
+            isFlipped,
+            published: coachBoards.snapshot(),
+            openingFor: (sans) => {
+              const o = detectOpening(sans);
+              return o ? `${o.eco} ${o.name}` : undefined;
+            },
+          })
+        }
+        getExtras={() => {
+          // Review details only while Game Review shows exactly the position after the viewed ply.
+          const m = mode === "analysis" && analysisReport ? analysisReport.moves[analysisPly - 1] : undefined;
+          const showing = m && viewGame.fen() === m.fenAfter;
+          return {
+            moveNumber: m ? m.moveNumber : undefined,
+            playedMove: showing ? { san: m.san, grade: m.grade, eval: m.evalAfter, explanation: m.explanation } : undefined,
+            engineMove: showing ? { san: m.bestMoveSan, eval: m.evalBefore } : undefined,
+            weaknesses: loadPlan()?.focus.map((f) => `${f.title} — ${f.evidence}`) ?? [],
+          };
         }}
       />
     </div>

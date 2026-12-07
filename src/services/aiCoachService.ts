@@ -1,8 +1,22 @@
+import { Chess } from "chess.js";
 import type { MoveGrade } from "../types/chess";
+import { EngineCancelled, stockfishService } from "../engine/stockfishService";
+import type { Score } from "../engine/grading";
+import type { CoachContext } from "./coachContext";
 
-export interface CoachContext {
-  fen: string;
-  turn: "w" | "b";
+/** What Stockfish said about the coached position (or why we have nothing). */
+export type EngineFacts =
+  | { status: "ok"; fen: string; depth: number; lines: { san: string; evalText: string; pvSan: string[] }[] }
+  | { status: "unavailable" }
+  | { status: "cancelled" }
+  | { status: "game-over"; text: string }
+  | { status: "no-board" };
+
+/** Everything the coach is given for one question. The board comes from the active tab only. */
+export interface CoachPromptContext {
+  board: CoachContext | null;
+  engine: EngineFacts;
+  /** Only set in Game Review, for the viewed ply. */
   currentPly?: number;
   moveNumber?: number;
   playedMove?: {
@@ -15,17 +29,101 @@ export interface CoachContext {
     san: string;
     eval: number;
   };
-  openingName?: string;
   playerRating?: number;
   weaknesses?: string[];
   strengths?: string[];
   competenciesSummary?: string;
-  currentDrill?: {
-    title: string;
-    objective: string;
-    badMovePlayed?: string;
-    solution: string;
-  };
+}
+
+/** The part of the prompt context the caller supplies; the service adds `engine` itself. */
+export type CoachExtras = Omit<CoachPromptContext, "board" | "engine">;
+
+export interface CoachReply {
+  text: string;
+  /** "model" only when a real language model answered; otherwise fixed templates. */
+  kind: "model" | "template";
+  /** Position the answer was computed for (FEN), if any. */
+  fen: string | null;
+}
+
+export function formatScore(s: Score): string {
+  if (s.mate !== null) {
+    if (s.mate === 0) return "checkmate";
+    return `mate in ${Math.abs(s.mate)} for ${s.mate > 0 ? "White" : "Black"}`;
+  }
+  const pawns = s.cp / 100;
+  return `${pawns > 0 ? "+" : ""}${pawns.toFixed(2)}`;
+}
+
+/** "1. e4 e5 2. Nf3" from a SAN list. */
+export function formatMoveList(sans: string[]): string {
+  return sans.map((m, i) => (i % 2 === 0 ? `${i / 2 + 1}. ${m}` : m)).join(" ");
+}
+
+/**
+ * Real Stockfish search of `board.fen` (MultiPV 3) through the shared singleton at high priority.
+ * Never a fallback engine: if the engine is unavailable the reply says so. A result for any
+ * other FEN than the one asked about is discarded.
+ */
+export async function gatherEngineFacts(board: CoachContext | null): Promise<EngineFacts> {
+  if (!board) return { status: "no-board" };
+  try {
+    const g = new Chess(board.fen);
+    if (g.isGameOver()) {
+      const text = g.isCheckmate()
+        ? `Checkmate: ${g.turn() === "w" ? "Black" : "White"} has won.`
+        : "The game is over (draw), so there is no move to recommend.";
+      return { status: "game-over", text };
+    }
+  } catch {
+    return { status: "unavailable" };
+  }
+  try {
+    const res = await stockfishService.analyze(board.fen, { depth: 14, multipv: 3 }, { priority: "high", key: "ai-coach" });
+    if (res.fen !== board.fen) return { status: "cancelled" };
+    if (res.source !== "stockfish" || !res.lines.length) return { status: "unavailable" };
+    const lines = res.lines
+      .filter((l) => l.pvSan[0])
+      .map((l) => ({ san: l.pvSan[0], evalText: formatScore(l.score), pvSan: l.pvSan.slice(0, 6) }));
+    if (!lines.length) return { status: "unavailable" };
+    return { status: "ok", fen: board.fen, depth: res.depth, lines };
+  } catch (e) {
+    if (e instanceof EngineCancelled) return { status: "cancelled" };
+    return { status: "unavailable" };
+  }
+}
+
+/** Stop an in-flight coach search (drawer closed). */
+export function cancelCoachSearch() {
+  stockfishService.cancelKey("ai-coach");
+}
+
+/** Markdown describing the board and engine facts; used in the model prompt and in template replies. */
+export function describeBoardFacts(ctx: CoachPromptContext): string {
+  const b = ctx.board;
+  if (!b) return "No board is available on this tab.";
+  const side = b.fen.split(" ")[1] === "b" ? "Black" : "White";
+  const lines: string[] = [];
+  lines.push(`**Position** (${side} to move): \`${b.fen}\``);
+  lines.push(
+    b.movesSan.length
+      ? `**Moves**: ${formatMoveList(b.movesSan)}`
+      : "**Moves**: none from the standard start (starting or custom position)."
+  );
+  if (b.openingName) lines.push(`**Opening**: ${b.openingName}`);
+  const e = ctx.engine;
+  if (e.status === "ok") {
+    const [best, ...rest] = e.lines;
+    lines.push(`**Stockfish (depth ${e.depth})**: best move **${best.san}** (eval ${best.evalText}, White's view). Line: ${best.pvSan.join(" ")}`);
+    if (rest.length) lines.push(`**Other candidates**: ${rest.map((l) => `${l.san} (${l.evalText})`).join(", ")}`);
+  } else if (e.status === "unavailable") {
+    lines.push("**Stockfish is not available in this browser right now**, so I can't give an engine-backed recommendation. Try reloading the page.");
+  } else if (e.status === "cancelled") {
+    lines.push("**The engine search was interrupted** (another request replaced it), so there is no engine recommendation in this answer.");
+  } else if (e.status === "game-over") {
+    lines.push(e.text);
+  }
+  return lines.join("\n\n");
 }
 
 export interface CoachMessage {
@@ -33,6 +131,9 @@ export interface CoachMessage {
   sender: "user" | "coach";
   text: string;
   timestamp: string;
+  /** Coach messages: which kind of answer this is, and the position it was computed for. */
+  kind?: "model" | "template";
+  positionNote?: string;
 }
 
 export type OpenSourceModelId = "builtin-gm" | "groq" | "ollama-local";
@@ -50,6 +151,8 @@ export interface CoachSettings {
 }
 
 const SETTINGS_KEY = "omnichess_ai_coach_settings_v1";
+
+const TEMPLATE_NOTICE = "*Template answer: no language model is connected, so this is built from the engine data and fixed text.*";
 
 class AiCoachService {
   private settings: CoachSettings = {
@@ -94,7 +197,13 @@ class AiCoachService {
     return this.settings;
   }
 
-  public generateSystemPrompt(context: CoachContext): string {
+  /** True when a real language model (Groq with a key, or local Ollama) will answer. */
+  public hasLanguageModel(): boolean {
+    const s = this.settings;
+    return (s.selectedModel === "groq" && !!s.apiKey) || s.selectedModel === "ollama-local";
+  }
+
+  public generateSystemPrompt(context: CoachPromptContext): string {
     const parts: string[] = [];
 
     parts.push(
@@ -129,10 +238,30 @@ class AiCoachService {
       parts.push(`Known Student Deficits: ${context.weaknesses.join("; ")}`);
     }
 
-    parts.push(`Active Board Position FEN: ${context.fen} (${context.turn === "w" ? "White" : "Black"} to move).`);
-
-    if (context.openingName) {
-      parts.push(`Active Opening: ${context.openingName}.`);
+    const b = context.board;
+    if (b) {
+      const side = b.fen.split(" ")[1] === "b" ? "Black" : "White";
+      parts.push(
+        `The student is looking at this board right now (tab: ${b.source}). FEN: ${b.fen} (${side} to move). Board orientation: ${b.orientation === "w" ? "White" : "Black"} at the bottom.`,
+        b.movesSan.length ? `Moves so far (SAN): ${formatMoveList(b.movesSan)}` : "No moves from the standard starting position are known for this board."
+      );
+      if (b.openingName) parts.push(`Opening for this position: ${b.openingName}.`);
+      const e = context.engine;
+      if (e.status === "ok") {
+        parts.push(
+          `Stockfish analysis of this exact position (depth ${e.depth}, evals from White's point of view):`,
+          ...e.lines.map((l, i) => `${i + 1}. ${l.san} (${l.evalText}) line: ${l.pvSan.join(" ")}`),
+          "Only recommend moves that appear in these engine lines or that you can justify from them. Name the move in SAN."
+        );
+      } else if (e.status === "game-over") {
+        parts.push(e.text);
+      } else {
+        parts.push(
+          "Stockfish analysis is NOT available for this position. Do not invent an engine recommendation or evaluation; tell the student plainly that engine analysis is unavailable."
+        );
+      }
+    } else {
+      parts.push("There is no board on the student's current tab. Do not discuss a specific position; answer general questions or say there is no board to analyse.");
     }
 
     if (context.playedMove && context.engineMove) {
@@ -143,67 +272,63 @@ class AiCoachService {
       );
     }
 
-    if (context.currentDrill) {
-      parts.push(
-        `Active Tactical Drill: "${context.currentDrill.title}". Objective: ${context.currentDrill.objective}. Solution: ${context.currentDrill.solution}.`
-      );
-    }
-
     parts.push(
       "Instructions for your response:",
       "- Answer the student's question directly with clear positional and tactical rationale.",
       "- If asked for clarification or why a move was bad, explain both the immediate tactical threat and the resulting positional damage.",
       "- Relate concepts back to their diagnosed development goals whenever relevant.",
-      "- Keep explanations structured, concise, and master-level."
+      "- Keep explanations structured, concise, and master-level. You may use simple markdown (headings, bold, lists)."
     );
 
     return parts.filter(Boolean).join("\n");
   }
 
+  /**
+   * Answer a question about `board` (the active tab's board, or null when the tab has none).
+   * Runs a real Stockfish search for that exact position first.
+   */
   public async askCoach(
     userMessage: string,
     history: CoachMessage[],
-    context: CoachContext
-  ): Promise<string> {
+    board: CoachContext | null,
+    extras: CoachExtras = {}
+  ): Promise<CoachReply> {
+    const engine = await gatherEngineFacts(board);
+    const context: CoachPromptContext = { ...extras, board, engine };
+    const fen = board?.fen ?? null;
     const model = this.settings.selectedModel;
+    const template = (prefix = ""): CoachReply => ({
+      kind: "template",
+      fen,
+      text: prefix + TEMPLATE_NOTICE + "\n\n" + this.generateBuiltinResponse(userMessage, context),
+    });
 
-    // 1. If Local Ollama is chosen
     if (model === "ollama-local") {
       try {
-        return await this.callOllama(userMessage, history, context);
-      } catch (err: any) {
-        console.warn("Ollama connection failed, falling back to built-in GM coach:", err);
-        return (
-          `*(Ollama local connection to ${this.settings.ollamaEndpoint || "http://localhost:11434"} failed. Answering with the built-in coach instead)*\n\n` +
-          this.generateBuiltinResponse(userMessage, context)
-        );
-      }
-    }
-
-    // 2. Groq-hosted open model
-    if (model === "groq") {
-      if (!this.settings.apiKey) {
-        return "*(No Groq API key set — answering with the built-in coach instead.)*\n\n" + this.generateBuiltinResponse(userMessage, context);
-      }
-      try {
-        return await this.callGroq(userMessage, history, context);
+        return { kind: "model", fen, text: await this.callOllama(userMessage, history, context) };
       } catch (err) {
-        console.warn("Groq request failed, falling back to built-in coach:", err);
-        return (
-          `*(Groq request failed: ${(err as Error).message}. Answering with the built-in coach instead.)*\n\n` +
-          this.generateBuiltinResponse(userMessage, context)
-        );
+        console.warn("Ollama connection failed, falling back to built-in templates:", err);
+        return template(`*Ollama at ${this.settings.ollamaEndpoint || "http://localhost:11434"} failed to answer.*\n\n`);
       }
     }
 
-    // 3. Default Built-in rule-based coach
-    return this.generateBuiltinResponse(userMessage, context);
+    if (model === "groq") {
+      if (!this.settings.apiKey) return template("*No Groq API key is set.*\n\n");
+      try {
+        return { kind: "model", fen, text: await this.callGroq(userMessage, history, context) };
+      } catch (err) {
+        console.warn("Groq request failed, falling back to built-in templates:", err);
+        return template(`*Groq request failed: ${(err as Error).message}.*\n\n`);
+      }
+    }
+
+    return template();
   }
 
   private async callOllama(
     userMessage: string,
     history: CoachMessage[],
-    context: CoachContext
+    context: CoachPromptContext
   ): Promise<string> {
     const endpoint = (this.settings.ollamaEndpoint || "http://localhost:11434").replace(/\/$/, "");
     const modelName = this.settings.ollamaModel || "llama3.3";
@@ -248,7 +373,7 @@ class AiCoachService {
       .sort();
   }
 
-  private async callGroq(userMessage: string, history: CoachMessage[], context: CoachContext): Promise<string> {
+  private async callGroq(userMessage: string, history: CoachMessage[], context: CoachPromptContext): Promise<string> {
     const systemPrompt = this.generateSystemPrompt(context);
     const apiModel = this.settings.groqModel || DEFAULT_GROQ_MODEL;
 
@@ -285,12 +410,15 @@ class AiCoachService {
   }
 
   /**
-   * Built-in rule-based coach (offline). Template answers built from the engine data in the context.
+   * Built-in rule-based coach (offline). Template answers: the position and engine facts come from
+   * the context; the rest is fixed text. Every answer starts with the real board facts.
    */
-  public generateBuiltinResponse(userMessage: string, context: CoachContext): string {
+  public generateBuiltinResponse(userMessage: string, context: CoachPromptContext): string {
     const lower = userMessage.toLowerCase();
     const played = context.playedMove;
     const engine = context.engineMove;
+    const facts = describeBoardFacts(context);
+    const side = context.board?.fen.split(" ")[1] === "b" ? "Black" : "White";
 
     // 1. Clarification regarding played blunder or mistake
     if (lower.includes("blunder") || lower.includes("mistake") || lower.includes("why was") || lower.includes("why is")) {
@@ -298,101 +426,77 @@ class AiCoachService {
         const deltaPawns = Math.abs(played.eval - engine.eval) / 100;
         return (
           `### Tactical Review: **${played.san}** vs **${engine.san}**\n\n` +
-          `In this position, **${played.san}** is graded as a **${played.grade.toUpperCase()}**, conceding approximately **${deltaPawns.toFixed(1)} pawns** in theoretical evaluation.\n\n` +
-          `#### Why ${played.san} Fails:\n` +
-          `- **Tactical Deficit**: ${played.explanation || `It disrupts piece harmony and creates an exploitable target on the board.`}\n` +
-          `- **Underlying Vulnerability**: In positions of high central tension, committal moves must strictly account for opposing forcing checks and captures.\n\n` +
-          `#### Why Stockfish Recommends **${engine.san}**:\n` +
-          `- **${engine.san}** addresses the critical square, optimizing your piece coordination while keeping the position structurally sound.\n` +
-          `- It prevents opponent tactical counterplay and maintains an evaluation of **${(engine.eval / 100).toFixed(2)}**.\n\n` +
-          `**Coach's Advice**: Before making committal moves, always scan for undefended minor pieces and forced tactical sequences.`
+          `${facts}\n\n` +
+          `**${played.san}** is graded as a **${played.grade.toUpperCase()}**, conceding approximately **${deltaPawns.toFixed(1)} pawns** in evaluation.\n\n` +
+          (played.explanation ? `**Engine note**: ${played.explanation}\n\n` : "") +
+          `Stockfish preferred **${engine.san}** (eval ${(engine.eval / 100).toFixed(2)}).\n\n` +
+          `**Coach's Advice**: Before making committal moves, scan for undefended pieces and forcing sequences.`
         );
       }
+      return `### Position Facts\n\n${facts}\n\nTo judge why a move is imprecise, calculate the checks, captures, and threats for both sides, then compare with the engine lines above.`;
+    }
+
+    // 2. "What should X play" / best move
+    if (lower.includes("should") || lower.includes("best move") || lower.includes("play here") || lower.includes("recommend")) {
+      return `### What to play here (${side})\n\n${facts}`;
+    }
+
+    // 3. Strategic plan / Continuation inquiry
+    if (lower.includes("plan") || lower.includes("strategy")) {
+      const opName = context.board?.openingName ? `in the **${context.board.openingName}**` : "in this structure";
       return (
-        `To evaluate why a move is imprecise, we must calculate the candidate checks, captures, and threats (CCT principle). In this position (${context.fen}), ensure your pieces are defending one another and check if opponent pieces have tactical outposts.`
+        `### General plan for ${side} ${opName}\n\n${facts}\n\n` +
+        `These are general principles, not engine-derived:\n\n` +
+        `1. **Central control**: support your central pawns and don't give up central squares without compensation.\n` +
+        `2. **Piece activity**: develop minor pieces, then connect and activate the rooks.\n` +
+        `3. **King safety**: castle before launching attacks.`
       );
     }
 
-    // 2. Strategic plan / Continuation inquiry
-    if (lower.includes("plan") || lower.includes("what should i do") || lower.includes("strategy")) {
-      const turnLabel = context.turn === "w" ? "White" : "Black";
-      const opName = context.openingName ? `in the **${context.openingName}**` : "in this structure";
-      return (
-        `### Strategic Blueprint for ${turnLabel} ${opName}\n\n` +
-        `1. **Central Control**: Ensure your central pawn chain is supported. Do not surrender central squares without receiving dynamic compensation or bishop pair advantage.\n` +
-        `2. **Piece Activity**: Look to post your knights onto advanced outposts (e.g. e5, d5, c4) supported by pawns where enemy pawns cannot dislodge them.\n` +
-        `3. **Rook Coordination**: Double your rooks along open or semi-open files. If the game approaches an endgame, infiltrating the 7th rank is the single highest-priority conversion technique.\n` +
-        `4. **Prophylaxis (King Safety)**: Create an escape square (*luft*) on h3 or h6 to completely eliminate back-rank tactical threats before initiating wing expansion.`
-      );
-    }
-
-    // 3. Opening Repertoire Question
+    // 4. Opening Repertoire Question
     if (lower.includes("opening") || lower.includes("french") || lower.includes("sicilian") || lower.includes("caro") || lower.includes("gambit")) {
       return (
-        `### Opening Principles & Theoretical Discipline\n\n` +
-        `When navigating complex opening variations:\n` +
-        `- **Central Stake**: Direct piece pressure against the center (e4/d4/e5/d5) is superior to passive development.\n` +
-        `- **Early Deviations**: In our diagnostic analysis, early inaccuracies on moves 5–9 frequently originate from resolving central tension prematurely. Maintain pawn tension until opponent commits their king or rooks.\n` +
-        `- **King Placement**: Complete castling before launching tactical attacks. An uncastled king on the e-file invites deflections.`
+        `### Opening principles\n\n${facts}\n\n` +
+        `- **Central stake**: pressure the centre (e4/d4/e5/d5) rather than developing passively.\n` +
+        `- **Don't resolve tension early**: keep pawn tension until the opponent commits.\n` +
+        `- **King placement**: complete castling before launching tactical attacks.`
       );
     }
 
-    // 4. Personalized Training & Weaknesses
+    // 5. Personalized Training & Weaknesses
     if (lower.includes("weakness") || lower.includes("train") || lower.includes("improve") || lower.includes("deficit") || lower.includes("drill")) {
-      const weaknessesText = context.weaknesses && context.weaknesses.length > 0
-        ? context.weaknesses.map((w) => `- ${w}`).join("\n")
-        : "- Tactical oversight of intermediate checks under time pressure.\n- Passive piece placement in 6-piece endgames.";
-
+      const weaknessesText =
+        context.weaknesses && context.weaknesses.length > 0
+          ? context.weaknesses.map((w) => `- ${w}`).join("\n")
+          : "- No diagnosed weaknesses yet. Sync or play more games and run reviews to build your profile.";
       return (
-        `### Your Personalized Training Prescription\n\n` +
-        `Based on games analyzed by Stockfish:\n\n` +
-        `**Diagnosed Areas for Immediate Focus**:\n${weaknessesText}\n\n` +
-        `**Actionable Regimen**:\n` +
-        `1. **Personal Drill Lab**: Spend 15 minutes daily solving the customized drills extracted from your own blunders in the **Coach & Drills** tab.\n` +
-        `2. **Calculation Checklist**: Whenever you calculate a move, check: *What does my opponent threaten if I play this? Are any of my pieces hanging?*\n` +
-        `3. **Endgame King Activity**: In rook endgames, never leave your king passive on the back rank. King centralization is worth a full tempo.`
+        `### Your training focus\n\n` +
+        `Based on games analyzed by Stockfish:\n\n${weaknessesText}\n\n` +
+        `Use the **Improve** tab drills to practise positions from your own mistakes.`
       );
     }
 
-    // 5. Clarification / Simplification
-    if (lower.includes("clarify") || lower.includes("simpler") || lower.includes("simplify") || lower.includes("explain again")) {
-      return (
-        `### Clarification & Fundamental Principle\n\n` +
-        `Let us strip away the complexity:\n` +
-        `- Chess is fundamentally an economy of time (tempi) and coordination.\n` +
-        `- When you make a move that does not threaten anything or defend an existing weakness, you hand the initiative to your opponent.\n` +
-        `- In this exact position, the difference between the engine move and a lower-quality move is **piece efficiency**: the engine move accomplishes two things at once (e.g. defending while exerting pressure), whereas passive moves only do one or none.\n\n` +
-        `Does this clarify the distinction, or would you like to examine a specific piece on the board?`
-      );
-    }
-
-    // Generic Grandmaster Response
-    return (
-      `### Position Assessment\n\n` +
-      `Analyzing position **${context.fen.split(" ")[0]}** (${context.turn === "w" ? "White" : "Black"} to move):\n\n` +
-      `- **Material & Structure**: Evaluate the open files and identify any pawn weaknesses (isolated or backward pawns).\n` +
-      `- **Tactical Tension**: Search for alignments: queen and king on the same file, rooks on open files, and loose (undefended) minor pieces.\n` +
-      `- **Stockfish Recommendation**: Focus on activating your least active piece and placing it where it controls key central squares.\n\n` +
-      `Feel free to ask for a specific tactical breakdown of any candidate move, opening continuation, or advice on your training regimen!`
-    );
+    // Generic
+    return `### Position assessment\n\n${facts}\n\nAsk about a specific candidate move, a plan, or why a move was a mistake for more detail. For deeper explanations, connect a language model in the settings.`;
   }
 
-  public getSuggestedPrompts(context: CoachContext): string[] {
+  public getSuggestedPrompts(context: { board: CoachContext | null; playedMove?: CoachPromptContext["playedMove"]; engineMove?: CoachPromptContext["engineMove"] }): string[] {
     const prompts: string[] = [];
+    if (!context.board) return ["How do I build a training plan?", "What are common opening principles?"];
 
     if (context.playedMove && context.engineMove) {
       prompts.push(`Why was ${context.playedMove.san} a ${context.playedMove.grade}?`);
       prompts.push(`Explain Stockfish's continuation ${context.engineMove.san}`);
     }
 
-    if (context.openingName) {
-      prompts.push(`What are the key plans in the ${context.openingName}?`);
+    const side = context.board.fen.split(" ")[1] === "b" ? "Black" : "White";
+    prompts.push(`What should ${side} play here and why?`);
+    if (context.board.openingName) {
+      prompts.push(`What are the key plans in the ${context.board.openingName}?`);
     } else {
       prompts.push("What is the best strategic plan from here?");
     }
-
     prompts.push("How does this position relate to my diagnosed weaknesses?");
-    prompts.push("Can you explain the tactical motifs in simple terms?");
 
     return prompts.slice(0, 4);
   }
