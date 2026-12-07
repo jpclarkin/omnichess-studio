@@ -1,4 +1,4 @@
-import { Chess } from "chess.js";
+import { Chess, type Move } from "chess.js";
 
 /** Copy a game INCLUDING its move history (`new Chess(game.fen())` drops it, so undo() would do nothing). */
 export function cloneWithHistory(game: Chess): Chess {
@@ -26,4 +26,20 @@ export function takeBack(game: Chess, plies: number): Chess | null {
     if (!copy.undo()) return null;
   }
   return copy;
+}
+
+/**
+ * A copy of `game` (history preserved) with `move` played, plus the played
+ * move, or null if the move is illegal. Never mutates `game`.
+ */
+export function playOnCopy(
+  game: Chess,
+  move: string | { from: string; to: string; promotion?: string },
+): { game: Chess; move: Move } | null {
+  const copy = cloneWithHistory(game);
+  try {
+    return { game: copy, move: copy.move(move) };
+  } catch {
+    return null;
+  }
 }

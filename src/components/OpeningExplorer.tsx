@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { Chess, type Square } from "chess.js";
+import { Chess } from "chess.js";
 import { Chessboard } from "./Chessboard";
 import { OPENINGS_DATABASE, detectOpening } from "../data/openings";
+import { playOnCopy, takeBack } from "../engine/takeback";
 import { stockfishService } from "../engine/stockfishService";
 import { soundManager } from "../audio/soundManager";
 import { queryLiveOpening, type CloudOpeningResponse } from "../services/cloudOpeningService";
@@ -82,71 +83,41 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
     setLastMove(lastM ? { from: lastM.from, to: lastM.to } : null);
   }, []);
 
+  const applyPlayed = (next: Chess, m: { from: string; to: string; captured?: string }) => {
+    if (m.captured) soundManager.playCapture();
+    else soundManager.playMove();
+
+    setGame(next);
+    setLastMove({ from: m.from, to: m.to });
+    setEngineSuggestion(null);
+
+    const matched = detectOpening(next.history());
+    if (matched) {
+      setCurrentOpening(matched);
+    }
+  };
+
   const handleBoardMove = ({ from, to, promotion }: { from: string; to: string; promotion?: string }) => {
-    const gameCopy = new Chess(game.fen());
-    try {
-      const m = gameCopy.move({
-        from: from as Square,
-        to: to as Square,
-        promotion: (promotion || "q") as "q" | "r" | "b" | "n",
-      });
-      if (m) {
-        if (m.captured) soundManager.playCapture();
-        else soundManager.playMove();
-
-        setGame(gameCopy);
-        setLastMove({ from, to });
-        setEngineSuggestion(null);
-
-        const moves = gameCopy.history().join(" ");
-        const matched = detectOpening(moves);
-        if (matched) {
-          setCurrentOpening(matched);
-        }
-      }
-    } catch {}
+    const played = playOnCopy(game, { from, to, promotion: promotion || "q" });
+    if (played) applyPlayed(played.game, played.move);
   };
 
   const handlePlayContinuation = (san: string) => {
-    const gameCopy = new Chess(game.fen());
-    try {
-      const m = gameCopy.move(san);
-      if (m) {
-        if (m.captured) soundManager.playCapture();
-        else soundManager.playMove();
-
-        setGame(gameCopy);
-        setLastMove({ from: m.from, to: m.to });
-        setEngineSuggestion(null);
-
-        const moves = gameCopy.history().join(" ");
-        const matched = detectOpening(moves);
-        if (matched) {
-          setCurrentOpening(matched);
-        }
-      }
-    } catch {}
+    const played = playOnCopy(game, san);
+    if (played) applyPlayed(played.game, played.move);
   };
 
   const handleUndoMove = () => {
-    const history = game.history();
-    if (history.length === 0) return;
+    const newGame = takeBack(game, 1);
+    if (!newGame) return;
 
-    const newGame = new Chess();
-    let prevMove = null;
-    for (let i = 0; i < history.length - 1; i++) {
-      try {
-        prevMove = newGame.move(history[i]);
-      } catch {}
-    }
-
+    const prev = newGame.history({ verbose: true }).at(-1);
     soundManager.playMove();
     setGame(newGame);
     setEngineSuggestion(null);
-    setLastMove(prevMove ? { from: prevMove.from, to: prevMove.to } : null);
+    setLastMove(prev ? { from: prev.from, to: prev.to } : null);
 
-    const moves = newGame.history().join(" ");
-    const matched = detectOpening(moves);
+    const matched = detectOpening(newGame.history());
     if (matched) {
       setCurrentOpening(matched);
     }
