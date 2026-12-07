@@ -593,13 +593,23 @@ export function App() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Left: Board & Evaluation Bar */}
             <div className="lg:col-span-7 flex flex-col items-center">
-              {/* Active Opening Banner */}
-              {detectedOpeningName && (
-                <div className="w-full max-w-[var(--board-size)] mb-2 flex items-center gap-2 bg-[#141620] px-3 py-1.5 rounded-lg border border-[#242836] text-xs font-medium text-slate-300 shadow-sm">
-                  <BookOpen className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  <span className="truncate">{detectedOpeningName}</span>
-                </div>
-              )}
+              {/* Active Opening Banner: fixed-height slot, always rendered so the board never shifts
+                  when the name appears, changes, or disappears (undo, lazy ECO table load). */}
+              <div
+                aria-live="polite"
+                className={`w-full max-w-[var(--board-size)] mb-2 h-8 flex items-center gap-2 px-3 rounded-lg border text-xs font-medium shadow-sm ${
+                  detectedOpeningName
+                    ? "bg-[#141620] border-[#242836] text-slate-300"
+                    : "bg-transparent border-transparent text-transparent"
+                }`}
+              >
+                {detectedOpeningName && (
+                  <>
+                    <BookOpen className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span className="truncate">{detectedOpeningName}</span>
+                  </>
+                )}
+              </div>
 
               <div className="flex gap-2.5 md:gap-3 w-full justify-center">
                 {/* Real-time Vertical Evaluation Bar */}
