@@ -1,0 +1,29 @@
+import { Chess } from "chess.js";
+
+/** Copy a game INCLUDING its move history (`new Chess(game.fen())` drops it, so undo() would do nothing). */
+export function cloneWithHistory(game: Chess): Chess {
+  const copy = new Chess();
+  copy.loadPgn(game.pgn());
+  return copy;
+}
+
+/**
+ * How many plies a takeback removes. Against the computer the user gets their
+ * turn back: two plies when it is the user's move (theirs + the engine reply),
+ * one when the engine is still thinking (just the user's move).
+ */
+export function takebackPlies(game: Chess, playerColor: "w" | "b", vsComputer: boolean): number {
+  const available = game.history().length;
+  if (!vsComputer) return Math.min(1, available);
+  return Math.min(game.turn() === playerColor ? 2 : 1, available);
+}
+
+/** A copy of `game` with the last `plies` plies undone, or null if that isn't possible. */
+export function takeBack(game: Chess, plies: number): Chess | null {
+  if (plies < 1 || game.history().length < plies) return null;
+  const copy = cloneWithHistory(game);
+  for (let i = 0; i < plies; i++) {
+    if (!copy.undo()) return null;
+  }
+  return copy;
+}
