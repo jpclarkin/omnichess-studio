@@ -14,6 +14,7 @@ import { AiCoachDrawer } from "./components/AiCoachDrawer";
 import { Navbar } from "./components/Navbar";
 import { NewGameModal } from "./components/NewGameModal";
 import { soundManager } from "./audio/soundManager";
+import { replayToPly } from "./engine/replayToPly";
 import { analyzeGame, scoreToDisplayCp } from "./engine/gameAnalysis";
 import { EngineCancelled, stockfishService } from "./engine/stockfishService";
 import { gameStore, type GameRecord } from "./services/gameStore";
@@ -69,6 +70,14 @@ export function App() {
   const [reviewTimeClass, setReviewTimeClass] = useState<string | null>(null);
   const [reviewOffset, setReviewOffset] = useState<(RatingOffset & { platform: string }) | null>(null);
   const [analysisPly, setAnalysisPly] = useState<number>(0);
+  /**
+   * What the board shows while in Game Review. Review stepping and engine-line previews write
+   * here, never to `game`/`lastMove`, which stay the live Play position. Null = show `game`.
+   */
+  const [reviewView, setReviewView] = useState<{ game: Chess; lastMove: { from: string; to: string } | null } | null>(null);
+  const inReview = mode === "analysis";
+  const viewGame = inReview && reviewView ? reviewView.game : game;
+  const viewLastMove = inReview && reviewView ? reviewView.lastMove : lastMove;
   const [analysisProgress, setAnalysisProgress] = useState<{
     active: boolean;
     percent: number;
@@ -93,7 +102,7 @@ export function App() {
   }, []);
 
   // Live evaluation bar: Stockfish on the position currently shown.
-  const fen = game.fen();
+  const fen = viewGame.fen();
   useEffect(() => {
     if (!engineReady) return;
     let alive = true;
@@ -269,23 +278,7 @@ export function App() {
 
   // Jump to Ply in Move History
   const handleSelectPly = (ply: number, sans: string[] = moves.map((m) => m.san)) => {
-    const replayGame = new Chess();
-    const targetMoves = sans.slice(0, ply);
-    for (const san of targetMoves) {
-      try {
-        replayGame.move(san);
-      } catch {}
-    }
-    setGame(replayGame);
-    setCurrentPly(ply);
-
-    if (targetMoves.length > 0) {
-      const verbose = replayGame.history({ verbose: true });
-      const lastV = verbose[verbose.length - 1];
-      if (lastV) setLastMove({ from: lastV.from, to: lastV.to });
-    } else {
-      setLastMove(null);
-    }
+    setReviewView(replayToPly(sans, ply));
   };
 
   const applyReport = (report: GameAnalysisReport, ply?: number) => {
@@ -329,6 +322,7 @@ export function App() {
     }
     const history = newG.history({ verbose: true });
     setGame(newG);
+    setReviewView(null);
     setMoves(history.map((m, idx) => ({ ply: idx + 1, moveNumber: Math.floor(idx / 2) + 1, san: m.san, color: m.color })));
     setCurrentPly(history.length);
     const last = history[history.length - 1];
@@ -411,6 +405,7 @@ export function App() {
     const retryGame = new Chess();
     retryGame.load(blunder.fenBefore);
     setGame(retryGame);
+    setReviewView(null);
     setMode("vs-computer");
     setGameOverReason(null);
     setLastMove(null);
@@ -428,10 +423,7 @@ export function App() {
         const m = previewG.move(san);
         if (m) lastM = m;
       }
-      setGame(previewG);
-      if (lastM) {
-        setLastMove({ from: lastM.from, to: lastM.to });
-      }
+      setReviewView({ game: previewG, lastMove: lastM ? { from: lastM.from, to: lastM.to } : null });
     } catch (e) {
       console.warn("Could not preview engine move:", e);
     }
@@ -454,6 +446,7 @@ export function App() {
     setGameOverReason(null);
     setDetectedOpeningName(null);
     setAnalysisReport(null);
+    setReviewView(null);
 
     setMode(config.mode);
     if (config.bot) setBot(config.bot);
@@ -609,36 +602,36 @@ export function App() {
                   <EvaluationBar
                     score={evalScore}
                     isFlipped={isFlipped}
-                    isCheckmate={game.isCheckmate()}
-                    turn={game.turn()}
+                    isCheckmate={viewGame.isCheckmate()}
+                    turn={viewGame.turn()}
                   />
                 )}
 
                 {/* Primary Interactive Board */}
                 <Chessboard
-                  game={game}
+                  game={viewGame}
                   onMove={makeMove}
                   isFlipped={isFlipped}
                   theme={theme}
-                  lastMove={lastMove}
-                  interactive={!gameOverReason && (mode === "pass-play" || game.turn() === playerColor)}
+                  lastMove={viewLastMove}
+                  interactive={!inReview && !gameOverReason && (mode === "pass-play" || game.turn() === playerColor)}
                 />
               </div>
 
               {/* Material / captured pieces */}
-              <MaterialBar game={game} isFlipped={isFlipped} className="mt-2 w-full max-w-[var(--board-size)]" />
+              <MaterialBar game={viewGame} isFlipped={isFlipped} className="mt-2 w-full max-w-[var(--board-size)]" />
 
               {/* Status Bar */}
               <div className="mt-2 w-full max-w-[var(--board-size)] flex items-center justify-between text-xs text-slate-400 bg-[#11131a] px-4 py-2 rounded-lg border border-[#232733]">
                 <div className="flex items-center gap-2 font-medium">
                   <span
                     className={`w-2 h-2 rounded-full ${
-                      game.turn() === "w" ? "bg-white ring-1 ring-slate-400" : "bg-slate-700 ring-1 ring-slate-600"
+                      viewGame.turn() === "w" ? "bg-white ring-1 ring-slate-400" : "bg-slate-700 ring-1 ring-slate-600"
                     }`}
                   />
                   <span>
-                    {game.turn() === "w" ? "White to move" : "Black to move"}
-                    {game.inCheck() && " — In Check"}
+                    {viewGame.turn() === "w" ? "White to move" : "Black to move"}
+                    {viewGame.inCheck() && " — In Check"}
                   </span>
                 </div>
 
@@ -672,7 +665,7 @@ export function App() {
                     handleSelectPly(ply);
                   }}
                   onRetryBlunder={handleRetryBlunder}
-                  currentFen={game.fen()}
+                  currentFen={viewGame.fen()}
                   pgn={game.pgn() || moves.map((m) => m.san).join(" ")}
                   onLoadPgn={handleLoadPgn}
                   onAddToTrainingPlan={storedGameId ? undefined : handleAddToTrainingPlan}
