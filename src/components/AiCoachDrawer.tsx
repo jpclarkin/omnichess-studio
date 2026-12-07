@@ -88,7 +88,11 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
     return () => {
       const opener = openerRef.current;
       openerRef.current = null;
-      if (opener && opener.isConnected) opener.focus();
+      // Give focus back only if it was lost with the panel (Esc, close button). When the user moved it
+      // on purpose, e.g. by toggling the panel from the header button, leave it where they put it.
+      const active = document.activeElement;
+      const focusLost = !active || active === document.body;
+      if (focusLost && opener && opener.isConnected) opener.focus();
     };
   }, [isOpen]);
 
