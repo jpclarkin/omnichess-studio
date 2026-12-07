@@ -1,10 +1,9 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { AlertTriangle, User, Users } from "lucide-react";
-import { formatLine, movesAt, moveScore, type MoveStat, type OpeningTree } from "../services/openingTree";
+import { buildOpeningTree, formatLine, formatMove, movesAt, moveScore, type MoveStat } from "../services/openingTree";
+import { useGames } from "./improve/hooks";
 
 interface MyGamesOpeningsProps {
-  tree: OpeningTree;
-  loading: boolean;
   /** Current board position. */
   fen: string;
   color: "w" | "b";
@@ -62,12 +61,15 @@ function MoveRow({ m, onPlay }: { m: MoveStat; onPlay: (san: string) => void }) 
   );
 }
 
-export const MyGamesOpenings: React.FC<MyGamesOpeningsProps> = ({ tree, loading, fen, color, onColorChange, onPlayMove, onLoadLine }) => {
+export const MyGamesOpenings: React.FC<MyGamesOpeningsProps> = ({ fen, color, onColorChange, onPlayMove, onLoadLine }) => {
+  // Built here (not in the Explorer) so the work only happens while this tab is open.
+  const { games, loading } = useGames();
+  const tree = useMemo(() => buildOpeningTree(games), [games]);
+  const leaks = useMemo(() => tree.leaks.filter((l) => l.color === color).slice(0, 8), [tree, color]);
   const { node, moves } = movesAt(tree, color, fen);
   const mine = moves.filter((m) => m.by === "me");
   const theirs = moves.filter((m) => m.by === "opponent");
-  const leaks = tree.leaks.filter((l) => l.color === color).slice(0, 8);
-  const colorGames = [...tree.nodes.values()].filter((n) => n.color === color && n.ply === 0).reduce((n, node) => n + node.games, 0);
+  const colorGames = tree.gamesByColor[color];
 
   return (
     <div className="flex flex-col gap-3">
@@ -86,10 +88,11 @@ export const MyGamesOpenings: React.FC<MyGamesOpeningsProps> = ({ tree, loading,
           ))}
         </div>
         <span className="text-[10px] text-slate-500 font-mono">
-          {colorGames} {colorGames === 1 ? "game" : "games"} · {tree.analyzedGamesUsed}/{tree.gamesUsed} analyzed
+          {colorGames} {colorGames === 1 ? "game" : "games"} · {tree.analyzedByColor[color]}/{colorGames} analyzed
         </span>
       </div>
 
+      {loading && <p className="text-[11px] text-slate-500">Reading your saved games…</p>}
       {!loading && tree.gamesUsed === 0 && (
         <p className="text-xs text-slate-400 bg-[#11131a] p-3 rounded-lg border border-[#232733] leading-relaxed">
           No saved games yet. Sync your Chess.com or Lichess account in the Improve tab, then your own opening tree shows up here.
@@ -114,7 +117,7 @@ export const MyGamesOpenings: React.FC<MyGamesOpeningsProps> = ({ tree, loading,
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-[11px] text-slate-300 truncate">
-                    {formatLine(l.lineSan)} <strong className="text-amber-300">{l.san}?</strong>
+                    {formatLine(l.lineSan)} <strong className="text-amber-300">{formatMove(l.lineSan, l.san)}?</strong>
                   </span>
                   <span className="text-[10px] font-mono text-amber-300 shrink-0">
                     {l.mistakes}× in {l.games}

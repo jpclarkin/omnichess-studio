@@ -8,7 +8,7 @@
  * transpositions merge but a position reached as White never mixes with the
  * same position reached as Black.
  */
-import { Chess } from "chess.js";
+import { Chess, type Move } from "chess.js";
 import type { GameRecord, Outcome } from "./gameTypes";
 
 /** Grades counted as a mistake; same set the Insights tab uses. */
@@ -74,9 +74,40 @@ export interface OpeningTree {
   leaks: OpeningLeak[];
   gamesUsed: number;
   analyzedGamesUsed: number;
+  gamesByColor: { w: number; b: number };
+  analyzedByColor: { w: number; b: number };
 }
 
 const GAME_ID_CAP = 20;
+
+type VerboseMove = Move;
+const parseCache = new WeakMap<GameRecord, { maxPly: number; moves: VerboseMove[] | null }>();
+
+/**
+ * Replay only the first `maxPly` moves of a PGN. Parsing a whole game with
+ * `loadPgn` costs ~1.5 ms, which adds up to seconds over a big archive when we
+ * only need the opening. Returns null for games that start from a custom
+ * position (a [FEN] header), which don't belong in a standard-opening tree.
+ */
+export function firstMoves(pgn: string, maxPly: number): VerboseMove[] | null {
+  if (/^\s*\[FEN\s/im.test(pgn) || /^\s*\[SetUp\s+"1"/im.test(pgn)) return null;
+  let text = pgn.replace(/^\s*\[.*\]\s*$/gm, " ").replace(/\{[^}]*\}/g, " ").replace(/;[^\n]*/g, " ");
+  // Drop (possibly nested) variations.
+  for (let prev = ""; prev !== text; ) {
+    prev = text;
+    text = text.replace(/\([^()]*\)/g, " ");
+  }
+  const chess = new Chess();
+  const out: VerboseMove[] = [];
+  for (const raw of text.split(/\s+/)) {
+    if (out.length >= maxPly) break;
+    if (!raw || /^(1-0|0-1|1\/2-1\/2|\*)$/.test(raw) || /^\$\d+$/.test(raw)) continue;
+    const san = raw.replace(/^\d+\.(\.\.)?/, "").replace(/[?!]+$/, "");
+    if (!san) continue; // a bare move number like "12."
+    out.push(chess.move(san)); // throws on an illegal move; the caller skips the game
+  }
+  return out;
+}
 const START_FEN4 = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -";
 
 const fen4 = (fen: string) => fen.split(" ").slice(0, 4).join(" ");
@@ -116,6 +147,8 @@ export function buildOpeningTree(
   const rootKeys = { w: positionKey("w", START_FEN4), b: positionKey("b", START_FEN4) };
   let gamesUsed = 0;
   let analyzedGamesUsed = 0;
+  const gamesByColor = { w: 0, b: 0 };
+  const analyzedByColor = { w: 0, b: 0 };
 
   const ensureNode = (color: "w" | "b", fen: string, ply: number, lineSan: string[]): PositionNode => {
     const key = positionKey(color, fen);
@@ -130,22 +163,31 @@ export function buildOpeningTree(
   const sorted = [...games].sort((a, b) => b.endTime - a.endTime);
   for (const g of sorted) {
     if (colorFilter !== "all" && g.playerColor !== colorFilter) continue;
-    let history: ReturnType<Chess["history"]>;
-    try {
-      const chess = new Chess();
-      chess.loadPgn(g.pgn);
-      history = chess.history({ verbose: true });
-    } catch {
-      continue; // unreadable PGN: skip rather than fail the whole tree
+    // Unchanged games keep their object identity (see applyGameChanges), so a
+    // rebuild after one game finishes analysis doesn't re-parse the archive.
+    let cached = parseCache.get(g);
+    if (!cached || cached.maxPly !== maxPly) {
+      let moves: VerboseMove[] | null;
+      try {
+        moves = firstMoves(g.pgn, maxPly);
+      } catch {
+        moves = null; // unreadable PGN: skip rather than fail the whole tree
+      }
+      cached = { maxPly, moves };
+      parseCache.set(g, cached);
     }
-    if (!history.length) continue;
+    const history = cached.moves;
+    if (!history?.length) continue;
     gamesUsed++;
-    if (g.analysis) analyzedGamesUsed++;
+    gamesByColor[g.playerColor]++;
+    if (g.analysis) {
+      analyzedGamesUsed++;
+      analyzedByColor[g.playerColor]++;
+    }
 
     const analysisByPly = new Map(g.analysis?.moves.map((m) => [m.ply, m]) ?? []);
     const line: string[] = [];
-    const limit = Math.min(history.length, maxPly);
-    for (let i = 0; i < limit; i++) {
+    for (let i = 0; i < history.length; i++) {
       const mv = history[i];
       const node = ensureNode(g.playerColor, mv.before, i, line);
       node.games++;
@@ -171,7 +213,7 @@ export function buildOpeningTree(
     }
   }
 
-  return { nodes, rootKeys, leaks: findLeaks(nodes), gamesUsed, analyzedGamesUsed };
+  return { nodes, rootKeys, leaks: findLeaks(nodes), gamesUsed, analyzedGamesUsed, gamesByColor, analyzedByColor };
 }
 
 function findLeaks(nodes: Map<string, PositionNode>): OpeningLeak[] {
@@ -209,4 +251,10 @@ export function movesAt(tree: OpeningTree, color: "w" | "b", fen: string): { nod
 /** "1. e4 e5 2. Nf3" */
 export function formatLine(sans: string[]): string {
   return sans.map((s, i) => (i % 2 === 0 ? `${i / 2 + 1}. ${s}` : s)).join(" ");
+}
+
+/** The move that was played in a leak, with its number: "2. Nf3" or "2... Nc6". */
+export function formatMove(lineSan: string[], san: string): string {
+  const n = Math.floor(lineSan.length / 2) + 1;
+  return lineSan.length % 2 === 0 ? `${n}. ${san}` : `${n}... ${san}`;
 }

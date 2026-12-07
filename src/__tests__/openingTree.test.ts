@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Chess } from "chess.js";
-import { buildOpeningTree, movesAt, moveScore, positionKey } from "../services/openingTree";
+import { buildOpeningTree, firstMoves, formatMove, movesAt, moveScore, positionKey } from "../services/openingTree";
 import type { AnalyzedMove, GameAnalysisReport } from "../types/chess";
 import type { GameRecord, Outcome } from "../services/gameTypes";
 
@@ -114,5 +114,71 @@ describe("opening leaks", () => {
     const tree = buildOpeningTree([game("g1", line, "w", "win")]);
     expect(tree.leaks).toHaveLength(0);
     expect(tree.analyzedGamesUsed).toBe(0);
+  });
+});
+
+describe("firstMoves", () => {
+  const chesscom = `[Event "Live Chess"]
+[White "me"]
+[Black "them"]
+[Result "1-0"]
+
+1. e4 {[%clk 0:09:58.9]} 1... e5 {[%clk 0:09:57.1]} 2. Nf3 $1 {[%clk 0:09:50]} (2. f4 exf4) 2... Nc6?! 3. Bb5 a6 4. Ba4 1-0`;
+
+  it("matches a full chess.js parse for the same moves, ignoring clocks, NAGs and variations", () => {
+    const full = new Chess();
+    full.loadPgn(chesscom);
+    const expected = full.history();
+    expect(firstMoves(chesscom, 24)!.map((m) => m.san)).toEqual(expected);
+  });
+
+  it("stops at maxPly", () => {
+    expect(firstMoves(chesscom, 3)!.map((m) => m.san)).toEqual(["e4", "e5", "Nf3"]);
+  });
+
+  it("handles a game shorter than maxPly and a result-only game", () => {
+    expect(firstMoves("1. e4 e5 1-0", 24)!).toHaveLength(2);
+    expect(firstMoves("[Event \"x\"]\n\n*", 24)!).toHaveLength(0);
+  });
+
+  it("skips games that start from a custom position", () => {
+    const pgn = '[SetUp "1"]\n[FEN "4k3/8/8/8/8/8/8/4K2R w K - 0 1"]\n\n1. Rh8+ Kd7 *';
+    expect(firstMoves(pgn, 24)).toBeNull();
+    expect(buildOpeningTree([{ ...game("g1", ["e4"], "w", "win"), pgn }]).gamesUsed).toBe(0);
+  });
+
+  it("throws on an illegal move so the game is skipped", () => {
+    expect(() => firstMoves("1. e4 e5 2. Qxz9", 24)).toThrow();
+  });
+});
+
+describe("Black's own mistakes and labels", () => {
+  const line = ["e4", "e5", "Nf3", "Nc6", "Bc4", "h6"];
+  it("attributes even-ply mistakes to a Black user, and only to them", () => {
+    const a = analysisWith(line, { 6: { grade: "mistake", bestMoveSan: "Nf6", winDrop: 0.15 } });
+    const asBlack = buildOpeningTree([game("g1", line, "b", "loss", a)]);
+    expect(asBlack.leaks).toHaveLength(1);
+    expect(asBlack.leaks[0]).toMatchObject({ san: "h6", bestSan: "Nf6", color: "b", games: 1, mistakes: 1, score: 0 });
+    const asWhite = buildOpeningTree([game("g2", line, "w", "win", a)]);
+    expect(asWhite.leaks).toHaveLength(0);
+  });
+
+  it("counts games and analyzed games per color", () => {
+    const a = analysisWith(line, {});
+    const tree = buildOpeningTree([game("g1", line, "w", "win", a), game("g2", line, "b", "loss"), game("g3", line, "b", "win", a)]);
+    expect(tree.gamesByColor).toEqual({ w: 1, b: 2 });
+    expect(tree.analyzedByColor).toEqual({ w: 1, b: 1 });
+  });
+
+  it("numbers the flagged move with its own move number", () => {
+    expect(formatMove([], "e4")).toBe("1. e4");
+    expect(formatMove(["e4", "e5"], "Nf3")).toBe("2. Nf3");
+    expect(formatMove(["e4"], "e5")).toBe("1... e5");
+    expect(formatMove(["e4", "e5", "Nf3"], "Nc6")).toBe("2... Nc6");
+  });
+
+  it("records no alternative when the engine's best move equals the move played", () => {
+    const a = analysisWith(line, { 6: { grade: "blunder", bestMoveSan: "h6", winDrop: 0.2 } });
+    expect(buildOpeningTree([game("g1", line, "b", "loss", a)]).leaks[0].bestSan).toBeNull();
   });
 });

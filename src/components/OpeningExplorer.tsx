@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { Chess, type Square } from "chess.js";
 import { Chessboard } from "./Chessboard";
 import { OPENINGS_DATABASE, detectOpening } from "../data/openings";
@@ -6,8 +6,6 @@ import { stockfishService } from "../engine/stockfishService";
 import { soundManager } from "../audio/soundManager";
 import { queryLiveOpening, type CloudOpeningResponse } from "../services/cloudOpeningService";
 import { queryTablebase, countPiecesOnBoard, type TablebaseEvaluation } from "../services/tablebaseService";
-import { buildOpeningTree } from "../services/openingTree";
-import { useGames } from "./improve/hooks";
 import { MyGamesOpenings } from "./MyGamesOpenings";
 import type { OpeningData, BoardTheme } from "../types/chess";
 import {
@@ -43,8 +41,6 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
   // Phase 2: Live Cloud Explorer & 7-Piece Tablebase states
   const [activeTab, setActiveTab] = useState<"cloud" | "encyclopedia" | "mine">("cloud");
   const [myColor, setMyColor] = useState<"w" | "b">("w");
-  const { games: myGames, loading: loadingGames } = useGames();
-  const myTree = useMemo(() => buildOpeningTree(myGames), [myGames]);
   const [cloudResult, setCloudResult] = useState<{ fen: string; data: CloudOpeningResponse | null } | null>(null);
   const [tablebaseResult, setTablebaseResult] = useState<{ fen: string; data: TablebaseEvaluation | null } | null>(null);
 
@@ -442,7 +438,10 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
             </button>
 
             <button
-              onClick={() => setActiveTab("mine")}
+              onClick={() => {
+                setActiveTab("mine");
+                setIsFlipped(myColor === "b");
+              }}
               className={`px-3 py-1.5 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition cursor-pointer ${
                 activeTab === "mine"
                   ? "bg-[#202534] text-white border border-[#2f3648] shadow-sm"
@@ -457,8 +456,6 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
           {/* TAB 3: OPENINGS FROM THE USER'S OWN GAMES */}
           {activeTab === "mine" && (
             <MyGamesOpenings
-              tree={myTree}
-              loading={loadingGames}
               fen={currentFen}
               color={myColor}
               onColorChange={handleMyColorChange}
