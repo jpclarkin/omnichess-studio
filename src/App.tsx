@@ -17,6 +17,7 @@ import { soundManager } from "./audio/soundManager";
 import { replayToPly } from "./engine/replayToPly";
 import { analyzeGame, scoreToDisplayCp } from "./engine/gameAnalysis";
 import { EngineCancelled, stockfishService } from "./engine/stockfishService";
+import { engineHelpLocked } from "./engine/engineHelpLock";
 import { gameStore, type GameRecord } from "./services/gameStore";
 import { cloudSync } from "./services/cloudSync";
 import { getRatingOffsets, offsetKey, type RatingOffset } from "./services/ratingOffset";
@@ -79,6 +80,12 @@ export function App() {
    */
   const [reviewView, setReviewView] = useState<{ game: Chess; lastMove: { from: string; to: string } | null } | null>(null);
   const inReview = mode === "analysis";
+  /**
+   * Mode of the live game (New Game, or the default game at app start). `mode` becomes
+   * "analysis" in Review, so this remembers whether a live game is still underway.
+   * Null once a PGN or stored game is opened for review.
+   */
+  const [liveMode, setLiveMode] = useState<GameMode | null>("vs-computer");
   const viewGame = inReview && reviewView ? reviewView.game : game;
   const viewLastMove = inReview && reviewView ? reviewView.lastMove : lastMove;
   // Opening name is derived from the position on screen (every tab, undo, review ply), by
@@ -96,6 +103,8 @@ export function App() {
     totalPlies: number;
   } | null>(null);
   const [gameOverReason, setGameOverReason] = useState<string | null>(null);
+  /** True while a live game is underway: Review hides engine help (lines, previews, book, eval). */
+  const helpLocked = engineHelpLocked({ liveMode, gameOver: !!gameOverReason, openedForReview: !!storedGameId });
 
   const isBotThinkingRef = useRef(false);
 
@@ -114,8 +123,9 @@ export function App() {
 
   // Live evaluation bar: Stockfish on the position currently shown.
   const fen = viewGame.fen();
+  const skipLiveEval = inReview && helpLocked; // Review must not give engine eval mid-game
   useEffect(() => {
-    if (!engineReady) return;
+    if (!engineReady || skipLiveEval) return;
     let alive = true;
     stockfishService
       .analyze(fen, { depth: 14 }, { priority: "high", key: "live-eval" })
@@ -128,7 +138,7 @@ export function App() {
     return () => {
       alive = false;
     };
-  }, [fen, engineReady]);
+  }, [fen, engineReady, skipLiveEval]);
 
   // Timer Tick
   useEffect(() => {
@@ -328,6 +338,7 @@ export function App() {
     setStoredGameId(null);
     const g = loadMovesFromPgn(pgnString);
     if (!g) return;
+    setLiveMode(null);
     setMode("analysis");
     setGameOverReason("Loaded game");
     await runReview(pgnString, g.history().length);
@@ -340,6 +351,7 @@ export function App() {
     const g = loadMovesFromPgn(rec.pgn);
     if (!g) return;
     setStoredGameId(rec.id);
+    setLiveMode(null);
     setReviewTimeClass(rec.timeClass);
     setReviewOffset(null);
     void getRatingOffsets().then((m) => {
@@ -399,6 +411,7 @@ export function App() {
     setGame(retryGame);
     setReviewView(null);
     setMode("vs-computer");
+    setLiveMode("vs-computer");
     setGameOverReason(null);
     setLastMove(null);
     setPlayerColor(blunder.color);
@@ -440,6 +453,7 @@ export function App() {
     setReviewView(null);
 
     setMode(config.mode);
+    setLiveMode(config.mode);
     if (config.bot) setBot(config.bot);
 
     let color: "w" | "b" = "w";
@@ -587,7 +601,7 @@ export function App() {
 
               <div className="flex gap-2.5 md:gap-3 w-full justify-center">
                 {/* Real-time Vertical Evaluation Bar */}
-                {showEvalBar && (
+                {showEvalBar && !(inReview && helpLocked) && (
                   <EvaluationBar
                     score={evalScore}
                     isFlipped={isFlipped}
@@ -660,6 +674,7 @@ export function App() {
                   onAddToTrainingPlan={storedGameId ? undefined : handleAddToTrainingPlan}
                   onOpenCoach={() => setIsAiCoachOpen(true)}
                   onPreviewEngineMove={handlePreviewEngineMove}
+                  engineHelpLocked={helpLocked}
                 />
               ) : (
                 <>

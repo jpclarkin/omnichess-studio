@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import type { GameAnalysisReport, AnalyzedMove, MoveGrade, EngineCandidateLine } from "../types/chess";
 import { estimatePerformance, applyRatingOffset, type PerformanceEstimate } from "../engine/performanceModel";
 import { queryTablebase, countPiecesOnBoard, type TablebaseEvaluation } from "../services/tablebaseService";
+import { ENGINE_HELP_LOCKED_MESSAGE } from "../engine/engineHelpLock";
 import { queryLiveOpening, isBookMove, type CloudOpeningResponse } from "../services/cloudOpeningService";
 import {
   Copy,
@@ -42,6 +43,8 @@ interface AnalysisPanelProps {
   onAddToTrainingPlan?: (report: GameAnalysisReport) => void;
   onOpenCoach?: () => void;
   onPreviewEngineMove?: (bestMoveSan: string | string[], fenBefore: string) => void;
+  /** A live game is in progress: hide engine lines, previews, book and eval (see engineHelpLock). */
+  engineHelpLocked?: boolean;
 }
 
 type Adj = { offset: number; n: number; platform: string } | null | undefined;
@@ -86,6 +89,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   onAddToTrainingPlan,
   onOpenCoach,
   onPreviewEngineMove,
+  engineHelpLocked: locked = false,
   timeClass,
   ratingOffset,
 }) => {
@@ -128,8 +132,8 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   }
 
   const lookupFen = selectedMove?.fenBefore ?? "";
-  const wantsTablebase = !!selectedMove && countPiecesOnBoard(lookupFen) <= 7;
-  const wantsCloud = !!selectedMove && selectedMove.moveNumber <= 15;
+  const wantsTablebase = !locked && !!selectedMove && countPiecesOnBoard(lookupFen) <= 7;
+  const wantsCloud = !locked && !!selectedMove && selectedMove.moveNumber <= 15;
   const tablebaseData = wantsTablebase && tablebaseResult?.fen === lookupFen ? tablebaseResult.data : null;
   const isLoadingTablebase = wantsTablebase && tablebaseResult?.fen !== lookupFen;
   const cloudOpeningData = wantsCloud && cloudResult?.fen === lookupFen ? cloudResult.data : null;
@@ -254,7 +258,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   };
 
   const handlePreviewCandidateLine = (line: EngineCandidateLine) => {
-    if (!selectedMove) return;
+    if (!selectedMove || locked) return;
     if (previewingLineRank === line.rank && isPreviewingEngine) {
       setPreviewingLineRank(null);
       setIsPreviewingEngine(false);
@@ -278,6 +282,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   };
 
   const handlePreviewCustomMove = (san: string) => {
+    if (locked) return;
     if (!selectedMove) return;
     if (previewingMoveSan === san && isPreviewingEngine) {
       handleResetToPlayed();
@@ -292,6 +297,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   };
 
   const handleToggleEnginePreview = () => {
+    if (locked) return;
     if (!selectedMove) return;
     if (isPreviewingEngine) {
       setIsPreviewingEngine(false);
@@ -355,6 +361,11 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
           <div>
             <h3 className="text-white font-bold text-sm tracking-wide flex items-center gap-2">
               GAME ANALYSIS & ENGINE REVIEW
+              {locked && (
+                <span className="text-[10px] uppercase font-mono tracking-wider bg-amber-950/60 text-amber-300 px-1.5 py-0.2 rounded border border-amber-500/40">
+                  Game in progress
+                </span>
+              )}
               <span className="text-[10px] uppercase font-mono tracking-wider bg-[#222736] text-emerald-300 px-1.5 py-0.2 rounded border border-emerald-500/40">
                 {report.engineName ?? "Stockfish"}{report.depth ? ` · depth ${report.depth}` : ""}
               </span>
@@ -482,13 +493,19 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
             <div className="text-right font-mono">
               <span className="text-[10px] text-slate-400 block uppercase">Eval</span>
               <span className="text-xs font-bold text-slate-200">
-                {formatEval(selectedMove.evalAfter)}
+                {locked ? "locked" : formatEval(selectedMove.evalAfter)}
               </span>
             </div>
           </div>
 
           {/* Engine Best Move Comparison & Commentary */}
           <div className="bg-[#171a24] p-3 rounded-lg border border-[#242938] flex flex-col gap-2.5">
+            {locked ? (
+              <p role="status" className="text-[11px] text-amber-300 bg-amber-950/40 border border-amber-500/40 rounded-lg p-2.5">
+                {ENGINE_HELP_LOCKED_MESSAGE}
+              </p>
+            ) : (
+              <>
             <div className="flex items-center justify-between text-xs">
               <div className="flex items-center gap-2">
                 <span className="text-slate-400">Played:</span>
@@ -824,8 +841,12 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
               </div>
             )}
 
+              </>
+            )}
+
             {/* Action Bar for Selected Move */}
             <div className="flex items-center justify-between pt-1 gap-2 border-t border-[#232733]">
+              {!locked && (
               <button
                 onClick={handleToggleEnginePreview}
                 className={`px-2.5 py-1 text-xs font-semibold rounded-lg border flex items-center gap-1.5 transition cursor-pointer ${
@@ -838,9 +859,10 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                 <Eye className="w-3.5 h-3.5 text-emerald-400" />
                 <span>{isPreviewingEngine ? "Show Played Move" : "Preview Top Engine Move"}</span>
               </button>
+              )}
 
               <div className="flex items-center gap-1.5">
-                {(selectedMove.grade === "blunder" ||
+                {!locked && (selectedMove.grade === "blunder" ||
                   selectedMove.grade === "mistake" ||
                   selectedMove.grade === "missed_win") && (
                   <button
@@ -1012,6 +1034,9 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
               <span className="text-[11px] text-slate-500 font-mono">{points.length} plies</span>
             </div>
 
+            {locked ? (
+              <p role="status" className="text-[11px] text-amber-300">{ENGINE_HELP_LOCKED_MESSAGE}</p>
+            ) : (
             <div className="w-full bg-[#0a0c10] rounded-lg p-2 border border-[#1e222d] relative overflow-hidden">
               <div
                 className="absolute inset-x-0 border-b border-dashed border-slate-800 pointer-events-none"
@@ -1045,6 +1070,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                 ))}
               </svg>
             </div>
+            )}
           </div>
         </div>
       )}
