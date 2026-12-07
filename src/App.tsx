@@ -28,6 +28,7 @@ import { useEcoTableReady } from "./data/useEcoTableReady";
 import { coachBoards, selectCoachContext, snapshotOf } from "./services/coachContext";
 import { flagMessage, tickSeconds } from "./services/clock";
 import { BOT_PROFILES, TIME_CONTROLS } from "./data/bots";
+import { statusText } from "./services/statusText";
 import type { GameMode, BoardTheme, BotProfile, TimeControl, GameAnalysisReport, AnalyzedMove } from "./types/chess";
 import { BarChart2, BookOpen, Flag, RefreshCw, Loader2, AlertTriangle, Eye, EyeOff } from "lucide-react";
 
@@ -81,6 +82,7 @@ export function App() {
   const inReview = mode === "analysis";
   const viewGame = inReview && reviewView ? reviewView.game : game;
   const viewLastMove = inReview && reviewView ? reviewView.lastMove : lastMove;
+  const viewStatus = statusText(viewGame);
   // Opening name is derived from the position on screen (every tab, undo, review ply), by
   // EPD lookup in the ECO table; the deepest known match is kept as the line leaves book.
   const viewLine = viewGame.history().join(" ");
@@ -619,8 +621,8 @@ export function App() {
                     }`}
                   />
                   <span>
-                    {viewGame.turn() === "w" ? "White to move" : "Black to move"}
-                    {viewGame.inCheck() && " — In Check"}
+                    {viewStatus.turnText}
+                    {viewStatus.checkText}
                   </span>
                 </div>
 
@@ -635,7 +637,7 @@ export function App() {
                     <span>Eval bar</span>
                   </button>
                   <span className="font-mono text-slate-400 text-[11px]">
-                    Move {Math.floor(moves.length / 2) + 1}
+                    {viewStatus.moveText}
                   </span>
                 </div>
               </div>
