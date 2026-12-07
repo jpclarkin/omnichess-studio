@@ -1,10 +1,10 @@
 import { TrendingUp, TrendingDown, Minus } from "lucide-react";
-import { MISTAKE_LABELS, type Insights, type MistakeType, type RatingSeries } from "../../services/insights";
+import { MISTAKE_LABELS, conversionCaption, type Insights, type MistakeType, type RatingSeries } from "../../services/insights";
 import { fmtPawns, fmtPct } from "./hooks";
 
-function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
+function Stat({ label, value, sub, title }: { label: string; value: string; sub?: string; title?: string }) {
   return (
-    <div className="bg-[#11131a] border border-[#232733] rounded-xl px-4 py-3">
+    <div title={title} className="bg-[#11131a] border border-[#232733] rounded-xl px-4 py-3">
       <div className="text-[11px] uppercase tracking-wider text-slate-500">{label}</div>
       <div className="text-xl font-bold text-white mt-0.5">{value}</div>
       {sub && <div className="text-[11px] text-slate-400">{sub}</div>}
@@ -46,13 +46,14 @@ export function InsightsTab({ ins, onOpenGame }: { ins: Insights; onOpenGame: (i
       <p className="text-xs text-slate-500">Based on your last {ins.windowGames} analyzed games ({ins.analyzedGames} analyzed of {ins.gamesTotal} stored).</p>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Stat label="Record" value={`${ins.record.win}–${ins.record.loss}–${ins.record.draw}`} sub="W–L–D" />
-        <Stat label="Avg accuracy" value={fmtPct(ins.avgAccuracy)} sub="Lichess formula" />
-        <Stat label="Mistakes / game" value={(ins.totalMistakes / ins.windowGames).toFixed(1)} sub="mistakes + blunders" />
+        <Stat label="Record" value={`${ins.record.win}–${ins.record.loss}–${ins.record.draw}`} sub={`W–L–D, last ${ins.windowGames} analyzed`} title={`Wins, losses and draws across your last ${ins.windowGames} analyzed games.`} />
+        <Stat label="Avg accuracy" value={fmtPct(ins.avgAccuracy)} sub={`Lichess formula, last ${ins.windowGames} analyzed`} title={`Mean of your per-game accuracy across your last ${ins.windowGames} analyzed games.`} />
+        <Stat label="Mistakes / game" value={(ins.totalMistakes / ins.windowGames).toFixed(1)} sub={`${ins.totalMistakes} mistakes + blunders in ${ins.windowGames} analyzed`} title={`Mistakes and blunders you made, divided by your last ${ins.windowGames} analyzed games.`} />
         <Stat
           label="Converted wins"
           value={ins.conversion.winningGames ? `${ins.conversion.converted}/${ins.conversion.winningGames}` : "—"}
-          sub="games where you reached +3"
+          sub={`reached +3 in ${ins.conversion.winningGames} of ${ins.windowGames} analyzed`}
+          title={conversionCaption(ins.conversion)}
         />
       </div>
 

@@ -4,7 +4,7 @@
  * drills from your own mistakes, themed puzzles, lessons and game reviews.
  */
 import type { Insights, MistakeExample, MistakeType, OpeningStat } from "./insights";
-import { MISTAKE_LABELS } from "./insights";
+import { MISTAKE_LABELS, conversionCaption } from "./insights";
 import { LESSONS } from "../data/lessons";
 
 export type FocusId = "hung_material" | "missed_tactic" | "mates" | "opening" | "endgame" | "positional" | "time_trouble" | "conversion";
@@ -73,7 +73,7 @@ export function rankFocusAreas(ins: Insights): FocusArea[] {
   add(
     {
       id: "hung_material", title: LESSONS.hung_material.title, lessonId: "hung_material", drillTypes: ["hung_material"],
-      evidence: `You left material en prise ${plural(c.hung_material, "time")} in your last ${plural(g, "game")} (${per(c.hung_material, g)} per game).`,
+      evidence: `You left material en prise ${plural(c.hung_material, "time")} in your last ${plural(g, "analyzed game")} (${per(c.hung_material, g)} per game).`,
       severity: (c.hung_material / g) * 1.0,
     },
     3, c.hung_material
@@ -81,7 +81,7 @@ export function rankFocusAreas(ins: Insights): FocusArea[] {
   add(
     {
       id: "missed_tactic", title: LESSONS.missed_tactic.title, lessonId: "missed_tactic", drillTypes: ["missed_tactic"],
-      evidence: `A forcing move would have won material ${plural(c.missed_tactic, "time")} and you played something else (${per(c.missed_tactic, g)} per game).`,
+      evidence: `A forcing move would have won material ${plural(c.missed_tactic, "time")} and you played something else (${per(c.missed_tactic, g)} per game, last ${plural(g, "analyzed game")}).`,
       severity: (c.missed_tactic / g) * 0.9,
     },
     3, c.missed_tactic
@@ -93,7 +93,7 @@ export function rankFocusAreas(ins: Insights): FocusArea[] {
       evidence:
         [c.missed_mate && `You missed ${plural(c.missed_mate, "checkmate")}`, c.allowed_mate && `${c.missed_mate ? "and allowed" : "You allowed"} ${plural(c.allowed_mate, "checkmate")}`]
           .filter(Boolean)
-          .join(" ") + ` in your last ${plural(g, "game")}.`,
+          .join(" ") + ` in your last ${plural(g, "analyzed game")}.`,
       severity: (mates / g) * 1.1,
     },
     2, mates
@@ -128,7 +128,7 @@ export function rankFocusAreas(ins: Insights): FocusArea[] {
     areas.push({
       id: "time_trouble", title: LESSONS.time_trouble.title, lessonId: "time_trouble",
       drillTypes: Object.keys(MISTAKE_LABELS) as MistakeType[], timeTroubleOnly: true,
-      evidence: `${pct(ins.timeTroubleMistakes / ins.totalMistakes)} of your mistakes came with under 30 seconds (or under 10% of your time) left.`,
+      evidence: `${pct(ins.timeTroubleMistakes / ins.totalMistakes)} of your mistakes (${ins.timeTroubleMistakes} of ${ins.totalMistakes}, last ${plural(g, "analyzed game")}) came with under 30 seconds (or under 10% of your time) left.`,
       severity: (ins.timeTroubleMistakes / g) * 0.9,
     });
   }
@@ -137,7 +137,7 @@ export function rankFocusAreas(ins: Insights): FocusArea[] {
   if (thrown.length >= 2 && winningGames > 0 && converted / winningGames < 0.8) {
     areas.push({
       id: "conversion", title: LESSONS.conversion.title, lessonId: "conversion", drillTypes: [], gameIds: thrown.slice(0, 5),
-      evidence: `You reached a winning position (+3 or better) in ${plural(winningGames, "game")} but won only ${converted} of them.`,
+      evidence: conversionCaption(ins.conversion),
       severity: (thrown.length / g) * 1.2,
     });
   }
@@ -145,13 +145,24 @@ export function rankFocusAreas(ins: Insights): FocusArea[] {
   add(
     {
       id: "positional", title: LESSONS.positional.title, lessonId: "positional", drillTypes: ["positional"],
-      evidence: `${c.positional} of your mistakes were non-tactical (${per(c.positional, g)} per game).`,
+      evidence: `${c.positional} of your mistakes were non-tactical (${per(c.positional, g)} per game, last ${plural(g, "analyzed game")}).`,
       severity: (c.positional / g) * 0.5,
     },
     3, c.positional
   );
 
   return areas.sort((a, b) => b.severity - a.severity);
+}
+
+/**
+ * A saved plan keeps the evidence text from when it was built, so its figures can drift from
+ * the live Insights as games sync. Re-state each focus area's evidence from the current
+ * insights (areas that no longer rank keep their saved text). Stored shape is unchanged.
+ */
+export function refreshEvidence(plan: WeeklyPlan, ins: Insights): WeeklyPlan {
+  const live = new Map(rankFocusAreas(ins).map((a) => [a.id, a.evidence]));
+  if (!plan.focus.some((f) => live.has(f.id) && live.get(f.id) !== f.evidence)) return plan;
+  return { ...plan, focus: plan.focus.map((f) => (live.has(f.id) ? { ...f, evidence: live.get(f.id)! } : f)) };
 }
 
 export function drillsFor(area: FocusArea, mistakes: MistakeExample[]): MistakeExample[] {
