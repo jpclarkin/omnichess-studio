@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { afterCursorFilter, fromCloudRow, mergeRemoteGame, PULL_OVERLAP_MS, pullStart, toCloudRow } from "../services/cloudRecord";
+import { afterCursorFilter, fromCloudRow, mergeRemoteGame, parseDbTime, PULL_OVERLAP_MS, pullStart, toCloudRow } from "../services/cloudRecord";
 import type { GameRecord } from "../services/gameStore";
 import type { GameAnalysisReport } from "../types/chess";
 
@@ -70,5 +70,14 @@ describe("pull cursor", () => {
 
   it("quotes ids with characters PostgREST treats specially", () => {
     expect(afterCursorFilter({ at: "t", id: 'a,b)"c' })).toContain('id.gt."a,b)\\"c"');
+  });
+});
+
+describe("parseDbTime", () => {
+  it("reads Postgres microsecond timestamps", () => {
+    expect(parseDbTime("2026-12-07T03:00:00.123456+00:00")).toBe(Date.UTC(2026, 11, 7, 3, 0, 0, 123));
+  });
+  it("falls back to the start when a saved cursor is unreadable", () => {
+    expect(pullStart({ at: "garbage", id: "x" }).at).toBe("1970-01-01T00:00:00.000Z");
   });
 });

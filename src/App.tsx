@@ -16,7 +16,8 @@ import { NewGameModal } from "./components/NewGameModal";
 import { soundManager } from "./audio/soundManager";
 import { analyzeGame, scoreToDisplayCp } from "./engine/gameAnalysis";
 import { EngineCancelled, stockfishService } from "./engine/stockfishService";
-import { gameStore } from "./services/gameStore";
+import { gameStore, type GameRecord } from "./services/gameStore";
+import { cloudSync } from "./services/cloudSync";
 import { getRatingOffsets, offsetKey, type RatingOffset } from "./services/ratingOffset";
 import { syncService } from "./services/syncService";
 import { loadPlan } from "./services/coachPlan";
@@ -381,7 +382,7 @@ export function App() {
       : /black wins/i.test(resultText)
         ? playerColor === "b" ? "win" : "loss"
         : "draw";
-    await gameStore.put({
+    const saved: GameRecord = {
       id: `local:${Date.now()}`,
       platform: "local",
       url: "",
@@ -398,7 +399,9 @@ export function App() {
       openingName: detectedOpeningName,
       pgn: game.pgn(),
       analysis: rep,
-    });
+    };
+    await gameStore.put(saved);
+    cloudSync.queuePush([saved]);
     setMode("training");
     soundManager.playSuccess();
   };

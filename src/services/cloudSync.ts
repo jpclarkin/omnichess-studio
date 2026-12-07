@@ -9,7 +9,7 @@
  */
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { gameStore, type GameRecord } from "./gameStore";
-import { afterCursorFilter, fromCloudRow, mergeRemoteGame, pullStart, toCloudRow, type CloudGameRow, type PullCursor } from "./cloudRecord";
+import { afterCursorFilter, fromCloudRow, parseDbTime, mergeRemoteGame, pullStart, toCloudRow, type CloudGameRow, type PullCursor } from "./cloudRecord";
 
 export interface CloudConfig {
   /** Project URL, e.g. https://abcd.supabase.co */
@@ -74,6 +74,9 @@ class CloudSync {
   private pending: Set<string> = readPending();
   private pushTimer: ReturnType<typeof setTimeout> | null = null;
   private flushing: Promise<void> | null = null;
+  /** Bumped each time an id is queued, so an upload of an older copy doesn't clear a newer request. */
+  private queuedVersion = new Map<string, number>();
+  private queuedWhileFlushing = false;
 
   constructor() {
     this.ready = this.connect().catch((e) => {
@@ -238,7 +241,7 @@ class CloudSync {
       const last = rows[rows.length - 1];
       cursor = { at: last.updated_at!, id: last.id };
       // Never move the saved cursor backwards (the overlap re-reads older rows).
-      if (!saved || Date.parse(cursor.at) >= Date.parse(saved.at)) {
+      if (!saved || !(parseDbTime(cursor.at) < parseDbTime(saved.at))) {
         saved = cursor;
         localStorage.setItem(key, JSON.stringify(cursor));
       }
@@ -261,7 +264,11 @@ class CloudSync {
    */
   queuePush(games: GameRecord[]) {
     if (!this.config || !games.length) return;
-    games.forEach((g) => this.pending.add(g.id));
+    if (this.flushing) this.queuedWhileFlushing = true;
+    games.forEach((g) => {
+      this.pending.add(g.id);
+      this.queuedVersion.set(g.id, (this.queuedVersion.get(g.id) ?? 0) + 1);
+    });
     this.savePending();
     this.schedulePush();
   }
@@ -287,17 +294,26 @@ class CloudSync {
       const ids = [...this.pending];
       for (let i = 0; i < ids.length; i += 200) {
         const chunk = ids.slice(i, i + 200);
+        const versions = chunk.map((id) => this.queuedVersion.get(id));
         const games = (await Promise.all(chunk.map((id) => gameStore.get(id)))).filter((g): g is GameRecord => !!g);
         if (games.length) {
           // The database keeps an existing analysis when a row arrives without one (see migrations).
           const { error } = await this.client!.from("games").upsert(games.map((g) => toCloudRow(g, userId)), { onConflict: "user_id,id" });
           if (error) throw new Error(error.message);
         }
-        chunk.forEach((id) => this.pending.delete(id));
+        // Keep an id that was queued again during the upload (e.g. analysis just finished).
+        chunk.forEach((id, j) => {
+          if (this.queuedVersion.get(id) === versions[j]) this.pending.delete(id);
+        });
         this.savePending();
       }
     })().finally(() => {
       this.flushing = null;
+      // Games queued mid-upload would otherwise wait for the next sync.
+      if (this.queuedWhileFlushing) {
+        this.queuedWhileFlushing = false;
+        this.schedulePush();
+      }
     });
     return this.flushing;
   }

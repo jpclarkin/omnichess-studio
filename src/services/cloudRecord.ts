@@ -62,10 +62,16 @@ export interface PullCursor {
 /** How far before the saved cursor each pull starts, to catch writes that committed late. */
 export const PULL_OVERLAP_MS = 10 * 60 * 1000;
 
+/** Parses a Postgres timestamp, whose six-digit fractions aren't standard for Date.parse, as ms. */
+export function parseDbTime(ts: string): number {
+  return Date.parse(ts.replace(/(\.\d{3})\d+/, "$1"));
+}
+
 /** Where a pull should start: the saved cursor moved back by the overlap. */
 export function pullStart(saved: PullCursor | null): PullCursor {
-  if (!saved) return { at: "1970-01-01T00:00:00.000Z", id: "" };
-  return { at: new Date(Date.parse(saved.at) - PULL_OVERLAP_MS).toISOString(), id: "" };
+  const at = saved ? parseDbTime(saved.at) : NaN;
+  if (!Number.isFinite(at)) return { at: "1970-01-01T00:00:00.000Z", id: "" };
+  return { at: new Date(at - PULL_OVERLAP_MS).toISOString(), id: "" };
 }
 
 /** PostgREST filter for rows after `c` in (updated_at, id) order. */
