@@ -31,7 +31,7 @@ import { flagMessage, tickSeconds } from "./services/clock";
 import { BOT_PROFILES, TIME_CONTROLS } from "./data/bots";
 import { statusText } from "./services/statusText";
 import type { GameMode, BoardTheme, BotProfile, TimeControl, GameAnalysisReport, AnalyzedMove } from "./types/chess";
-import { BarChart2, BookOpen, Flag, RefreshCw, Loader2, AlertTriangle, Eye, EyeOff } from "lucide-react";
+import { BarChart2, BookOpen, Flag, RefreshCw, Loader2, AlertTriangle } from "lucide-react";
 
 export function App() {
   const [game, setGame] = useState<Chess>(() => new Chess());
@@ -642,13 +642,21 @@ export function App() {
 
                 <div className="flex items-center gap-3">
                   <button
+                    type="button"
+                    role="switch"
+                    aria-checked={showEvalBar}
                     onClick={toggleEvalBar}
-                    title={showEvalBar ? "Hide evaluation bar" : "Show evaluation bar"}
-                    aria-pressed={showEvalBar}
-                    className="flex items-center gap-1 text-[11px] text-slate-400 hover:text-white cursor-pointer transition"
+                    className="flex items-center gap-1.5 text-[11px] text-slate-400 hover:text-white cursor-pointer transition rounded focus-visible:outline-2 focus-visible:outline-emerald-400"
                   >
-                    {showEvalBar ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                     <span>Eval bar</span>
+                    <span
+                      aria-hidden="true"
+                      className={`relative inline-block w-7 h-4 rounded-full transition-colors ${showEvalBar ? "bg-emerald-500" : "bg-slate-600"}`}
+                    >
+                      <span
+                        className={`absolute top-0.5 left-0.5 w-3 h-3 rounded-full bg-white transition-transform ${showEvalBar ? "translate-x-3" : ""}`}
+                      />
+                    </span>
                   </button>
                   <span className="font-mono text-slate-400 text-[11px]">
                     {viewStatus.moveText}
