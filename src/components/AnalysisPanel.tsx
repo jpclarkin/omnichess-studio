@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
-import type { GameAnalysisReport, AnalyzedMove, MoveGrade, EngineCandidateLine } from "../types/chess";
+import type { GameAnalysisReport, AnalyzedMove, EngineCandidateLine } from "../types/chess";
+import { displayGrade, type DisplayGrade } from "../engine/gradeDisplay";
 import { estimatePerformance, applyRatingOffset, type PerformanceEstimate } from "../engine/performanceModel";
 import { queryTablebase, countPiecesOnBoard, type TablebaseEvaluation } from "../services/tablebaseService";
 import { ENGINE_HELP_LOCKED_MESSAGE } from "../engine/engineHelpLock";
+import { reviewKeyStep } from "../services/reviewKeys";
 import { queryLiveOpening, isBookMove, type CloudOpeningResponse } from "../services/cloudOpeningService";
 import {
   Copy,
@@ -167,27 +169,26 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   }, [isPlaying, selectedPly, totalPlies, onSelectPly]);
 
   // Keyboard navigation (Left / Right arrow keys)
+  // The listener is registered once; it reads the latest ply through a ref.
+  const stepReviewRef = useRef<(step: -1 | 1) => void>(() => {});
+  useEffect(() => {
+    stepReviewRef.current = (step) => {
+      setIsPreviewingEngine(false);
+      setPreviewingLineRank(null);
+      const next = selectedPly + step;
+      if (next >= 1 && next <= totalPlies) onSelectPly(next);
+    };
+  }, [selectedPly, totalPlies, onSelectPly]);
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't intercept if user is typing in textarea
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-
-      if (e.key === "ArrowLeft") {
-        e.preventDefault();
-        setIsPreviewingEngine(false);
-        setPreviewingLineRank(null);
-        if (selectedPly > 1) onSelectPly(selectedPly - 1);
-      } else if (e.key === "ArrowRight") {
-        e.preventDefault();
-        setIsPreviewingEngine(false);
-        setPreviewingLineRank(null);
-        if (selectedPly < totalPlies) onSelectPly(selectedPly + 1);
-      }
+      const step = reviewKeyStep(e);
+      if (step === null) return;
+      e.preventDefault(); // stop the arrow from also scrolling the page
+      stepReviewRef.current(step);
     };
-
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedPly, totalPlies, onSelectPly]);
+  }, []);
 
   // Auto-scroll selected move into view
   useEffect(() => {
@@ -314,10 +315,12 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
     }
   };
 
-  const gradeInfo: Record<MoveGrade, { label: string; badgeClass: string; dotClass: string; glyph: string }> = {
+  const gradeInfo: Record<DisplayGrade, { label: string; badgeClass: string; dotClass: string; glyph: string }> = {
     brilliant: { label: "Brilliant", badgeClass: "bg-cyan-950/80 text-cyan-300 border-cyan-500/60", dotClass: "bg-cyan-400", glyph: "!!" },
     great: { label: "Great", badgeClass: "bg-sky-950/80 text-sky-300 border-sky-500/60", dotClass: "bg-sky-400", glyph: "!" },
     best: { label: "Best", badgeClass: "bg-emerald-950/80 text-emerald-300 border-emerald-500/60", dotClass: "bg-emerald-400", glyph: "★" },
+    // Display-only: stored "best" for a move the engine did not rank first (see engine/gradeDisplay.ts).
+    excellent: { label: "Excellent", badgeClass: "bg-teal-950/80 text-teal-300 border-teal-500/60", dotClass: "bg-teal-400", glyph: "✓✓" },
     good: { label: "Good", badgeClass: "bg-slate-800 text-slate-300 border-slate-600", dotClass: "bg-slate-400", glyph: "✓" },
     inaccuracy: { label: "Inaccuracy", badgeClass: "bg-amber-950/80 text-amber-300 border-amber-500/60", dotClass: "bg-amber-400", glyph: "?!" },
     mistake: { label: "Mistake", badgeClass: "bg-orange-950/80 text-orange-300 border-orange-500/60", dotClass: "bg-orange-400", glyph: "?" },
@@ -353,24 +356,24 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   return (
     <div className="flex flex-col gap-3.5 w-full bg-[#161821] p-4 rounded-xl border border-[#2d3342] shadow-xl">
       {/* Top Header */}
-      <div className="flex items-center justify-between border-b border-[#262a36] pb-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-[#222736] border border-[#333a4d] flex items-center justify-center">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-[#262a36] pb-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 shrink-0 rounded-lg bg-[#222736] border border-[#333a4d] flex items-center justify-center">
             <BarChart2 className="w-4 h-4 text-emerald-400" />
           </div>
-          <div>
-            <h3 className="text-white font-bold text-sm tracking-wide flex items-center gap-2">
-              GAME ANALYSIS & ENGINE REVIEW
+          <div className="min-w-0">
+            <h3 className="text-white font-bold text-sm tracking-wide flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span>GAME REVIEW</span>
               {locked && (
-                <span className="text-[10px] uppercase font-mono tracking-wider bg-amber-950/60 text-amber-300 px-1.5 py-0.2 rounded border border-amber-500/40">
+                <span className="text-[10px] uppercase font-mono tracking-wider bg-amber-950/60 text-amber-300 px-1.5 py-0.2 rounded border border-amber-500/40 whitespace-nowrap">
                   Game in progress
                 </span>
               )}
-              <span className="text-[10px] uppercase font-mono tracking-wider bg-[#222736] text-emerald-300 px-1.5 py-0.2 rounded border border-emerald-500/40">
+              <span className="text-[10px] uppercase font-mono tracking-wider bg-[#222736] text-emerald-300 px-1.5 py-0.2 rounded border border-emerald-500/40 whitespace-nowrap">
                 {report.engineName ?? "Stockfish"}{report.depth ? ` · depth ${report.depth}` : ""}
               </span>
             </h3>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-slate-400 truncate">
               Move-by-move comparative engine analysis & diagnostics
             </p>
           </div>
@@ -482,10 +485,10 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                 <span>{selectedMove.san}</span>
                 <span
                   className={`text-[10px] px-1.5 py-0.2 rounded border font-semibold uppercase ${
-                    gradeInfo[selectedMove.grade]?.badgeClass || "bg-slate-800 text-slate-300"
+                    gradeInfo[displayGrade(selectedMove)]?.badgeClass || "bg-slate-800 text-slate-300"
                   }`}
                 >
-                  {gradeInfo[selectedMove.grade]?.glyph} {gradeInfo[selectedMove.grade]?.label}
+                  {gradeInfo[displayGrade(selectedMove)]?.glyph} {gradeInfo[displayGrade(selectedMove)]?.label}
                 </span>
               </h4>
             </div>
@@ -951,10 +954,10 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                   {row.white && (
                     <span
                       className={`text-[9px] px-1 py-0.2 rounded font-mono font-bold ${
-                        gradeInfo[row.white.grade]?.badgeClass || ""
+                        gradeInfo[displayGrade(row.white)]?.badgeClass || ""
                       }`}
                     >
-                      {gradeInfo[row.white.grade]?.glyph}
+                      {gradeInfo[displayGrade(row.white)]?.glyph}
                     </span>
                   )}
                 </div>
@@ -977,10 +980,10 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                   {row.black && (
                     <span
                       className={`text-[9px] px-1 py-0.2 rounded font-mono font-bold ${
-                        gradeInfo[row.black.grade]?.badgeClass || ""
+                        gradeInfo[displayGrade(row.black)]?.badgeClass || ""
                       }`}
                     >
-                      {gradeInfo[row.black.grade]?.glyph}
+                      {gradeInfo[displayGrade(row.black)]?.glyph}
                     </span>
                   )}
                 </div>
