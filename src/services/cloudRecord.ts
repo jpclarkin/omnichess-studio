@@ -1,10 +1,10 @@
 /**
  * Mapping between the app's GameRecord and a row in the cloud `games` table.
  * Shared by the browser app and the `sync-games` Edge Function, so it must stay
- * dependency-free (type imports only).
+ * dependency-free (type imports with `.ts` extensions, from dependency-free files only).
  */
-import type { GameAnalysisReport } from "../types/chess";
-import type { GameRecord } from "./gameStore";
+import type { GameAnalysisReport } from "../types/chess.ts";
+import type { GameRecord } from "./gameTypes.ts";
 
 export interface CloudGameRow {
   user_id: string;
@@ -50,4 +50,26 @@ export function mergeRemoteGame(local: GameRecord | undefined, remote: GameRecor
   if (!local) return remote;
   if (!local.analysis && remote.analysis) return { ...local, analysis: remote.analysis, analysisError: null };
   return null;
+}
+
+export interface PullCursor {
+  /** ISO `updated_at` of the last row read. */
+  at: string;
+  /** Its game id; rows share timestamps, so the cursor is the pair. */
+  id: string;
+}
+
+/** How far before the saved cursor each pull starts, to catch writes that committed late. */
+export const PULL_OVERLAP_MS = 10 * 60 * 1000;
+
+/** Where a pull should start: the saved cursor moved back by the overlap. */
+export function pullStart(saved: PullCursor | null): PullCursor {
+  if (!saved) return { at: "1970-01-01T00:00:00.000Z", id: "" };
+  return { at: new Date(Date.parse(saved.at) - PULL_OVERLAP_MS).toISOString(), id: "" };
+}
+
+/** PostgREST filter for rows after `c` in (updated_at, id) order. */
+export function afterCursorFilter(c: PullCursor): string {
+  const q = (v: string) => `"${v.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+  return `updated_at.gt.${q(c.at)},and(updated_at.eq.${q(c.at)},id.gt.${q(c.id)})`;
 }

@@ -1,0 +1,35 @@
+{
+  "version": "5",
+  "specifiers": {
+    "jsr:@supabase/supabase-js@2": "2.120.0"
+  },
+  "jsr": {
+    "@supabase/supabase-js@2.120.0": {
+      "integrity": "1da3485958948434b3a8c2df417ce6ee5dbc0a79fd31bc78b5595a739dc48979"
+    }
+  },
+  "workspace": {
+    "packageJson": {
+      "dependencies": [
+        "npm:@supabase/supabase-js@^2.49.0",
+        "npm:@tailwindcss/vite@^4.3.3",
+        "npm:@types/canvas-confetti@^1.9.0",
+        "npm:@types/node@^24.13.3",
+        "npm:@types/react-dom@^19.2.7",
+        "npm:@types/react@^19.2.18",
+        "npm:@vitejs/plugin-react@^6.1.1",
+        "npm:canvas-confetti@^1.9.4",
+        "npm:chess.js@^1.4.0",
+        "npm:lucide-react@^1.44.0",
+        "npm:oxlint@^1.81.0",
+        "npm:react-dom@^19.2.8",
+        "npm:react@^19.2.8",
+        "npm:stockfish@19.0.1",
+        "npm:tailwindcss@^4.3.3",
+        "npm:typescript@~6.0.2",
+        "npm:vite@^8.3.0",
+        "npm:vitest@^5.1.0"
+      ]
+    }
+  }
+}

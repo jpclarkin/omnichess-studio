@@ -5,7 +5,9 @@
  * writes it back to the same rows.
  *
  * Deployed with verify_jwt off: it takes no input and only ever adds a user's
- * own public games, and it skips accounts synced in the last 10 minutes.
+ * own public games. Each account is claimed atomically and skipped if it was
+ * synced in the last 10 minutes, so repeated or parallel calls can't multiply
+ * requests to Chess.com and Lichess.
  * If the request carries a signed-in user's token, only that user is synced.
  */
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -21,7 +23,6 @@ interface SyncAccount {
   lichess_username: string | null;
   chesscom_username: string | null;
   initial_games: number;
-  last_synced_at: string | null;
 }
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
@@ -73,9 +74,22 @@ async function syncAccount(acc: SyncAccount): Promise<{ added: number; errors: s
   }
   await admin
     .from("sync_accounts")
-    .update({ last_synced_at: new Date().toISOString(), last_error: errors.length ? errors.join(" ") : null })
+    .update({ last_error: errors.length ? errors.join(" ") : null })
     .eq("user_id", acc.user_id);
   return { added, errors };
+}
+
+/** Marks the account as syncing now, unless another run did so in the last MIN_INTERVAL_MS. */
+async function claim(userId: string): Promise<boolean> {
+  const cutoff = new Date(Date.now() - MIN_INTERVAL_MS).toISOString();
+  const { data, error } = await admin
+    .from("sync_accounts")
+    .update({ last_synced_at: new Date().toISOString() })
+    .eq("user_id", userId)
+    .or(`last_synced_at.is.null,last_synced_at.lt."${cutoff}"`)
+    .select("user_id");
+  if (error) throw new Error(error.message);
+  return (data?.length ?? 0) > 0;
 }
 
 Deno.serve(async (req) => {
@@ -92,20 +106,23 @@ Deno.serve(async (req) => {
     onlyUser = data.user?.id ?? null;
   }
 
-  let query = admin.from("sync_accounts").select("user_id, lichess_username, chesscom_username, initial_games, last_synced_at");
+  let query = admin.from("sync_accounts").select("user_id, lichess_username, chesscom_username, initial_games");
   if (onlyUser) query = query.eq("user_id", onlyUser);
   const { data: accounts, error } = await query;
   if (error) return Response.json({ error: error.message }, { status: 500, headers: cors });
 
-  const results: Record<string, { added: number; errors: string[] } | "skipped"> = {};
+  let added = 0;
+  let failed = 0;
   for (const acc of (accounts ?? []) as SyncAccount[]) {
-    if (acc.last_synced_at && Date.now() - Date.parse(acc.last_synced_at) < MIN_INTERVAL_MS) {
-      results[acc.user_id] = "skipped";
-      continue;
+    try {
+      if (!(await claim(acc.user_id))) continue;
+      const r = await syncAccount(acc);
+      added += r.added;
+      if (r.errors.length) failed++;
+    } catch {
+      failed++;
     }
-    results[acc.user_id] = await syncAccount(acc);
   }
-  // Counts only; no usernames or game data in the response.
-  const summary = Object.values(results).map((r) => (r === "skipped" ? "skipped" : { added: r.added, errors: r.errors.length }));
-  return Response.json({ accounts: summary.length, results: summary }, { headers: cors });
+  // A signed-in caller gets their own totals; anyone else learns nothing about the accounts.
+  return Response.json(onlyUser ? { ok: true, added, failed } : { ok: true }, { headers: cors });
 });

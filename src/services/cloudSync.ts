@@ -9,7 +9,7 @@
  */
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { gameStore, type GameRecord } from "./gameStore";
-import { fromCloudRow, mergeRemoteGame, toCloudRow, type CloudGameRow } from "./cloudRecord";
+import { afterCursorFilter, fromCloudRow, mergeRemoteGame, pullStart, toCloudRow, type CloudGameRow, type PullCursor } from "./cloudRecord";
 
 export interface CloudConfig {
   /** Project URL, e.g. https://abcd.supabase.co */
@@ -27,8 +27,31 @@ export interface CloudState {
 }
 
 const CONFIG_KEY = "omnichess_cloud_v1";
-const PULLED_KEY = "omnichess_cloud_pulled_v1";
+/** Pull cursor, per signed-in user: `${PULLED_PREFIX}${userId}`. */
+const PULLED_PREFIX = "omnichess_cloud_pulled_v2_";
+/** Ids of games still to upload; survives reloads so a closed tab or failed upload is retried. */
+const PENDING_KEY = "omnichess_cloud_pending_v1";
 const PAGE = 500;
+
+/** Checks a project URL; throws a readable error instead of letting the client throw later. */
+export function normalizeProjectUrl(raw: string): string {
+  let url: URL;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    throw new Error("Project URL should look like https://xxxx.supabase.co");
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("Project URL must start with https://");
+  return url.origin;
+}
+
+function readPending(): Set<string> {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(PENDING_KEY) ?? "[]") as string[]);
+  } catch {
+    return new Set();
+  }
+}
 
 function readConfig(): CloudConfig | null {
   try {
@@ -48,11 +71,18 @@ class CloudSync {
   private serverError: string | null = null;
   private listeners = new Set<(s: CloudState) => void>();
   private ready: Promise<void>;
-  private pushQueue = new Map<string, GameRecord>();
+  private pending: Set<string> = readPending();
   private pushTimer: ReturnType<typeof setTimeout> | null = null;
+  private flushing: Promise<void> | null = null;
 
   constructor() {
-    this.ready = this.connect();
+    this.ready = this.connect().catch((e) => {
+      // A broken saved config must never stop local sync; show it and stay offline.
+      console.warn("[cloud] could not connect", e);
+      this.client = null;
+      this.user = null;
+      this.emit();
+    });
   }
 
   getConfig(): CloudConfig | null {
@@ -79,9 +109,13 @@ class CloudSync {
     this.listeners.forEach((fn) => fn(s));
   }
 
-  /** Signed in and ready to sync. */
+  /** Signed in and ready to sync. Never throws. */
   async active(): Promise<boolean> {
-    await this.ready;
+    try {
+      await this.ready;
+    } catch {
+      return false;
+    }
     return !!(this.client && this.user);
   }
 
@@ -97,16 +131,26 @@ class CloudSync {
     this.client.auth.onAuthStateChange((_event, session) => {
       this.user = session?.user ?? null;
       this.emit();
+      if (this.user && this.pending.size) this.schedulePush();
     });
     this.emit();
   }
 
+  /** Save and connect a project, or disconnect with null. Validates first, so a bad entry is never stored. */
   async setConfig(config: CloudConfig | null): Promise<void> {
+    let next: CloudConfig | null = null;
+    if (config) {
+      const url = normalizeProjectUrl(config.url);
+      const publishableKey = config.publishableKey.trim();
+      if (!publishableKey) throw new Error("Paste the publishable key.");
+      const { createClient } = await import("@supabase/supabase-js");
+      createClient(url, publishableKey); // throws on anything the client won't accept
+      next = { url, publishableKey };
+    }
     if (this.client) await this.client.auth.signOut().catch(() => undefined);
-    this.config = config ? { url: config.url.trim().replace(/\/+$/, ""), publishableKey: config.publishableKey.trim() } : null;
-    if (this.config) localStorage.setItem(CONFIG_KEY, JSON.stringify(this.config));
+    this.config = next;
+    if (next) localStorage.setItem(CONFIG_KEY, JSON.stringify(next));
     else localStorage.removeItem(CONFIG_KEY);
-    localStorage.removeItem(PULLED_KEY);
     this.ready = this.connect();
     await this.ready;
   }
@@ -130,7 +174,6 @@ class CloudSync {
 
   async signOut(): Promise<void> {
     await this.requireClient().auth.signOut();
-    localStorage.removeItem(PULLED_KEY);
   }
 
   /** Tell the server job which accounts to sync. */
@@ -154,63 +197,109 @@ class CloudSync {
     this.emit();
   }
 
-  /** Pull games changed in the cloud since the last pull. Returns how many were added or updated locally. */
-  async pull(): Promise<number> {
-    if (!(await this.active())) return 0;
-    const since = localStorage.getItem(PULLED_KEY);
-    let cursor = since ?? "1970-01-01T00:00:00Z";
-    let changed = 0;
+  /**
+   * Pull games changed in the cloud since the last pull. Pages on (updated_at, id), because
+   * rows written together share a timestamp, and starts a little before the saved cursor to
+   * catch writes that committed late. Returns how many games were new here and how many gained analysis.
+   */
+  async pull(): Promise<{ added: number; updated: number }> {
+    let added = 0;
+    let updated = 0;
+    if (!(await this.active())) return { added, updated };
+    const key = PULLED_PREFIX + this.user!.id;
+    let saved: PullCursor | null = null;
+    try {
+      saved = JSON.parse(localStorage.getItem(key) ?? "null") as PullCursor | null;
+    } catch {
+      saved = null;
+    }
+    let cursor = pullStart(saved);
     for (;;) {
       const { data, error } = await this.client!
         .from("games")
         .select("id, platform, end_time, record, analysis, analysis_error, updated_at, user_id")
-        .gt("updated_at", cursor)
+        .or(afterCursorFilter(cursor))
         .order("updated_at", { ascending: true })
+        .order("id", { ascending: true })
         .limit(PAGE);
       if (error) throw new Error(error.message);
       const rows = (data ?? []) as CloudGameRow[];
       if (!rows.length) break;
       const toStore: GameRecord[] = [];
       for (const row of rows) {
-        const merged = mergeRemoteGame(await gameStore.get(row.id), fromCloudRow(row));
-        if (merged) toStore.push(merged);
+        const local = await gameStore.get(row.id);
+        const merged = mergeRemoteGame(local, fromCloudRow(row));
+        if (!merged) continue;
+        toStore.push(merged);
+        if (local) updated++;
+        else added++;
       }
       await gameStore.putMany(toStore);
-      changed += toStore.length;
-      cursor = rows[rows.length - 1].updated_at!;
-      localStorage.setItem(PULLED_KEY, cursor);
+      const last = rows[rows.length - 1];
+      cursor = { at: last.updated_at!, id: last.id };
+      // Never move the saved cursor backwards (the overlap re-reads older rows).
+      if (!saved || Date.parse(cursor.at) >= Date.parse(saved.at)) {
+        saved = cursor;
+        localStorage.setItem(key, JSON.stringify(cursor));
+      }
       if (rows.length < PAGE) break;
     }
-    return changed;
+    return { added, updated };
   }
 
-  /** Upload every local game (used once after signing in, so the cloud has the existing archive and analysis). */
+  /** Queue every local game for upload (after signing in, so the cloud gets the existing archive and analysis). */
   async pushAll(): Promise<void> {
     if (!(await this.active())) return;
-    await this.upload(await gameStore.all());
+    this.queuePush(await gameStore.all());
+    await this.flush();
   }
 
-  /** Queue games to upload; flushed after a short pause so analysis runs batch their writes. */
+  /**
+   * Mark games for upload. Only ids are kept: the upload reads each game from the
+   * archive at that moment, so it sends the newest copy (e.g. after a pull added analysis).
+   * Pending ids survive reloads and failed uploads, and wait while signed out.
+   */
   queuePush(games: GameRecord[]) {
-    if (!this.user) return;
-    games.forEach((g) => this.pushQueue.set(g.id, g));
+    if (!this.config || !games.length) return;
+    games.forEach((g) => this.pending.add(g.id));
+    this.savePending();
+    this.schedulePush();
+  }
+
+  private savePending() {
+    localStorage.setItem(PENDING_KEY, JSON.stringify([...this.pending]));
+  }
+
+  private schedulePush() {
     if (this.pushTimer) return;
     this.pushTimer = setTimeout(() => {
       this.pushTimer = null;
-      const batch = [...this.pushQueue.values()];
-      this.pushQueue.clear();
-      this.upload(batch).catch((e) => console.warn("[cloud] upload failed", e));
+      this.flush().catch((e) => console.warn("[cloud] upload failed; will retry on the next sync", e));
     }, 2000);
   }
 
-  private async upload(games: GameRecord[]): Promise<void> {
-    if (!(await this.active()) || !games.length) return;
-    const userId = this.user!.id;
-    for (let i = 0; i < games.length; i += 200) {
-      const rows = games.slice(i, i + 200).map((g) => toCloudRow(g, userId));
-      const { error } = await this.client!.from("games").upsert(rows, { onConflict: "user_id,id" });
-      if (error) throw new Error(error.message);
-    }
+  /** Upload pending games now. Ids stay pending if the upload fails. */
+  async flush(): Promise<void> {
+    if (this.flushing) return this.flushing;
+    this.flushing = (async () => {
+      if (!(await this.active())) return;
+      const userId = this.user!.id;
+      const ids = [...this.pending];
+      for (let i = 0; i < ids.length; i += 200) {
+        const chunk = ids.slice(i, i + 200);
+        const games = (await Promise.all(chunk.map((id) => gameStore.get(id)))).filter((g): g is GameRecord => !!g);
+        if (games.length) {
+          // The database keeps an existing analysis when a row arrives without one (see migrations).
+          const { error } = await this.client!.from("games").upsert(games.map((g) => toCloudRow(g, userId)), { onConflict: "user_id,id" });
+          if (error) throw new Error(error.message);
+        }
+        chunk.forEach((id) => this.pending.delete(id));
+        this.savePending();
+      }
+    })().finally(() => {
+      this.flushing = null;
+    });
+    return this.flushing;
   }
 }
 

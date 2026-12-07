@@ -184,15 +184,17 @@ class SyncService {
       await gameStore.putMany(fresh);
 
       // Cloud copy (optional): bring in games the server job or another device added, send ours up.
-      if (await cloudSync.active()) {
-        try {
+      // Failures here never stop the local sync; unsent games stay queued for next time.
+      cloudSync.queuePush(fresh);
+      try {
+        if (await cloudSync.active()) {
           this.set({ message: "Syncing with the cloud…" });
-          added += await cloudSync.pull();
-          cloudSync.queuePush(fresh);
+          added += (await cloudSync.pull()).added;
+          await cloudSync.flush();
           await cloudSync.refreshServerStatus();
-        } catch (e) {
-          errors.push(`Cloud: ${(e as Error).message}`);
         }
+      } catch (e) {
+        errors.push(`Cloud: ${(e as Error).message}`);
       }
 
       const now = Date.now();
