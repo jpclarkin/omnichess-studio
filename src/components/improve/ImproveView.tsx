@@ -9,7 +9,7 @@ import { DrillTrainer } from "./DrillTrainer";
 import { useGames, useInsights } from "./hooks";
 import { MISTAKE_LABELS, type MistakeType } from "../../services/insights";
 import {
-  buildWeeklyPlan, drillsFor, loadDrillProgress, loadPlan, orderDrills, savePlan, solvedThisWeek, weekKey,
+  buildWeeklyPlan, currentDrill, drillsFor, loadDrillProgress, loadPlan, nextDrillId, orderDrills, savePlan, solvedThisWeek, weekKey,
   type DrillProgress, type FocusId, type WeeklyPlan,
 } from "../../services/coachPlan";
 
@@ -28,7 +28,8 @@ export function ImproveView({ theme, onOpenGame }: Props) {
   const [savedPlan, setSavedPlan] = useState<WeeklyPlan | null>(() => loadPlan());
   const [progress, setProgress] = useState<Record<string, DrillProgress>>(() => loadDrillProgress());
   const [filter, setFilter] = useState<DrillFilter>({ kind: "all" });
-  const [drillIdx, setDrillIdx] = useState(0);
+  // The drill on screen is pinned by id so a re-sorted list (new analysis landing) can't swap it out.
+  const [drillId, setDrillId] = useState<string | null>(null);
 
   // Use the saved plan for this week; otherwise derive one from current insights.
   // Deriving (rather than setting state in an effect) keeps renders single-pass.
@@ -59,7 +60,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ins.mistakes, filter, plan.focus]);
 
-  const current = drills.length ? drills[drillIdx % drills.length] : null;
+  const current = currentDrill(drills, drillId);
 
   const drillProgressFor = (focusId: FocusId) => {
     const area = plan.focus.find((f) => f.id === focusId);
@@ -105,7 +106,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
           onRebuild={() => updatePlan(buildWeeklyPlan(ins, plan))}
           onStartDrills={(id) => {
             setFilter({ kind: "focus", id });
-            setDrillIdx(0);
+            setDrillId(null);
             setTab("drills");
           }}
           onOpenGame={(id) => onOpenGame(id)}
@@ -119,7 +120,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
               value={filter.kind === "all" ? "all" : `${filter.kind}:${filter.id}`}
               onChange={(e) => {
                 const v = e.target.value;
-                setDrillIdx(0);
+                setDrillId(null);
                 if (v === "all") setFilter({ kind: "all" });
                 else {
                   const [kind, id] = v.split(":");
@@ -143,7 +144,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
               drill={current}
               progress={progress[current.id]}
               theme={theme}
-              onNext={() => setDrillIdx((i) => i + 1)}
+              onNext={() => setDrillId(nextDrillId(drills, current.id))}
               onProgress={setProgress}
               onOpenGame={onOpenGame}
             />
