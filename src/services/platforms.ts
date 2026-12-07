@@ -2,7 +2,7 @@
  * Fetch finished games from the public Chess.com and Lichess APIs.
  * Both are CORS-enabled and need no login for a user's own public games.
  */
-import type { GameRecord, Outcome, TimeClass } from "./gameStore";
+import type { GameRecord, Outcome, TimeClass } from "./gameTypes.ts";
 
 const DAY_MS = 86_400_000;
 

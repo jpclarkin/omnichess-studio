@@ -2,7 +2,7 @@
 
 A personal chess-improvement app. It pulls in your games from **Chess.com** and **Lichess**, analyzes every one with **Stockfish** in your browser, finds the patterns that cost you games, and gives you a weekly plan: short lessons, drills built from your own mistakes, and themed puzzles.
 
-Built with React 19, TypeScript, Vite and Tailwind CSS v4. Everything runs in the browser; your games and progress stay on your machine.
+Built with React 19, TypeScript, Vite and Tailwind CSS v4. Everything runs in the browser; your games and progress stay on your machine unless you turn on optional cloud sync (see below).
 
 ## Features
 
@@ -27,7 +27,8 @@ The engine is **Stockfish** (the single-threaded "lite" WASM build from the [`st
 
 - Games and their analysis are stored in your browser's IndexedDB; plans, settings and drill progress in localStorage.
 - Usernames are only sent to Chess.com and Lichess. API keys/tokens (Groq, Lichess) are stored unencrypted in this browser and sent only to their own services.
-- Clearing site data for the app removes everything.
+- Clearing site data for the app removes everything stored in the browser.
+- **Optional cloud sync:** connect your own Supabase project (Accounts → Cloud sync) and the app keeps a copy of your games, analysis and usernames there, and a scheduled server job fetches new games every few hours even when the app is closed. Setup is in [`supabase/README.md`](supabase/README.md). Nothing leaves the browser unless you connect a project.
 
 ## Getting started
 

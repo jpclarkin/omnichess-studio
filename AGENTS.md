@@ -1,6 +1,6 @@
 # AGENTS.md
 
-OmniChess Studio: a browser-only chess-improvement app (React 19, TypeScript, Vite, Stockfish WASM). `README.md` covers features and setup; this file covers what you can't get from reading the code.
+OmniChess Studio: a browser-first chess-improvement app (optional Supabase cloud sync in `supabase/`) (React 19, TypeScript, Vite, Stockfish WASM). `README.md` covers features and setup; this file covers what you can't get from reading the code.
 
 ## Before you say "done"
 
@@ -21,7 +21,8 @@ npm run lint && npm run build && npm test && npm run smoke:engine
 - **Node tests that need the engine** use a Worker shim that spawns a child process (see `scripts/smoke-engine.mjs` and `scripts/calibration/analyze.calib.ts`). Reuse it; don't mock the engine for analysis tests.
 - **Storage is per browser origin.** Games are in IndexedDB (`omnichess` / `games`), settings in localStorage (`omnichess_*` keys). `localhost:5173` and a different port are different archives, so "my games vanished" is usually a port change. Changing a stored shape means bumping the versioned key or migrating; real users have 1,000+ games saved.
 - **`gameStore` emits `GamesChange` (`{ids}` or `{all:true}`).** UI code patches incrementally (`applyGameChanges`); don't re-read the whole archive on every change, the Improvement tab got slow that way.
-- **Privacy rule:** usernames go only to Chess.com and Lichess; API keys (Groq, Lichess) stay in the browser and go only to their own service. Don't add analytics or any third-party call that includes user data.
+- **Privacy rule:** usernames go only to Chess.com and Lichess, plus the user's own Supabase project when they turn on cloud sync; API keys (Groq, Lichess) stay in the browser and go only to their own service. Don't add analytics or any other third-party call that includes user data.
+- **Cloud sync is optional.** Everything must keep working with no Supabase project connected. `src/services/cloudRecord.ts` and `src/services/platforms.ts` are also imported by the `sync-games` Edge Function (Deno), so keep them free of browser-only APIs and runtime imports from other app modules (type imports are fine). Schema changes go in a new file in `supabase/migrations/`.
 
 ## Generated data: don't hand-edit
 
