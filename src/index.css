@@ -1,6 +1,11 @@
 @import "tailwindcss";
 
 @layer base {
+  html {
+    /* Reserve the scrollbar's space so the layout doesn't shift between tabs that do and don't scroll. */
+    scrollbar-gutter: stable;
+  }
+
   :root {
     color-scheme: dark;
     /* Largest board that fits the viewport height (minus navbar, banner, status bar, padding) */
