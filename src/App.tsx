@@ -123,6 +123,15 @@ export function App() {
     };
   }, []);
 
+  // Each tab opens at the top, not at the previous tab's scroll position. Keyed on `mode` only:
+  // stepping plies, opening the coach, etc. don't change it, so they never jump the page.
+  const prevModeRef = useRef(mode);
+  useEffect(() => {
+    if (prevModeRef.current === mode) return;
+    prevModeRef.current = mode;
+    window.scrollTo({ top: 0, behavior: "auto" }); // instant: honors prefers-reduced-motion
+  }, [mode]);
+
   // Live evaluation bar: Stockfish on the position currently shown.
   const fen = viewGame.fen();
   const skipLiveEval = inReview && helpLocked; // Review must not give engine eval mid-game
