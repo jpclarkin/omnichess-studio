@@ -1,6 +1,16 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { AlertTriangle, User, Users } from "lucide-react";
 import { buildOpeningTree, formatLine, formatMove, movesAt, moveScore, type MoveStat } from "../services/openingTree";
+import {
+  bookStatus,
+  compareToRepertoire,
+  loadRepertoire,
+  parseRepertoire,
+  repertoireMovesAt,
+  saveRepertoire,
+  type BookStatus,
+} from "../services/repertoire";
+import { RepertoireImport, RepertoireReport } from "./RepertoirePanel";
 import { useGames } from "./improve/hooks";
 
 interface MyGamesOpeningsProps {
@@ -31,7 +41,26 @@ function ResultBar({ m }: { m: MoveStat }) {
   );
 }
 
-function MoveRow({ m, onPlay }: { m: MoveStat; onPlay: (san: string) => void }) {
+function BookBadge({ status, by, expected }: { status: BookStatus; by: MoveStat["by"]; expected: string[] }) {
+  if (status === "unknown") return null;
+  if (status === "book") {
+    return (
+      <span className="text-[10px] font-mono text-violet-300 bg-violet-950/60 border border-violet-500/30 px-1.5 rounded" title="In your repertoire">
+        {by === "me" ? "book" : "prepared"}
+      </span>
+    );
+  }
+  return (
+    <span
+      className="text-[10px] font-mono text-amber-300 bg-amber-950/50 border border-amber-500/30 px-1.5 rounded"
+      title={`Your repertoire ${by === "me" ? "plays" : "expects"}: ${expected.join(", ")}`}
+    >
+      {by === "me" ? "off book" : "unprepared"}
+    </span>
+  );
+}
+
+function MoveRow({ m, onPlay, status, expected }: { m: MoveStat; onPlay: (san: string) => void; status: BookStatus; expected: string[] }) {
   const best = [...m.bestAlternatives.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
   return (
     <div
@@ -43,6 +72,7 @@ function MoveRow({ m, onPlay }: { m: MoveStat; onPlay: (san: string) => void }) 
         <span className="text-[10px] text-slate-400 font-mono">
           {m.games} {m.games === 1 ? "game" : "games"}
         </span>
+        <BookBadge status={status} by={m.by} expected={expected} />
         {m.mistakes > 0 && (
           <span
             className="flex items-center gap-1 text-[10px] text-amber-300 font-mono bg-amber-950/50 border border-amber-500/30 px-1.5 rounded"
@@ -71,6 +101,18 @@ export const MyGamesOpenings: React.FC<MyGamesOpeningsProps> = ({ fen, color, on
   const theirs = moves.filter((m) => m.by === "opponent");
   const colorGames = tree.gamesByColor[color];
 
+  const [stored, setStored] = useState(loadRepertoire);
+  const parsed = useMemo(() => (stored[color].trim() ? parseRepertoire(stored[color], color) : null), [stored, color]);
+  const comparison = useMemo(() => (parsed ? compareToRepertoire(tree, parsed.index, color) : null), [tree, parsed, color]);
+  const index = parsed?.index ?? null;
+  const hereMoves = repertoireMovesAt(index, color, fen);
+  const status = (san: string) => bookStatus(index, color, fen, san);
+  const handleSaveRepertoire = (pgn: string) => {
+    const err = saveRepertoire(color, pgn);
+    if (!err) setStored((prev) => ({ ...prev, [color]: pgn }));
+    return err;
+  };
+
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
@@ -92,12 +134,23 @@ export const MyGamesOpenings: React.FC<MyGamesOpeningsProps> = ({ fen, color, on
         </span>
       </div>
 
+      <RepertoireImport key={color} color={color} saved={stored[color]} parsed={parsed} onSave={handleSaveRepertoire} />
+
       {loading && <p className="text-[11px] text-slate-500">Reading your saved games…</p>}
       {!loading && tree.gamesUsed === 0 && (
         <p className="text-xs text-slate-400 bg-[#11131a] p-3 rounded-lg border border-[#232733] leading-relaxed">
           No saved games yet. Sync your Chess.com or Lichess account in the Improve tab, then your own opening tree shows up here.
         </p>
       )}
+
+      <RepertoireReport
+        parsed={parsed}
+        comparison={comparison}
+        color={color}
+        hereMoves={hereMoves}
+        onPlayMove={onPlayMove}
+        onLoadLine={onLoadLine}
+      />
 
       {leaks.length > 0 && (
         <div className="bg-[#11131a] p-3 rounded-lg border border-[#232733]">
@@ -148,7 +201,7 @@ export const MyGamesOpenings: React.FC<MyGamesOpeningsProps> = ({ fen, color, on
               <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                 <User className="w-3.5 h-3.5 text-emerald-400" /> What you play here
               </h4>
-              {mine.map((m) => <MoveRow key={m.san} m={m} onPlay={onPlayMove} />)}
+              {mine.map((m) => <MoveRow key={m.san} m={m} onPlay={onPlayMove} status={status(m.san)} expected={hereMoves} />)}
             </div>
           )}
           {theirs.length > 0 && (
@@ -156,7 +209,7 @@ export const MyGamesOpenings: React.FC<MyGamesOpeningsProps> = ({ fen, color, on
               <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                 <Users className="w-3.5 h-3.5 text-sky-400" /> What opponents play against you
               </h4>
-              {theirs.map((m) => <MoveRow key={m.san} m={m} onPlay={onPlayMove} />)}
+              {theirs.map((m) => <MoveRow key={m.san} m={m} onPlay={onPlayMove} status={status(m.san)} expected={hereMoves} />)}
             </div>
           )}
           {node && (
