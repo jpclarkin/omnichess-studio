@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, lazy, Suspense } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } from "react";
 import { Chess, type Square } from "chess.js";
 import { Chessboard } from "./components/Chessboard";
 import { EvaluationBar } from "./components/EvaluationBar";
@@ -24,6 +24,7 @@ import { syncService } from "./services/syncService";
 import { loadPlan } from "./services/coachPlan";
 import { cloneWithHistory, takeBack, takebackPlies } from "./engine/takeback";
 import { detectOpening } from "./data/openings";
+import { useEcoTableReady } from "./data/useEcoTableReady";
 import { flagMessage, tickSeconds } from "./services/clock";
 import { BOT_PROFILES, TIME_CONTROLS } from "./data/bots";
 import type { GameMode, BoardTheme, BotProfile, TimeControl, GameAnalysisReport, AnalyzedMove } from "./types/chess";
@@ -51,7 +52,6 @@ export function App() {
       localStorage.setItem("omnichess.showEvalBar", String(!v));
       return !v;
     });
-  const [detectedOpeningName, setDetectedOpeningName] = useState<string | null>(null);
 
   // Time & Clocks
   const [timeControl, setTimeControl] = useState<TimeControl>(TIME_CONTROLS[3]); // 10 min
@@ -80,6 +80,14 @@ export function App() {
   const inReview = mode === "analysis";
   const viewGame = inReview && reviewView ? reviewView.game : game;
   const viewLastMove = inReview && reviewView ? reviewView.lastMove : lastMove;
+  // Opening name is derived from the position on screen (every tab, undo, review ply), by
+  // EPD lookup in the ECO table; the deepest known match is kept as the line leaves book.
+  const viewLine = viewGame.history().join(" ");
+  const ecoReady = useEcoTableReady();
+  const detectedOpeningName = useMemo(() => {
+    const m = ecoReady ? detectOpening(viewLine) : null;
+    return m ? `${m.eco} ${m.name}` : null;
+  }, [viewLine, ecoReady]);
   const [analysisProgress, setAnalysisProgress] = useState<{
     active: boolean;
     percent: number;
@@ -215,12 +223,6 @@ export function App() {
       setMoves((prev) => [...prev, historyItem]);
       setCurrentPly(ply);
 
-      const allSans = [...moves.map((m) => m.san), executedMove.san];
-      const matchedOpening = detectOpening(allSans);
-      if (matchedOpening) {
-        setDetectedOpeningName(`${matchedOpening.eco} ${matchedOpening.name}`);
-      }
-
       checkGameOver(gameCopy);
     },
     [game, gameOverReason, isClockActive, moves, timeControl.increment, checkGameOver]
@@ -345,7 +347,6 @@ export function App() {
     });
     setPlayerColor(rec.playerColor);
     setIsFlipped(rec.playerColor === "b");
-    setDetectedOpeningName(rec.openingName ? `${rec.eco ?? ""} ${rec.openingName}`.trim() : null);
     setGameOverReason(
       `${rec.white.name}${rec.white.rating ? ` (${rec.white.rating})` : ""} vs ${rec.black.name}${rec.black.rating ? ` (${rec.black.rating})` : ""} • You ${rec.outcome === "draw" ? "drew" : rec.outcome === "win" ? "won" : "lost"} (${rec.termination})`
     );
@@ -434,7 +435,6 @@ export function App() {
     setLastMove(null);
     setEvalScore(0);
     setGameOverReason(null);
-    setDetectedOpeningName(null);
     setAnalysisReport(null);
     setReviewView(null);
 
@@ -473,8 +473,6 @@ export function App() {
     setCurrentPly(sans.length);
     const last = back.history({ verbose: true }).at(-1);
     setLastMove(last ? { from: last.from, to: last.to } : null);
-    const opening = detectOpening(sans);
-    setDetectedOpeningName(opening ? `${opening.eco} ${opening.name}` : null);
   };
 
   return (

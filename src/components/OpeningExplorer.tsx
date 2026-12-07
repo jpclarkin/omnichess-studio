@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { Chess } from "chess.js";
 import { Chessboard } from "./Chessboard";
-import { OPENINGS_DATABASE, detectOpening } from "../data/openings";
+import { OPENINGS_DATABASE, detectOpening, findCuratedByFen } from "../data/openings";
+import { useEcoTableReady } from "../data/useEcoTableReady";
 import { playOnCopy, takeBack } from "../engine/takeback";
 import { stockfishService } from "../engine/stockfishService";
 import { soundManager } from "../audio/soundManager";
@@ -32,7 +33,8 @@ interface OpeningExplorerProps {
 
 export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
   const [game, setGame] = useState<Chess>(new Chess());
-  const [currentOpening, setCurrentOpening] = useState<OpeningData>(OPENINGS_DATABASE[0]);
+  // Last encyclopedia entry the user loaded; only used by "Reset Line".
+  const [loadedOpening, setLoadedOpening] = useState<OpeningData | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [engineSuggestion, setEngineSuggestion] = useState<string | null>(null);
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
@@ -46,6 +48,12 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
   const [tablebaseResult, setTablebaseResult] = useState<{ fen: string; data: TablebaseEvaluation | null } | null>(null);
 
   const currentFen = game.fen();
+  // Name comes from the position (ECO table by EPD), never from stale state: null at the
+  // start position or when the line has never touched a named position.
+  const ecoReady = useEcoTableReady();
+  const historyLine = game.history().join(" ");
+  const openingMatch = useMemo(() => (ecoReady ? detectOpening(historyLine) : null), [historyLine, ecoReady]);
+  const curatedOpening = useMemo(() => findCuratedByFen(currentFen), [currentFen]);
   const wantsTablebase = countPiecesOnBoard(currentFen) <= 7;
   const cloudOpening = cloudResult?.fen === currentFen ? cloudResult.data : null;
   const isLoadingCloud = cloudResult?.fen !== currentFen;
@@ -78,7 +86,7 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
       } catch {}
     }
     setGame(newGame);
-    setCurrentOpening(opening);
+    setLoadedOpening(opening);
     setEngineSuggestion(null);
     setLastMove(lastM ? { from: lastM.from, to: lastM.to } : null);
   }, []);
@@ -90,11 +98,6 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
     setGame(next);
     setLastMove({ from: m.from, to: m.to });
     setEngineSuggestion(null);
-
-    const matched = detectOpening(next.history());
-    if (matched) {
-      setCurrentOpening(matched);
-    }
   };
 
   const handleBoardMove = ({ from, to, promotion }: { from: string; to: string; promotion?: string }) => {
@@ -116,11 +119,6 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
     setGame(newGame);
     setEngineSuggestion(null);
     setLastMove(prev ? { from: prev.from, to: prev.to } : null);
-
-    const matched = detectOpening(newGame.history());
-    if (matched) {
-      setCurrentOpening(matched);
-    }
   };
 
   const handleLoadLine = (sans: string[]) => {
@@ -136,8 +134,6 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
     setGame(newGame);
     setLastMove(lastM ? { from: lastM.from, to: lastM.to } : null);
     setEngineSuggestion(null);
-    const matched = detectOpening(newGame.history().join(" "));
-    if (matched) setCurrentOpening(matched);
   };
 
   const handleMyColorChange = (c: "w" | "b") => {
@@ -146,14 +142,15 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
   };
 
   const handleReset = () => {
-    loadOpening(currentOpening);
+    if (loadedOpening) loadOpening(loadedOpening);
+    else handleResetToStart();
   };
 
   const handleResetToStart = () => {
     setGame(new Chess());
     setLastMove(null);
     setEngineSuggestion(null);
-    setCurrentOpening(OPENINGS_DATABASE[0]);
+    setLoadedOpening(null);
   };
 
   const handleCopyFen = () => {
@@ -266,13 +263,15 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="text-[10px] font-mono font-bold bg-[#222736] text-slate-300 px-2 py-0.5 rounded border border-[#333a4d]">
-                  {currentOpening.eco}
+                  {openingMatch ? openingMatch.eco : "ECO"}
                 </span>
                 <span className="text-[10px] uppercase font-mono tracking-wider text-emerald-400 bg-emerald-950/70 border border-emerald-500/40 px-1.5 py-0.5 rounded">
                   {game.turn() === "w" ? "White to move" : "Black to move"}
                 </span>
               </div>
-              <h3 className="text-white font-bold text-base mt-1">{currentOpening.name}</h3>
+              <h3 className={`font-bold text-base mt-1 ${openingMatch ? "text-white" : "text-slate-400"}`}>
+                {openingMatch ? openingMatch.name : historyMoves.length === 0 ? "Starting position" : "No named opening"}
+              </h3>
             </div>
 
             <button
@@ -509,45 +508,48 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
           {activeTab === "encyclopedia" && (
             <div className="flex flex-col gap-3">
               <p className="text-xs text-slate-300 leading-relaxed bg-[#11131a] p-3 rounded-lg border border-[#232733]">
-                {currentOpening.description}
+                {curatedOpening
+                  ? curatedOpening.description
+                  : "No curated notes for this exact position. Pick an opening from the encyclopedia below, or play on with the cloud book."}
               </p>
 
               {/* Master Statistics */}
-              {currentOpening.stats && (
+              {curatedOpening?.stats && (
                 <div className="bg-[#11131a] p-3 rounded-lg border border-[#232733]">
                   <div className="flex items-center justify-between text-xs text-slate-400 mb-1.5 font-mono">
-                    <span className="text-slate-200">White {currentOpening.stats.whiteWinPct}%</span>
-                    <span className="text-slate-400">Draw {currentOpening.stats.drawPct}%</span>
-                    <span className="text-slate-200">Black {currentOpening.stats.blackWinPct}%</span>
+                    <span className="text-slate-200">White {curatedOpening.stats.whiteWinPct}%</span>
+                    <span className="text-slate-400">Draw {curatedOpening.stats.drawPct}%</span>
+                    <span className="text-slate-200">Black {curatedOpening.stats.blackWinPct}%</span>
                   </div>
                   <div className="w-full h-2 rounded-full overflow-hidden flex bg-[#1e222d] border border-[#2a2f3e]">
                     <div
                       className="bg-slate-300 h-full transition-all"
-                      style={{ width: `${currentOpening.stats.whiteWinPct}%` }}
+                      style={{ width: `${curatedOpening.stats.whiteWinPct}%` }}
                     />
                     <div
                       className="bg-slate-600 h-full transition-all"
-                      style={{ width: `${currentOpening.stats.drawPct}%` }}
+                      style={{ width: `${curatedOpening.stats.drawPct}%` }}
                     />
                     <div
                       className="bg-slate-900 h-full transition-all"
-                      style={{ width: `${currentOpening.stats.blackWinPct}%` }}
+                      style={{ width: `${curatedOpening.stats.blackWinPct}%` }}
                     />
                   </div>
                   <span className="text-[10px] text-slate-500 mt-1.5 block">
-                    Sample: {currentOpening.stats.games.toLocaleString()} master tournament games
+                    Sample: {curatedOpening.stats.games.toLocaleString()} master tournament games
                   </span>
                 </div>
               )}
 
               {/* Curated Continuations */}
+              {curatedOpening && (
               <div className="bg-[#11131a] p-3 rounded-lg border border-[#232733]">
                 <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
                   <GitBranch className="w-3.5 h-3.5 text-slate-400" />
                   Primary Lines
                 </h4>
                 <div className="flex flex-col gap-1.5">
-                  {currentOpening.continuations.map((cont) => (
+                  {curatedOpening.continuations.map((cont) => (
                     <div
                       key={cont.san}
                       onClick={() => handlePlayContinuation(cont.san)}
@@ -573,6 +575,7 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
                   ))}
                 </div>
               </div>
+              )}
             </div>
           )}
         </div>
@@ -603,7 +606,7 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
                 key={op.eco + op.name}
                 onClick={() => loadOpening(op)}
                 className={`flex items-center justify-between p-2 rounded cursor-pointer transition text-xs ${
-                  currentOpening.name === op.name
+                  curatedOpening === op
                     ? "bg-[#222736] border border-emerald-500 text-white font-medium"
                     : "bg-[#11131a] hover:bg-[#191d28] border border-[#232733] text-slate-300"
                 }`}

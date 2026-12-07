@@ -1,4 +1,18 @@
+import { Chess } from "chess.js";
 import type { OpeningData } from "../types/chess";
+
+type EcoTable = Readonly<Record<string, readonly [eco: string, name: string]>>;
+
+// The ~470 kB generated table lives in its own lazy chunk. Until it arrives (a few ms
+// after startup) lookups return null; `ecoTableReady` resolves when they become real, and
+// useEcoTableReady() re-renders consumers.
+let ECO_BY_EPD: EcoTable = {};
+let ecoLoaded = false;
+export const ecoTableReady: Promise<void> = import("./ecoPositions.generated").then((m) => {
+  ECO_BY_EPD = m.ECO_BY_EPD;
+  ecoLoaded = true;
+});
+export const isEcoTableLoaded = (): boolean => ecoLoaded;
 
 export const OPENINGS_DATABASE: OpeningData[] = [
   // Sicilian Defense Family
@@ -346,44 +360,57 @@ export const OPENINGS_DATABASE: OpeningData[] = [
   },
 ];
 
+/** A named opening found in the ECO table. */
+export interface OpeningMatch {
+  eco: string;
+  name: string;
+  /** Ply count of the position that matched (0 never matches). */
+  ply: number;
+}
+
+const epdOf = (fen: string): string => fen.split(" ").slice(0, 4).join(" ");
+
+/** Name of the opening for exactly this position (transpositions included), or null. */
+export function lookupOpeningByFen(fen: string): { eco: string; name: string } | null {
+  const hit = ECO_BY_EPD[epdOf(fen)];
+  return hit ? { eco: hit[0], name: hit[1] } : null;
+}
+
 /**
- * High-precision opening detection that matches the longest fully-aligned opening
- * sequence played so far.
+ * Opening for a game line, looked up by POSITION in the full ECO table (lichess
+ * chess-openings), so transpositions match. Walks the line and keeps the deepest
+ * position that is a known opening, so the name survives once play leaves book.
+ * Returns null for the start position or a line that never touched a named position.
  */
-export function detectOpening(movesSoFar: string[] | string): OpeningData | null {
-  const moveArray = Array.isArray(movesSoFar)
-    ? movesSoFar
-    : movesSoFar.trim().split(/\s+/).filter(Boolean);
-  if (moveArray.length === 0) return null;
-
-  let bestMatch: OpeningData | null = null;
-  let maxMatchedTokens = 0;
-
-  for (const opening of OPENINGS_DATABASE) {
-    const openingTokens = opening.moves.split(/\s+/).filter(Boolean);
-    let matchCount = 0;
-
-    for (let i = 0; i < openingTokens.length && i < moveArray.length; i++) {
-      if (openingTokens[i] === moveArray[i]) {
-        matchCount++;
-      } else {
-        break;
-      }
+export function detectOpening(movesSoFar: readonly string[] | string): OpeningMatch | null {
+  const sans = Array.isArray(movesSoFar)
+    ? (movesSoFar as readonly string[])
+    : (movesSoFar as string).trim().split(/\s+/).filter(Boolean);
+  const chess = new Chess();
+  let best: OpeningMatch | null = null;
+  for (let i = 0; i < sans.length; i++) {
+    try {
+      chess.move(sans[i]);
+    } catch {
+      break;
     }
+    const hit = ECO_BY_EPD[epdOf(chess.fen())];
+    if (hit) best = { eco: hit[0], name: hit[1], ply: i + 1 };
+  }
+  return best;
+}
 
-    // Only valid match if:
-    // 1. All moves of this opening were played: matchCount === openingTokens.length
-    // 2. Or the game is in its opening plies (<= 4 moves) and matches all moves played so far
-    if (
-      matchCount === openingTokens.length ||
-      (moveArray.length <= 4 && matchCount === moveArray.length && matchCount >= 2)
-    ) {
-      if (matchCount > maxMatchedTokens) {
-        maxMatchedTokens = matchCount;
-        bestMatch = opening;
-      }
+let curatedByEpd: Map<string, OpeningData> | null = null;
+
+/** The curated encyclopedia entry (notes, master stats) whose final position is this one, if any. */
+export function findCuratedByFen(fen: string): OpeningData | null {
+  if (!curatedByEpd) {
+    curatedByEpd = new Map();
+    for (const o of OPENINGS_DATABASE) {
+      const chess = new Chess();
+      for (const san of o.moves.split(/\s+/).filter(Boolean)) chess.move(san);
+      curatedByEpd.set(epdOf(chess.fen()), o);
     }
   }
-
-  return bestMatch;
+  return curatedByEpd.get(epdOf(fen)) ?? null;
 }
