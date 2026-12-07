@@ -30,7 +30,7 @@ import { cloneWithHistory, takeBack, takebackPlies } from "./engine/takeback";
 import { detectOpening } from "./data/openings";
 import { useEcoTableReady } from "./data/useEcoTableReady";
 import { coachBoards, selectCoachContext, snapshotOf } from "./services/coachContext";
-import { flagMessage, tickSeconds } from "./services/clock";
+import { flagMessage, tickSeconds, recordMoveClocks, restoreClocksAfterTakeback, type ClockSnapshots } from "./services/clock";
 import { BOT_PROFILES, TIME_CONTROLS } from "./data/bots";
 import { statusText } from "./services/statusText";
 import type { GameMode, BoardTheme, BotProfile, TimeControl, GameAnalysisReport, AnalyzedMove } from "./types/chess";
@@ -64,6 +64,13 @@ export function App() {
   const [whiteTime, setWhiteTime] = useState<number>(600);
   const [blackTime, setBlackTime] = useState<number>(600);
   const [isClockActive, setIsClockActive] = useState<boolean>(false);
+  // Clocks as of each ply, so Undo can restore them (see recordMoveClocks). Latest clocks in a ref
+  // so makeMove can read them without changing identity every second (it drives the bot effect).
+  const clockSnapsRef = useRef<ClockSnapshots>({});
+  const clocksRef = useRef({ w: whiteTime, b: blackTime });
+  useEffect(() => {
+    clocksRef.current = { w: whiteTime, b: blackTime };
+  });
 
   // Modals & Analysis
   const [isNewGameModalOpen, setIsNewGameModalOpen] = useState(false);
@@ -225,6 +232,13 @@ export function App() {
         soundManager.playCheck();
       }
 
+      clockSnapsRef.current = recordMoveClocks(
+        clockSnapsRef.current,
+        gameCopy.history().length,
+        clocksRef.current,
+        executedMove.color,
+        timeControl.increment,
+      );
       if (timeControl.increment > 0) {
         if (executedMove.color === "w") setWhiteTime((t) => t + timeControl.increment);
         else setBlackTime((t) => t + timeControl.increment);
@@ -441,6 +455,7 @@ export function App() {
     const retryGame = new Chess();
     retryGame.load(blunder.fenBefore);
     setGame(retryGame);
+    clockSnapsRef.current = {};
     setReviewView(null);
     setMode("vs-computer");
     setLiveMode("vs-computer");
@@ -502,6 +517,7 @@ export function App() {
     setWhiteTime(secs);
     setBlackTime(secs);
     setIsClockActive(false);
+    clockSnapsRef.current = {};
   };
 
   // Takeback
@@ -520,6 +536,14 @@ export function App() {
     setCurrentPly(sans.length);
     const last = back.history({ verbose: true }).at(-1);
     setLastMove(last ? { from: last.from, to: last.to } : null);
+    // Put the clocks back to when this position was reached; no snapshot or no clock = unchanged.
+    const restored = restoreClocksAfterTakeback(clockSnapsRef.current, sans.length);
+    clockSnapsRef.current = restored.snaps;
+    if (restored.clocks && timeControl.category !== "unlimited") {
+      setWhiteTime(restored.clocks.w);
+      setBlackTime(restored.clocks.b);
+      if (sans.length === 0) setIsClockActive(false); // the clock starts with the first move
+    }
   };
 
   const selectTab = (m: GameMode) => {
