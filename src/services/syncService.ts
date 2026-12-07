@@ -5,6 +5,7 @@
  */
 import { analyzeGame, EngineUnavailableError } from "../engine/gameAnalysis";
 import { EngineCancelled, StockfishService } from "../engine/stockfishService";
+import { cloudSync } from "./cloudSync";
 import { gameStore, type GameRecord } from "./gameStore";
 import { fetchChessComGames, fetchLichessGames } from "./platforms";
 
@@ -182,6 +183,18 @@ class SyncService {
       added = fresh.length;
       await gameStore.putMany(fresh);
 
+      // Cloud copy (optional): bring in games the server job or another device added, send ours up.
+      if (await cloudSync.active()) {
+        try {
+          this.set({ message: "Syncing with the cloud…" });
+          added += await cloudSync.pull();
+          cloudSync.queuePush(fresh);
+          await cloudSync.refreshServerStatus();
+        } catch (e) {
+          errors.push(`Cloud: ${(e as Error).message}`);
+        }
+      }
+
       const now = Date.now();
       localStorage.setItem(LAST_SYNC_KEY, JSON.stringify({ at: now }));
       this.set({
@@ -262,7 +275,9 @@ class SyncService {
         if (!g) return;
         try {
           const report = await analyzeGame(g.pgn, { depth: this.settings.analysisDepth, priority: "low", engine });
-          await gameStore.put({ ...g, analysis: report, analysisError: null });
+          const updated = { ...g, analysis: report, analysisError: null };
+          await gameStore.put(updated);
+          cloudSync.queuePush([updated]);
         } catch (e) {
           if (e instanceof EngineUnavailableError) {
             stopped = true;
@@ -273,7 +288,9 @@ class SyncService {
             stopped = true;
             return;
           }
-          await gameStore.put({ ...g, analysisError: (e as Error).message || "Could not analyze game" });
+          const failed = { ...g, analysisError: (e as Error).message || "Could not analyze game" };
+          await gameStore.put(failed);
+          cloudSync.queuePush([failed]);
         }
         done++;
         this.set({ analyzeDone: done, message: `Analyzing ${done} of ${total}…` });

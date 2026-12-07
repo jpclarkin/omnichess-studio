@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { RefreshCw, Settings2, Loader2, AlertTriangle, CheckCircle2, Pause, Play } from "lucide-react";
 import { syncService, estimateSecondsLeft } from "../../services/syncService";
+import { cloudSync } from "../../services/cloudSync";
+import { CloudSettings } from "./CloudSettings";
 import { useSyncStatus } from "./hooks";
 
 function timeAgo(t: number | null): string {
@@ -59,6 +61,9 @@ export function SyncPanel({
       lichessToken: form.lichessToken.trim(),
     });
     setEditing(false);
+    cloudSync
+      .pushAccounts({ chesscomUsername: form.chesscomUsername, lichessUsername: form.lichessUsername, initialGames: form.initialGames })
+      .catch((err) => console.warn("[cloud] could not save accounts", err));
     void syncService.syncNow();
   };
 
@@ -205,6 +210,7 @@ export function SyncPanel({
           </div>
         </form>
       )}
+      {editing && <CloudSettings />}
     </div>
   );
 }

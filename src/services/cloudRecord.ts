@@ -1,0 +1,53 @@
+/**
+ * Mapping between the app's GameRecord and a row in the cloud `games` table.
+ * Shared by the browser app and the `sync-games` Edge Function, so it must stay
+ * dependency-free (type imports only).
+ */
+import type { GameAnalysisReport } from "../types/chess";
+import type { GameRecord } from "./gameStore";
+
+export interface CloudGameRow {
+  user_id: string;
+  id: string;
+  platform: string;
+  /** ISO timestamp. */
+  end_time: string;
+  /** GameRecord without `analysis` / `analysisError`. */
+  record: Omit<GameRecord, "analysis" | "analysisError">;
+  analysis?: GameAnalysisReport | null;
+  analysis_error?: string | null;
+  updated_at?: string;
+}
+
+/** Row for the cloud table. `withAnalysis: false` leaves the analysis columns out, so an upsert won't touch them. */
+export function toCloudRow(game: GameRecord, userId: string, withAnalysis = true): CloudGameRow {
+  const record: Partial<GameRecord> = { ...game };
+  delete record.analysis;
+  delete record.analysisError;
+  const row: CloudGameRow = {
+    user_id: userId,
+    id: game.id,
+    platform: game.platform,
+    end_time: new Date(game.endTime).toISOString(),
+    record: record as CloudGameRow["record"],
+  };
+  if (withAnalysis) {
+    row.analysis = game.analysis ?? null;
+    row.analysis_error = game.analysisError ?? null;
+  }
+  return row;
+}
+
+export function fromCloudRow(row: CloudGameRow): GameRecord {
+  return { ...row.record, analysis: row.analysis ?? null, analysisError: row.analysis_error ?? null };
+}
+
+/**
+ * What to store locally for a game that came from the cloud, or null to keep
+ * the local copy. Remote wins only when it adds an analysis the local copy lacks.
+ */
+export function mergeRemoteGame(local: GameRecord | undefined, remote: GameRecord): GameRecord | null {
+  if (!local) return remote;
+  if (!local.analysis && remote.analysis) return { ...local, analysis: remote.analysis, analysisError: null };
+  return null;
+}
