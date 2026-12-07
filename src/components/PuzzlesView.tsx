@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { Chess, type Square } from "chess.js";
 import confetti from "canvas-confetti";
 import { Chessboard } from "./Chessboard";
-import { puzzleService, ENRICHED_PUZZLE_DATABASE, type PuzzleStats, type PuzzleSource } from "../services/puzzleService";
+import { puzzleService, ENRICHED_PUZZLE_DATABASE, formatSuccessRate, type PuzzleStats, type PuzzleSource } from "../services/puzzleService";
 import { PUZZLE_THEMES } from "../data/puzzleThemes";
 import { soundManager } from "../audio/soundManager";
 import type { TacticalPuzzle, BoardTheme } from "../types/chess";
@@ -507,9 +507,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
             <div className="bg-[#10121a] p-2 rounded-lg border border-[#222736]">
               <span className="text-[10px] text-slate-500 uppercase block">Success Rate</span>
               <span className="font-mono text-xs font-bold text-white">
-                {stats.solvedCount + stats.failedCount > 0
-                  ? `${Math.round((stats.solvedCount / (stats.solvedCount + stats.failedCount)) * 100)}%`
-                  : "100%"}
+                {formatSuccessRate(stats)}
               </span>
             </div>
           </div>
