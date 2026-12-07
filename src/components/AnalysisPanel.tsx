@@ -347,19 +347,19 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   return (
     <div className="flex flex-col gap-3.5 w-full bg-[#161821] p-4 rounded-xl border border-[#2d3342] shadow-xl">
       {/* Top Header */}
-      <div className="flex items-center justify-between border-b border-[#262a36] pb-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-[#222736] border border-[#333a4d] flex items-center justify-center">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-[#262a36] pb-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 shrink-0 rounded-lg bg-[#222736] border border-[#333a4d] flex items-center justify-center">
             <BarChart2 className="w-4 h-4 text-emerald-400" />
           </div>
-          <div>
-            <h3 className="text-white font-bold text-sm tracking-wide flex items-center gap-2">
-              GAME ANALYSIS & ENGINE REVIEW
-              <span className="text-[10px] uppercase font-mono tracking-wider bg-[#222736] text-emerald-300 px-1.5 py-0.2 rounded border border-emerald-500/40">
+          <div className="min-w-0">
+            <h3 className="text-white font-bold text-sm tracking-wide flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span>GAME REVIEW</span>
+              <span className="text-[10px] uppercase font-mono tracking-wider bg-[#222736] text-emerald-300 px-1.5 py-0.2 rounded border border-emerald-500/40 whitespace-nowrap">
                 {report.engineName ?? "Stockfish"}{report.depth ? ` · depth ${report.depth}` : ""}
               </span>
             </h3>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-slate-400 truncate">
               Move-by-move comparative engine analysis & diagnostics
             </p>
           </div>
