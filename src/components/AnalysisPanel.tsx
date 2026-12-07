@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import type { GameAnalysisReport, AnalyzedMove, MoveGrade, EngineCandidateLine } from "../types/chess";
 import { estimatePerformance, applyRatingOffset, type PerformanceEstimate } from "../engine/performanceModel";
 import { queryTablebase, countPiecesOnBoard, type TablebaseEvaluation } from "../services/tablebaseService";
+import { reviewKeyStep } from "../services/reviewKeys";
 import { queryLiveOpening, isBookMove, type CloudOpeningResponse } from "../services/cloudOpeningService";
 import {
   Copy,
@@ -163,27 +164,26 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   }, [isPlaying, selectedPly, totalPlies, onSelectPly]);
 
   // Keyboard navigation (Left / Right arrow keys)
+  // The listener is registered once; it reads the latest ply through a ref.
+  const stepReviewRef = useRef<(step: -1 | 1) => void>(() => {});
+  useEffect(() => {
+    stepReviewRef.current = (step) => {
+      setIsPreviewingEngine(false);
+      setPreviewingLineRank(null);
+      const next = selectedPly + step;
+      if (next >= 1 && next <= totalPlies) onSelectPly(next);
+    };
+  }, [selectedPly, totalPlies, onSelectPly]);
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't intercept if user is typing in textarea
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-
-      if (e.key === "ArrowLeft") {
-        e.preventDefault();
-        setIsPreviewingEngine(false);
-        setPreviewingLineRank(null);
-        if (selectedPly > 1) onSelectPly(selectedPly - 1);
-      } else if (e.key === "ArrowRight") {
-        e.preventDefault();
-        setIsPreviewingEngine(false);
-        setPreviewingLineRank(null);
-        if (selectedPly < totalPlies) onSelectPly(selectedPly + 1);
-      }
+      const step = reviewKeyStep(e);
+      if (step === null) return;
+      e.preventDefault(); // stop the arrow from also scrolling the page
+      stepReviewRef.current(step);
     };
-
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedPly, totalPlies, onSelectPly]);
+  }, []);
 
   // Auto-scroll selected move into view
   useEffect(() => {
