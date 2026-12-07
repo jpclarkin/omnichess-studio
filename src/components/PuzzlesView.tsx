@@ -3,6 +3,7 @@ import { Chess, type Square } from "chess.js";
 import confetti from "canvas-confetti";
 import { Chessboard } from "./Chessboard";
 import { puzzleService, ENRICHED_PUZZLE_DATABASE, formatSuccessRate, type PuzzleStats, type PuzzleSource } from "../services/puzzleService";
+import { hintHighlights, hintMoveFor, nextHintTier, solveCountsForRating, type HintTier } from "../services/puzzleHints";
 import { PUZZLE_THEMES } from "../data/puzzleThemes";
 import { soundManager } from "../audio/soundManager";
 import type { TacticalPuzzle, BoardTheme } from "../types/chess";
@@ -42,7 +43,9 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
   const [moveStep, setMoveStep] = useState(0);
   const [isSolved, setIsSolved] = useState(false);
   const [isFailed, setIsFailed] = useState(false);
-  const [showHint, setShowHint] = useState(false);
+  // Tiered hint: 1 piece, 2 target square, 3 the move. Resets after each correct move; hintUsed sticks for the puzzle.
+  const [hintTier, setHintTier] = useState<HintTier>(0);
+  const [hintUsed, setHintUsed] = useState(false);
   // True once the user asked for the solution. No rating change is recorded.
   const [isRevealed, setIsRevealed] = useState(false);
   const timers = useRef<number[]>([]);
@@ -67,7 +70,8 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
     setMoveStep(0);
     setIsSolved(false);
     setIsFailed(false);
-    setShowHint(false);
+    setHintTier(0);
+    setHintUsed(false);
     setIsRevealed(false);
     clearTimers();
     setLastMove(null);
@@ -147,13 +151,14 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
 
       const nextStep = moveStep + 1;
       setMoveStep(nextStep);
+      setHintTier(0);
 
       // Check if puzzle is completed
       if (nextStep >= currentPuzzle.moves.length) {
         setIsSolved(true);
         soundManager.playSuccess();
-        const updatedStats = puzzleService.recordResult(currentPuzzle.id, true);
-        setStats(updatedStats);
+        // A solve that used a hint is practice: no rating or streak change (same rule as "Solve for me").
+        if (solveCountsForRating(hintUsed)) setStats(puzzleService.recordResult(currentPuzzle.id, true));
 
         confetti({
           particleCount: 70,
@@ -192,7 +197,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
     clearTimers();
     setIsRevealed(true);
     setIsFailed(false);
-    setShowHint(false);
+    setHintTier(0);
 
     const g = new Chess(game.fen());
     const startStep = moveStep;
@@ -226,6 +231,17 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
     if (currentPuzzle) setupBoard(currentPuzzle);
   };
 
+  const hintMove = currentPuzzle ? hintMoveFor(game.fen(), currentPuzzle.moves[moveStep]) : null;
+  const hintSquares = hintHighlights(hintMove, hintTier);
+  const hintStyles: Record<string, string> = {};
+  if (hintSquares.from) hintStyles[hintSquares.from] = "ring-4 ring-inset ring-amber-400 bg-amber-400/40";
+  if (hintSquares.to) hintStyles[hintSquares.to] = "ring-4 ring-inset ring-sky-400 bg-sky-400/40";
+
+  const handleHint = () => {
+    setHintUsed(true);
+    setHintTier((t) => nextHintTier(t));
+  };
+
   if (!currentPuzzle) {
     return (
       <div className="flex items-center justify-center p-12 text-slate-400 text-xs">
@@ -245,6 +261,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
           theme={theme}
           lastMove={lastMove}
           interactive={!isSolved && !isRevealed}
+          customSquareStyles={hintStyles}
         />
       </div>
 
@@ -404,7 +421,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
             <div className="bg-emerald-950/50 border border-emerald-500/60 p-3 rounded-lg flex items-start gap-2.5 mb-3 animate-in fade-in">
               <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
               <div>
-                <div className="text-emerald-300 font-semibold text-xs">Continuation Verified! (+12 Elo)</div>
+                <div className="text-emerald-300 font-semibold text-xs">{hintUsed ? "Solved with a hint (no rating change)" : "Continuation Verified! (+12 Elo)"}</div>
                 <p className="text-[11px] text-emerald-400/80 mt-0.5">
                   Optimal sequence executed with master foresight. Calculation accuracy confirmed.
                 </p>
@@ -435,12 +452,18 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
           )}
 
           {/* Analytical Coach Hint */}
-          {showHint && (
+          {hintTier > 0 && !isSolved && !isRevealed && (
             <div className="bg-[#11131a] border border-[#2f3547] p-3 rounded-lg text-xs text-slate-300 mb-3 flex items-start gap-2 animate-in fade-in">
               <HelpCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
               <div>
-                <strong className="text-white block mb-0.5">Analytical Coach Hint:</strong>
-                {currentPuzzle.coachTip}
+                <strong className="text-white block mb-0.5">Hint {hintTier} of 3 (no rating change if you solve it)</strong>
+                {!hintMove
+                  ? "No hint available for this position."
+                  : hintTier === 1
+                    ? "Move the highlighted piece."
+                    : hintTier === 2
+                      ? "Move the piece to the highlighted square."
+                      : `Play ${hintMove.san}.`}
               </div>
             </div>
           )}
@@ -458,13 +481,13 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
               </button>
             )}
 
-            {!showHint && !isSolved && !isRevealed && (
+            {hintTier < 3 && !isSolved && !isRevealed && (
               <button
-                onClick={() => setShowHint(true)}
+                onClick={handleHint}
                 className="flex-1 py-1.5 px-3 bg-[#222736] hover:bg-[#2c3245] text-slate-300 hover:text-white text-xs font-medium rounded-lg border border-[#333a4d] flex items-center justify-center gap-1.5 transition cursor-pointer"
               >
                 <HelpCircle className="w-3.5 h-3.5 text-slate-400" />
-                <span>Show Hint</span>
+                <span>{hintTier === 0 ? "Show Hint" : "Next Hint"}</span>
               </button>
             )}
 
