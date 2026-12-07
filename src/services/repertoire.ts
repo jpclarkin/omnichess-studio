@@ -16,7 +16,16 @@ export type RepertoireIndex = Map<string, Set<string>>;
 
 export interface ParsedRepertoire {
   index: RepertoireIndex;
-  /** Games/chapters in the PGN that contributed at least one move. */
+  /**
+   * Distinct lines: the number of leaf moves across all games/chapters. A leaf
+   * is a move after which no further move follows in its own line, so the main
+   * line and every sideline each count once (`1. e4 e5 2. Nf3 (2. Bc4) *` is 2:
+   * Nf3 and Bc4; e5 is not a leaf because a move follows it). Each game/chapter
+   * counts separately even if it repeats another's moves. A line cut short by an
+   * illegal move ends at its last legal move and counts as a line, unless a
+   * variation replaces the bad move (then that variation is the line). Games
+   * with no legal move add 0.
+   */
   lines: number;
   /** Distinct positions the repertoire has a move for. */
   positions: number;
@@ -77,27 +86,34 @@ export function parseRepertoire(pgn: string, color: RepertoireColor): ParsedRepe
     // last move, which is where a "(" variation branches off.
     let cur = startFen;
     let prev = startFen;
-    const stack: { cur: string; prev: string; broken: boolean }[] = [];
-    let contributed = false;
+    // Move tree of this game as written (not merged by position), only to count
+    // leaves. Node 0 is the start; childCount[n] is how many moves follow node n.
+    // curNode/prevNode mirror cur/prev.
+    const childCount: number[] = [0];
+    let curNode = 0;
+    let prevNode = 0;
+    const stack: { cur: string; prev: string; curNode: number; prevNode: number; broken: boolean }[] = [];
     let broken = false; // current line hit an illegal move; skip until it closes
 
     for (const raw of text.split(/\s+/)) {
       if (!raw) continue;
       if (RESULT.test(raw)) {
         cur = prev = startFen;
+        curNode = prevNode = 0;
         stack.length = 0;
         broken = false;
         continue;
       }
       if (raw === "(") {
-        stack.push({ cur, prev, broken });
+        stack.push({ cur, prev, curNode, prevNode, broken });
         cur = prev;
+        curNode = prevNode;
         broken = false; // a variation branches from a valid position even if the line it follows broke
         continue;
       }
       if (raw === ")") {
         const top = stack.pop();
-        if (top) ({ cur, prev, broken } = top);
+        if (top) ({ cur, prev, curNode, prevNode, broken } = top);
         continue;
       }
       if (broken) continue;
@@ -114,14 +130,17 @@ export function parseRepertoire(pgn: string, color: RepertoireColor): ParsedRepe
       } catch {
         if (errors.length < MAX_ERRORS) errors.push(`${label}: illegal or unreadable move "${raw}"`);
         broken = true;
-        prev = cur; // an alternative "( ... )" after the bad move branches from where it was tried
+        prev = cur;
+        prevNode = curNode; // an alternative "( ... )" after the bad move branches from where it was tried
         continue;
       }
       prev = cur;
       cur = next;
-      contributed = true;
+      prevNode = curNode;
+      childCount[curNode]++;
+      curNode = childCount.push(0) - 1;
     }
-    if (contributed) lines++;
+    for (let n = 1; n < childCount.length; n++) if (childCount[n] === 0) lines++;
   });
 
   return { index, lines, positions: index.size, errors };

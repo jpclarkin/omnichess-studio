@@ -97,6 +97,45 @@ describe("parseRepertoire", () => {
     expect(repertoireMovesAt(r.index, "w", fenAfter(["e4", "e5", "Nf3"]))).toEqual(["Nc6"]);
   });
 
+  describe("lines (leaf count)", () => {
+    const lines = (pgn: string) => parseRepertoire(pgn, "w").lines;
+
+    it("counts a single main line as 1", () => {
+      expect(lines("1. e4 e5 2. Nf3 Nc6 *")).toBe(1);
+    });
+
+    it("counts a sideline as a separate line", () => {
+      expect(lines("1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 (3... Nf6 4. d3) 4. Ba4 *")).toBe(2);
+    });
+
+    it("counts a sideline that ends its own line, and a branch at the last move", () => {
+      expect(lines("1. e4 e5 2. Nf3 (2. Bc4) *")).toBe(2);
+      expect(lines("1. e4 e5 (1... c5) *")).toBe(2);
+    });
+
+    it("counts one per main line across chapters", () => {
+      expect(lines('[Event "A"]\n\n1. e4 e5 *\n\n[Event "B"]\n\n1. d4 d5 *')).toBe(2);
+    });
+
+    it("counts every leaf in nested variations", () => {
+      // leaves: the d5 line's c4, Nf6-c4-e6 (e6), Nf6-Nf3-e6 (e6)
+      expect(lines("1. d4 d5 (1... Nf6 2. c4 (2. Nf3 e6) 2... e6) 2. c4 *")).toBe(3);
+    });
+
+    it("counts a line cut short by an illegal move as ending at its last legal move", () => {
+      expect(lines("1. e4 e5 2. Qxz9 Nc6 3. Nf3 *")).toBe(1);
+      // A variation replacing the bad move is the line instead.
+      expect(lines("1. e4 e5 2. Qxz9 (2. Nf3 Nc6) 2... Nc6 *")).toBe(1);
+      // Nothing legal at all adds nothing.
+      expect(lines("1. Qxz9 *")).toBe(0);
+    });
+
+    it("is 0 for empty or move-less input", () => {
+      expect(lines("")).toBe(0);
+      expect(lines('[Event "x"]\n\n*')).toBe(0);
+    });
+  });
+
   it("returns an empty repertoire for empty or move-less input", () => {
     expect(parseRepertoire("", "w").positions).toBe(0);
     expect(parseRepertoire('[Event "x"]\n\n*', "w").positions).toBe(0);

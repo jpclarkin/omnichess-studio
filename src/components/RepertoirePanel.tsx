@@ -64,23 +64,31 @@ export const RepertoireImport: React.FC<ImportProps> = ({ color, saved, parsed, 
             placeholder={'[Event "Ruy Lopez"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 (3... Nf6 4. O-O) 4. Ba4 *'}
             className="w-full bg-[#0d0f17] text-slate-200 text-[11px] font-mono p-2 rounded-lg border border-[#2e3444] focus:outline-none focus:border-violet-500 resize-y"
           />
-          {preview && (
-            <p className="text-[10px] text-slate-400">
-              Reads as {preview.lines} {preview.lines === 1 ? "line" : "lines"}, {preview.positions} positions
-              {preview.errors.length > 0 ? ` · ${preview.errors.length} problem${preview.errors.length === 1 ? "" : "s"}` : ""}.
+          {/* Fixed-height status area: messages come and go inside it, so the Save button never moves. */}
+          <div aria-live="polite" className="flex flex-col gap-1">
+            <p className="h-4 text-[10px] leading-4 text-slate-400 truncate">
+              {preview
+                ? `Reads as ${preview.lines} ${preview.lines === 1 ? "line" : "lines"}, ${preview.positions} positions${
+                    preview.errors.length > 0 ? ` · ${preview.errors.length} problem${preview.errors.length === 1 ? "" : "s"}` : ""
+                  }.`
+                : ""}
             </p>
-          )}
-          {preview && preview.errors.length > 0 && (
-            <ul className="text-[10px] text-amber-300 list-disc pl-4 max-h-20 overflow-y-auto">
-              {preview.errors.map((e, i) => (
-                <li key={i}>{e}</li>
-              ))}
-            </ul>
-          )}
-          {preview && preview.positions === 0 && (
-            <p className="text-[10px] text-amber-300">No moves found. Check that this is PGN with at least one move.</p>
-          )}
-          {error && <p className="text-[11px] text-rose-400">{error}</p>}
+            <div className="h-20 overflow-y-auto">
+              {preview && preview.errors.length > 0 && (
+                <ul className="text-[10px] text-amber-300 list-disc pl-4">
+                  {preview.errors.map((e, i) => (
+                    <li key={i}>{e}</li>
+                  ))}
+                </ul>
+              )}
+              {preview && preview.positions === 0 && (
+                <p className="text-[10px] text-amber-300">No moves found. Check that this is PGN with at least one move.</p>
+              )}
+            </div>
+          </div>
+          <div role="alert" className="h-8 overflow-y-auto">
+            {error && <p className="text-[11px] text-rose-400">{error}</p>}
+          </div>
           <div className="flex items-center gap-2">
             <button
               onClick={() => save(draft.trim())}
