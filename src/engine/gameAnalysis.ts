@@ -10,6 +10,7 @@ import type { AnalyzedMove, EngineCandidateLine, GameAnalysisReport, MoveGrade }
 import { stockfishService, uciLineFens, type SearchResult, type StockfishService } from "./stockfishService";
 import { gamePhase, gradeMove, materialBalance, parseClock, type Score } from "./grading";
 import { generateCoachExplanation } from "./commentaryEngine";
+import { MATE_DISPLAY_CP } from "./evalBar";
 
 export class EngineUnavailableError extends Error {
   constructor() {
@@ -55,9 +56,9 @@ function terminalScore(fen: string): Score | null {
   return null;
 }
 
-/** White-POV score suitable for the eval bar/graph (mates shown as ±10000-ish). */
+/** White-POV score suitable for the eval bar/graph (mates shown as ±MATE_DISPLAY_CP-ish). */
 export function scoreToDisplayCp(s: Score): number {
-  if (s.mate !== null) return s.mate > 0 ? 10000 - s.mate * 10 : -10000 - s.mate * 10;
+  if (s.mate !== null) return s.mate > 0 ? MATE_DISPLAY_CP - s.mate * 10 : -MATE_DISPLAY_CP - s.mate * 10;
   return s.cp;
 }
 
