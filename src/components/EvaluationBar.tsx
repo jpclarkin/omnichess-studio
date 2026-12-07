@@ -1,4 +1,5 @@
 import React from "react";
+import { evalBarLayout } from "../engine/evalBar";
 
 interface EvaluationBarProps {
   score: number; // Centipawns (+ for White, - for Black)
@@ -15,52 +16,25 @@ export const EvaluationBar: React.FC<EvaluationBarProps> = ({
   turn = "w",
   className = "",
 }) => {
-  // Sigmoid formula to map centipawns to percentage between 5% and 95%
-  // 0 -> 50%
-  // +500 (5 pawns) -> ~85%
-  // -500 -> ~15%
-  let whitePercent = 50;
-  let label = "0.0";
-
-  if (isCheckmate) {
-    if (turn === "b") {
-      // White delivered mate
-      whitePercent = 100;
-      label = "1-0";
-    } else {
-      whitePercent = 0;
-      label = "0-1";
-    }
-  } else if (Math.abs(score) >= 20000) {
-    const isWhiteWinning = score > 0;
-    whitePercent = isWhiteWinning ? 98 : 2;
-    label = isWhiteWinning ? "+M" : "-M";
-  } else {
-    // Normal centipawns
-    const cappedScore = Math.max(-1500, Math.min(1500, score));
-    whitePercent = 50 + (2 / (1 + Math.exp(-0.0035 * cappedScore)) - 1) * 45;
-    whitePercent = Math.max(5, Math.min(95, whitePercent));
-    const pawnVal = (score / 100).toFixed(1);
-    label = score > 0 ? `+${pawnVal}` : pawnVal;
-    if (label === "+0.0" || label === "-0.0") label = "0.0";
-  }
-
-  // If flipped, invert white display position
-  const topPercent = isFlipped ? whitePercent : 100 - whitePercent;
+  const { whitePercent, label, topColor, topPercent } = evalBarLayout(score, { isFlipped, isCheckmate, turn });
+  const WHITE_BG = "bg-[#f1f5f9]";
+  const BLACK_BG = "bg-[#1b1e28]";
+  const topBg = topColor === "w" ? WHITE_BG : BLACK_BG;
+  const bottomBg = topColor === "w" ? BLACK_BG : WHITE_BG;
 
   return (
     <div
       className={`relative w-8 md:w-9 bg-[#1e222d] rounded-lg overflow-hidden border border-[#2d3342] shadow-inner flex flex-col justify-between select-none ${className}`}
       title={`Engine Evaluation: ${label}`}
     >
-      {/* Black portion */}
+      {/* Top portion: White when the board is flipped (White's pieces are at the top), else Black */}
       <div
-        className="w-full bg-[#1b1e28] transition-all duration-300 ease-out"
+        className={`w-full ${topBg} transition-all duration-300 ease-out`}
         style={{ height: `${topPercent}%` }}
       />
-      {/* White portion */}
+      {/* Bottom portion */}
       <div
-        className="w-full bg-[#f1f5f9] transition-all duration-300 ease-out"
+        className={`w-full ${bottomBg} transition-all duration-300 ease-out`}
         style={{ height: `${100 - topPercent}%` }}
       />
 

@@ -1,0 +1,38 @@
+import { describe, it, expect } from "vitest";
+import { evalBarLayout } from "../engine/evalBar";
+
+describe("evalBarLayout", () => {
+  it("not flipped: Black on top, White fills the bottom", () => {
+    const l = evalBarLayout(300);
+    expect(l.topColor).toBe("b");
+    expect(l.topPercent).toBeCloseTo(100 - l.whitePercent);
+    expect(l.whitePercent).toBeGreaterThan(50);
+  });
+
+  it("flipped: White on top, with White's share as the top height", () => {
+    const l = evalBarLayout(300, { isFlipped: true });
+    expect(l.topColor).toBe("w");
+    expect(l.topPercent).toBeCloseTo(l.whitePercent);
+  });
+
+  it("label favours White regardless of orientation", () => {
+    expect(evalBarLayout(120).label).toBe("+1.2");
+    expect(evalBarLayout(120, { isFlipped: true }).label).toBe("+1.2");
+    expect(evalBarLayout(-120, { isFlipped: true }).label).toBe("-1.2");
+  });
+
+  it("equal score is 50/50 and labelled 0.0", () => {
+    const l = evalBarLayout(0, { isFlipped: true });
+    expect(l.whitePercent).toBe(50);
+    expect(l.label).toBe("0.0");
+  });
+
+  it("checkmate: side to move is mated", () => {
+    expect(evalBarLayout(0, { isCheckmate: true, turn: "b" })).toMatchObject({ whitePercent: 100, label: "1-0" });
+    expect(evalBarLayout(0, { isCheckmate: true, turn: "w", isFlipped: true })).toMatchObject({
+      whitePercent: 0,
+      label: "0-1",
+      topPercent: 0,
+    });
+  });
+});
