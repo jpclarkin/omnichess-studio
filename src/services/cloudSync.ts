@@ -9,6 +9,7 @@
  */
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { gameStore, type GameRecord } from "./gameStore";
+import { supabaseRepertoireCloud, syncRepertoire } from "./repertoireSync";
 import { afterCursorFilter, fromCloudRow, parseDbTime, mergeRemoteGame, pullStart, toCloudRow, type CloudGameRow, type PullCursor } from "./cloudRecord";
 
 export interface CloudConfig {
@@ -24,6 +25,8 @@ export interface CloudState {
   /** Server job status from `sync_accounts`. */
   serverLastSyncAt: number | null;
   serverError: string | null;
+  /** Last repertoire sync problem (the local repertoire is untouched), or null. */
+  repertoireError: string | null;
 }
 
 const CONFIG_KEY = "omnichess_cloud_v1";
@@ -69,6 +72,9 @@ class CloudSync {
   private user: User | null = null;
   private serverLastSyncAt: number | null = null;
   private serverError: string | null = null;
+  private repertoireError: string | null = null;
+  private repertoireRun: Promise<void> | null = null;
+  private repertoireAgain = false;
   private listeners = new Set<(s: CloudState) => void>();
   private ready: Promise<void>;
   private pending: Set<string> = readPending();
@@ -98,6 +104,7 @@ class CloudSync {
       user: this.user ? { id: this.user.id, email: this.user.email ?? null } : null,
       serverLastSyncAt: this.serverLastSyncAt,
       serverError: this.serverError,
+      repertoireError: this.repertoireError,
     };
   }
 
@@ -189,6 +196,40 @@ class CloudSync {
       initial_games: Math.min(500, Math.max(1, accounts.initialGames)),
     });
     if (error) throw new Error(error.message);
+  }
+
+  /**
+   * Reconcile the opening repertoire with the cloud copy (last write wins per color).
+   * Never throws and never blocks the UI: on failure the local repertoire is kept and
+   * `repertoireError` is set for a non-blocking message. A call made during a run
+   * triggers one more run after it, so a save mid-sync is not skipped.
+   */
+  syncRepertoire(): Promise<void> {
+    if (this.repertoireRun) {
+      this.repertoireAgain = true;
+      return this.repertoireRun;
+    }
+    this.repertoireRun = (async () => {
+      try {
+        if (!(await this.active())) return;
+        await syncRepertoire(supabaseRepertoireCloud(this.client!, this.user!.id));
+        this.repertoireError = null;
+      } catch (e) {
+        const msg = (e as Error).message;
+        this.repertoireError = /relation .*repertoires|schema cache|does not exist/i.test(msg)
+          ? "The cloud repertoire table is missing. Apply the newest file in supabase/migrations to your project."
+          : msg;
+        console.warn("[cloud] repertoire sync failed; keeping the local copy", e);
+      }
+      this.emit();
+    })().finally(() => {
+      this.repertoireRun = null;
+      if (this.repertoireAgain) {
+        this.repertoireAgain = false;
+        void this.syncRepertoire();
+      }
+    });
+    return this.repertoireRun;
   }
 
   /** Read the server job's last run, for the status line. */

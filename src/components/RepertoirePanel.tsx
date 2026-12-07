@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { BookMarked, Compass, Route, Upload } from "lucide-react";
 import { formatLine } from "../services/openingTree";
 import {
@@ -19,16 +19,28 @@ interface ImportProps {
   parsed: ParsedRepertoire | null;
   /** Returns an error message, or null on success. */
   onSave: (pgn: string) => string | null;
+  /** Cloud sync is on (signed in): the repertoire is also copied to the user's own Supabase project. */
+  synced?: boolean;
+  /** Non-blocking cloud problem; the repertoire is still saved in this browser. */
+  syncNote?: string | null;
 }
 
 /** Paste or upload a PGN of your repertoire for one color. */
-export const RepertoireImport: React.FC<ImportProps> = ({ color, saved, parsed, onSave }) => {
+export const RepertoireImport: React.FC<ImportProps> = ({ color, saved, parsed, onSave, synced = false, syncNote = null }) => {
   const [draft, setDraft] = useState(saved);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(!saved);
   // Preview what the draft would import, so problems show before saving.
   const preview = useMemo(() => (draft.trim() ? parseRepertoire(draft, color) : null), [draft, color]);
   const dirty = draft !== saved;
+  // A cloud sync can replace the saved text; follow it unless the user has unsaved edits.
+  const prevSaved = useRef(saved);
+  useEffect(() => {
+    if (prevSaved.current !== saved) {
+      setDraft((d) => (d === prevSaved.current ? saved : d));
+      prevSaved.current = saved;
+    }
+  }, [saved]);
 
   const save = (text: string) => setError(onSave(text));
 
@@ -51,7 +63,7 @@ export const RepertoireImport: React.FC<ImportProps> = ({ color, saved, parsed, 
         <div className="px-3 pb-3 flex flex-col gap-2">
           <p className="text-[10px] text-slate-500 leading-relaxed">
             Paste a PGN of your own repertoire as {colorName(color)}: a Lichess study export, or lines you wrote yourself. Variations
-            and multiple chapters are fine. It stays in this browser and is compared with your games below.
+            and multiple chapters are fine. {synced ? "Saved in this browser and synced to your Supabase project." : "Saved in this browser."} It is compared with your games below.
           </p>
           <textarea
             value={draft}
@@ -87,7 +99,11 @@ export const RepertoireImport: React.FC<ImportProps> = ({ color, saved, parsed, 
             </div>
           </div>
           <div role="alert" className="h-8 overflow-y-auto">
-            {error && <p className="text-[11px] text-rose-400">{error}</p>}
+            {error ? (
+              <p className="text-[11px] text-rose-400">{error}</p>
+            ) : (
+              synced && syncNote && <p className="text-[11px] text-amber-300">Cloud sync: {syncNote} Your repertoire is still saved in this browser.</p>
+            )}
           </div>
           <div className="flex items-center gap-2">
             <button

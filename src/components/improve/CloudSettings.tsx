@@ -47,6 +47,7 @@ export function CloudSettings() {
     await cloudSync.pushAccounts({ chesscomUsername: s.chesscomUsername, lichessUsername: s.lichessUsername, initialGames: s.initialGames });
     await cloudSync.pull();
     await cloudSync.pushAll();
+    void cloudSync.syncRepertoire();
     void syncService.syncNow();
     return "Signed in. This browser's games are being copied to the cloud.";
   };

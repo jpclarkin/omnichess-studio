@@ -192,6 +192,8 @@ class SyncService {
           added += (await cloudSync.pull()).added;
           await cloudSync.flush();
           await cloudSync.refreshServerStatus();
+          // Handles its own errors; a repertoire problem shows in the Openings tab, not as a sync error.
+          await cloudSync.syncRepertoire();
         }
       } catch (e) {
         errors.push(`Cloud: ${(e as Error).message}`);

@@ -5,6 +5,8 @@ OmniChess works entirely in the browser by default. This folder adds an optional
 
 - **`sync_accounts`**: your Chess.com / Lichess usernames, saved from the app's Accounts panel.
 - **`games`**: every synced game, plus the Stockfish analysis the app computes in your browser.
+- **`repertoires`**: your opening repertoire PGN (one row per color), so clearing browser data doesn't lose it.
+  The browser copy stays primary; the newest edit per color wins.
 - **`sync-games` Edge Function**: fetches new games for each account. A `pg_cron` job calls it every 3 hours,
   so games arrive even while the app is closed. It skips an account synced in the last 10 minutes.
 
