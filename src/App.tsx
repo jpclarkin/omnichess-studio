@@ -27,7 +27,7 @@ import { detectOpening } from "./data/openings";
 import { flagMessage, tickSeconds } from "./services/clock";
 import { BOT_PROFILES, TIME_CONTROLS } from "./data/bots";
 import type { GameMode, BoardTheme, BotProfile, TimeControl, GameAnalysisReport, AnalyzedMove } from "./types/chess";
-import { BarChart2, BookOpen, Flag, RefreshCw, Loader2, Bot, AlertTriangle, Eye, EyeOff } from "lucide-react";
+import { BarChart2, BookOpen, Flag, RefreshCw, Loader2, AlertTriangle, Eye, EyeOff } from "lucide-react";
 
 export function App() {
   const [game, setGame] = useState<Chess>(() => new Chess());
@@ -752,16 +752,6 @@ export function App() {
           weaknesses: loadPlan()?.focus.map((f) => `${f.title} — ${f.evidence}`) ?? [],
         }}
       />
-
-      {/* Quick-Access Floating AI Coach Trigger */}
-      <button
-        onClick={() => setIsAiCoachOpen(true)}
-        title="Ask the AI coach"
-        className="fixed bottom-5 right-5 z-40 bg-gradient-to-r from-emerald-700 to-teal-700 hover:from-emerald-600 hover:to-teal-600 text-white px-3.5 py-2.5 rounded-full shadow-2xl border border-emerald-400/40 flex items-center gap-2 cursor-pointer transition hover:scale-105 active:scale-95 group"
-      >
-        <Bot className="w-4 h-4 text-emerald-300" />
-        <span className="text-xs font-bold tracking-wide pr-1 hidden sm:inline">Ask AI Coach</span>
-      </button>
     </div>
   );
 }
