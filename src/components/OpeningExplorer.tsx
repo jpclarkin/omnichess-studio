@@ -6,7 +6,7 @@ import { useEcoTableReady } from "../data/useEcoTableReady";
 import { playOnCopy, takeBack } from "../engine/takeback";
 import { stockfishService } from "../engine/stockfishService";
 import { soundManager } from "../audio/soundManager";
-import { queryLiveOpening, type CloudOpeningResponse } from "../services/cloudOpeningService";
+import { queryLiveOpening, type BookResult, type BookDatabase } from "../services/cloudOpeningService";
 import { queryTablebase, countPiecesOnBoard, type TablebaseEvaluation } from "../services/tablebaseService";
 import { MyGamesOpenings } from "./MyGamesOpenings";
 import type { OpeningData, BoardTheme } from "../types/chess";
@@ -44,7 +44,8 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
   // Phase 2: Live Cloud Explorer & 7-Piece Tablebase states
   const [activeTab, setActiveTab] = useState<"cloud" | "encyclopedia" | "mine">("cloud");
   const [myColor, setMyColor] = useState<"w" | "b">("w");
-  const [cloudResult, setCloudResult] = useState<{ fen: string; data: CloudOpeningResponse | null } | null>(null);
+  const [bookDb, setBookDb] = useState<BookDatabase>("masters");
+  const [cloudResult, setCloudResult] = useState<{ key: string; data: BookResult } | null>(null);
   const [tablebaseResult, setTablebaseResult] = useState<{ fen: string; data: TablebaseEvaluation | null } | null>(null);
 
   const currentFen = game.fen();
@@ -55,8 +56,10 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
   const openingMatch = useMemo(() => (ecoReady ? detectOpening(historyLine) : null), [historyLine, ecoReady]);
   const curatedOpening = useMemo(() => findCuratedByFen(currentFen), [currentFen]);
   const wantsTablebase = countPiecesOnBoard(currentFen) <= 7;
-  const cloudOpening = cloudResult?.fen === currentFen ? cloudResult.data : null;
-  const isLoadingCloud = cloudResult?.fen !== currentFen;
+  const cloudKey = `${bookDb}|${currentFen}`;
+  const cloudBook = cloudResult?.key === cloudKey ? cloudResult.data : null;
+  const cloudOpening = cloudBook?.status === "ok" ? cloudBook.data : null;
+  const isLoadingCloud = cloudResult?.key !== cloudKey;
   const tablebaseEval = wantsTablebase && tablebaseResult?.fen === currentFen ? tablebaseResult.data : null;
   const isLoadingTablebase = wantsTablebase && tablebaseResult?.fen !== currentFen;
 
@@ -68,13 +71,13 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
         if (!isCancelled) setTablebaseResult({ fen: currentFen, data: tb });
       });
     }
-    queryLiveOpening(currentFen).then((cloud) => {
-      if (!isCancelled) setCloudResult({ fen: currentFen, data: cloud });
+    queryLiveOpening(currentFen, { database: bookDb }).then((cloud) => {
+      if (!isCancelled) setCloudResult({ key: `${bookDb}|${currentFen}`, data: cloud });
     });
     return () => {
       isCancelled = true;
     };
-  }, [currentFen, wantsTablebase]);
+  }, [currentFen, wantsTablebase, bookDb]);
 
   const loadOpening = useCallback((opening: OpeningData) => {
     const newGame = new Chess();
@@ -440,13 +443,29 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
               <div className="flex items-center justify-between text-xs text-slate-400 mb-1">
                 <span className="flex items-center gap-1 text-[11px]">
                   <GitBranch className="w-3.5 h-3.5 text-sky-400" />
-                  Candidate Continuations (Cloud Book)
+                  Opening book: real games, most played first
                 </span>
                 {isLoadingCloud && (
                   <span className="flex items-center gap-1 text-[10px] text-sky-400 font-mono">
                     <Loader2 className="w-3 h-3 animate-spin" /> Fetching...
                   </span>
                 )}
+              </div>
+
+              <div className="flex gap-1.5 text-[10px] font-mono">
+                {(["masters", "lichess"] as const).map((db) => (
+                  <button
+                    key={db}
+                    onClick={() => setBookDb(db)}
+                    className={`px-2 py-0.5 rounded border cursor-pointer ${
+                      bookDb === db
+                        ? "bg-[#202534] text-white border-[#2f3648]"
+                        : "text-slate-400 border-transparent hover:text-white"
+                    }`}
+                  >
+                    {db === "masters" ? "Masters" : "Lichess players"}
+                  </button>
+                ))}
               </div>
 
               {cloudOpening && cloudOpening.moves.length > 0 ? (
@@ -464,40 +483,34 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
                         <span className="font-mono font-bold text-white text-xs group-hover:text-emerald-400 transition">
                           {cont.san}
                         </span>
-                        {cont.note && (
-                          <span className="text-[10px] text-amber-400 font-mono">
-                            {cont.note}
-                          </span>
-                        )}
-                        {cont.gamesCount && (
-                          <span className="text-[10px] text-slate-400 font-mono">
-                            ({cont.gamesCount.toLocaleString()} games)
-                          </span>
-                        )}
+                        <span className="text-[10px] text-slate-400 font-mono">
+                          ({cont.games.toLocaleString()} games)
+                        </span>
                       </div>
 
                       <div className="flex items-center gap-2 font-mono text-[11px]">
-                        <span className="text-slate-300 text-xs font-semibold">
-                          {cont.evalDisplay}
+                        <span
+                          className="text-[10px] text-slate-300"
+                          title={`White wins ${cont.whitePct}%, draws ${cont.drawPct}%, Black wins ${cont.blackPct}%`}
+                        >
+                          {cont.whitePct}% / {cont.drawPct}% / {cont.blackPct}%
                         </span>
-                        {cont.winrate !== undefined && (
-                          <span className="text-[10px] text-emerald-400 bg-emerald-950/60 px-1.5 py-0.2 rounded border border-emerald-500/30">
-                            {cont.winrate}% W
-                          </span>
-                        )}
                       </div>
                     </div>
                   ))}
                 </div>
-              ) : !isLoadingCloud ? (
+              ) : !isLoadingCloud && cloudBook ? (
                 <div className="bg-[#11131a] p-3 rounded-lg border border-[#232733] text-xs text-slate-400 flex flex-col gap-2">
                   <div className="flex items-center gap-1.5 text-amber-400">
                     <AlertCircle className="w-4 h-4" />
-                    <span className="font-semibold">Out of Master Book</span>
+                    <span className="font-semibold">
+                      {cloudBook.status === "error" ? "Opening book unavailable" : "Out of book"}
+                    </span>
                   </div>
                   <p className="text-[11px] leading-relaxed">
-                    This exact position has no direct continuations recorded in the master cloud book. Click
-                    <strong> Engine Move</strong> above to calculate the most accurate continuation with Stockfish.
+                    {cloudBook.status === "error"
+                      ? cloudBook.message
+                      : "No games in this database reach this position. Click Engine Move above to see Stockfish's suggestion."}
                   </p>
                 </div>
               ) : null}
