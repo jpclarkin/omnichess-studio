@@ -36,6 +36,7 @@ export function SyncPanel({
   const [editing, setEditing] = useState(!syncService.hasAccounts());
   const [form, setForm] = useState(() => syncService.getSettings());
 
+  const hasAccounts = syncService.hasAccounts();
   const busy = status.phase === "fetching" || status.phase === "analyzing";
   const analyzing = status.phase === "analyzing";
   const paused = syncService.getSettings().analysisPaused;
@@ -106,53 +107,66 @@ export function SyncPanel({
         </div>
       </div>
 
-      {(busy || status.message) && (
-        <div className="mt-3 text-xs flex items-center gap-2">
-          {busy ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" />
-          ) : status.phase === "error" ? (
-            <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
-          ) : (
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-          )}
-          <span className={status.phase === "error" ? "text-amber-300" : "text-slate-300"}>
-            {analyzing
-              ? `Analyzed ${status.analyzeDone} of ${status.analyzeTotal} queued · ${analyzedCount} of ${gameCount} stored games done` +
-                (perMin ? ` · ${perMin.toFixed(perMin < 10 ? 1 : 0)} games/min` : "") +
-                (secLeft != null ? ` · about ${fmtEta(secLeft)} left` : "")
-              : status.message}
-          </span>
-          {analyzing && (
-            <button onClick={() => syncService.pauseAnalysis()} className={`${smallBtn} ml-auto`}>
-              <Pause className="w-3 h-3" /> Pause
-            </button>
-          )}
-        </div>
-      )}
-      {analyzing && status.analyzeTotal > 0 && (
-        <div className="mt-2 w-full bg-[#202534] h-1.5 rounded-full overflow-hidden">
-          <div className="bg-emerald-500 h-full transition-all" style={{ width: `${(status.analyzeDone / status.analyzeTotal) * 100}%` }} />
-        </div>
-      )}
-      {!analyzing && syncService.hasAccounts() && (paused || pendingCount > 0) && (
-        <div className="mt-2 text-xs flex flex-wrap items-center gap-2 text-slate-400">
-          <span>
-            {paused ? "Analysis is paused. " : ""}
-            {pendingCount > 0
-              ? `${pendingCount} stored game${pendingCount === 1 ? " isn't" : "s aren't"} analyzed yet (${analyzedCount} of ${gameCount} done).`
-              : "Nothing waiting."}
-          </span>
-          {paused && (
-            <button onClick={() => syncService.resumeAnalysis()} className={smallBtn}>
-              <Play className="w-3 h-3" /> Resume
-            </button>
-          )}
-          {pendingCount > 0 && (
-            <button onClick={() => syncService.analyzeRemaining()} className={smallBtn}>
-              Analyze remaining {pendingCount}
-            </button>
-          )}
-        </div>
+      {/* Fixed-height slots: the status line, progress bar and queue line are always laid out
+          (empty when idle) so nothing below the panel moves when they appear, change or go away. */}
+      {hasAccounts && (
+        <>
+          <div className="mt-3 h-8 text-xs flex items-center gap-2 overflow-hidden">
+            {(busy || status.message) && (
+              <>
+                {busy ? (
+                  <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin text-emerald-400" />
+                ) : status.phase === "error" ? (
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+                )}
+                <span
+                  className={`min-w-0 leading-4 line-clamp-2 ${status.phase === "error" ? "text-amber-300" : "text-slate-300"}`}
+                  title={analyzing ? undefined : status.message}
+                >
+                  {analyzing
+                    ? `Analyzed ${status.analyzeDone} of ${status.analyzeTotal} queued · ${analyzedCount} of ${gameCount} stored games done` +
+                      (perMin ? ` · ${perMin.toFixed(perMin < 10 ? 1 : 0)} games/min` : "") +
+                      (secLeft != null ? ` · about ${fmtEta(secLeft)} left` : "")
+                    : status.message}
+                </span>
+                {analyzing && (
+                  <button onClick={() => syncService.pauseAnalysis()} className={`${smallBtn} ml-auto shrink-0`}>
+                    <Pause className="w-3 h-3" /> Pause
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+          <div className="mt-1 w-full h-1.5 rounded-full overflow-hidden">
+            {analyzing && status.analyzeTotal > 0 && (
+              <div className="bg-emerald-500 h-full transition-all" style={{ width: `${(status.analyzeDone / status.analyzeTotal) * 100}%` }} />
+            )}
+          </div>
+          <div className="mt-2 h-7 overflow-hidden text-xs flex items-center gap-2 text-slate-400">
+            {!analyzing && (paused || pendingCount > 0) && (
+              <>
+                <span className="min-w-0 truncate">
+                  {paused ? "Analysis is paused. " : ""}
+                  {pendingCount > 0
+                    ? `${pendingCount} stored game${pendingCount === 1 ? " isn't" : "s aren't"} analyzed yet (${analyzedCount} of ${gameCount} done).`
+                    : "Nothing waiting."}
+                </span>
+                {paused && (
+                  <button onClick={() => syncService.resumeAnalysis()} className={`${smallBtn} shrink-0`}>
+                    <Play className="w-3 h-3" /> Resume
+                  </button>
+                )}
+                {pendingCount > 0 && (
+                  <button onClick={() => syncService.analyzeRemaining()} className={`${smallBtn} shrink-0`}>
+                    Analyze remaining {pendingCount}
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </>
       )}
 
       {editing && (
