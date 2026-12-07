@@ -11,6 +11,7 @@ const PuzzlesView = lazy(() => import("./components/PuzzlesView").then((m) => ({
 const OpeningExplorer = lazy(() => import("./components/OpeningExplorer").then((m) => ({ default: m.OpeningExplorer })));
 const ImproveView = lazy(() => import("./components/improve/ImproveView").then((m) => ({ default: m.ImproveView })));
 import { AiCoachDrawer } from "./components/AiCoachDrawer";
+import { COACH_ROOT_RESERVE } from "./components/coachLayout";
 import { Navbar } from "./components/Navbar";
 import { NewGameModal } from "./components/NewGameModal";
 import { soundManager } from "./audio/soundManager";
@@ -493,7 +494,7 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0b0c10] text-slate-100 flex flex-col selection:bg-emerald-700 selection:text-white">
+    <div className={`min-h-screen bg-[#0b0c10] text-slate-100 flex flex-col selection:bg-emerald-700 selection:text-white${isAiCoachOpen ? ` ${COACH_ROOT_RESERVE}` : ""}`}>
       {/* Top Navigation */}
       <Navbar
         currentMode={mode}

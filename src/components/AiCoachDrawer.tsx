@@ -9,6 +9,7 @@ import {
 } from "../services/aiCoachService";
 import { describeCoachContext, type CoachContext } from "../services/coachContext";
 import { CoachMarkdown } from "./CoachMarkdown";
+import { COACH_PANEL_POSITION } from "./coachLayout";
 import {
   Bot,
   X,
@@ -76,6 +77,20 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
   };
 
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+
+  // Non-modal panel: move focus in on open, give it back to the opener on close.
+  useEffect(() => {
+    if (!isOpen) return;
+    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    inputRef.current?.focus();
+    return () => {
+      const opener = openerRef.current;
+      openerRef.current = null;
+      if (opener && opener.isConnected) opener.focus();
+    };
+  }, [isOpen]);
 
   useEffect(() => {
     if (isOpen) {
@@ -150,8 +165,15 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex justify-end animate-in fade-in duration-200">
-      <div className="bg-[#141620] w-full max-w-xl h-full border-l border-[#2e3444] shadow-2xl flex flex-col justify-between">
+    <aside
+      role="complementary"
+      aria-label="AI Coach"
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !e.defaultPrevented) onClose();
+      }}
+      className={`${COACH_PANEL_POSITION} bg-[#141620] border-[#2e3444] shadow-2xl flex flex-col`}
+    >
+      <div className="flex flex-col h-full min-h-0">
         {/* Header */}
         <div className="p-4 border-b border-[#252a37] bg-[#10121a] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
@@ -189,6 +211,8 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
             </button>
             <button
               onClick={onClose}
+              aria-label="Close AI Coach"
+              title="Close (Esc)"
               className="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-[#1f2432] transition cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -379,6 +403,7 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
         {/* Input Bar */}
         <div className="p-3 bg-[#10121a] border-t border-[#242936] flex items-center gap-2 shrink-0">
           <input
+            ref={inputRef}
             type="text"
             value={inputQuery}
             onChange={(e) => setInputQuery(e.target.value)}
@@ -403,6 +428,6 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </aside>
   );
 };
