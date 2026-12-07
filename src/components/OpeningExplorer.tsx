@@ -9,6 +9,7 @@ import { soundManager } from "../audio/soundManager";
 import { queryLiveOpening, type BookResult, type BookDatabase } from "../services/cloudOpeningService";
 import { queryTablebase, countPiecesOnBoard, type TablebaseEvaluation } from "../services/tablebaseService";
 import { MyGamesOpenings } from "./MyGamesOpenings";
+import { coachBoards, snapshotOf } from "../services/coachContext";
 import type { OpeningData, BoardTheme } from "../types/chess";
 import {
   BookOpen,
@@ -62,6 +63,12 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
   const isLoadingCloud = cloudResult?.key !== cloudKey;
   const tablebaseEval = wantsTablebase && tablebaseResult?.fen === currentFen ? tablebaseResult.data : null;
   const isLoadingTablebase = wantsTablebase && tablebaseResult?.fen !== currentFen;
+
+  // Tell the AI Coach which board this tab is showing (cleared when the tab unmounts).
+  useEffect(
+    () => coachBoards.publish("openings", { ...snapshotOf(game), orientation: isFlipped ? "b" : "w" }),
+    [game, currentFen, isFlipped]
+  );
 
   // Sync Live Cloud Book & Tablebase on FEN changes
   useEffect(() => {

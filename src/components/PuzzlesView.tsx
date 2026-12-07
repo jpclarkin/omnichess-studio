@@ -8,6 +8,7 @@ import { describeRefutation } from "../services/puzzleFeedback";
 import { stockfishService } from "../engine/stockfishService";
 import { PUZZLE_THEMES } from "../data/puzzleThemes";
 import { soundManager } from "../audio/soundManager";
+import { coachBoards } from "../services/coachContext";
 import type { TacticalPuzzle, BoardTheme } from "../types/chess";
 import {
   ChevronRight,
@@ -69,6 +70,14 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
   const [isLoadingDaily, setIsLoadingDaily] = useState(false);
   const [stats, setStats] = useState<PuzzleStats>(() => puzzleService.getStats());
+
+  // Tell the AI Coach which position this tab is showing (cleared when the tab unmounts).
+  const coachFen = game.fen();
+  const coachFlipped = currentPuzzle?.turn === "b";
+  useEffect(
+    () => (currentPuzzle ? coachBoards.publish("puzzles", { fen: coachFen, movesSan: [], orientation: coachFlipped ? "b" : "w" }) : undefined),
+    [currentPuzzle, coachFen, coachFlipped]
+  );
 
   const setupBoard = (puz: TacticalPuzzle) => {
     const newGame = new Chess();

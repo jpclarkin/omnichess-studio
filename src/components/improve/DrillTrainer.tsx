@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { coachBoards } from "../../services/coachContext";
 import { Chess } from "chess.js";
 import { Lightbulb, Eye, ChevronRight, ExternalLink, Loader2, CheckCircle2, XCircle } from "lucide-react";
 import { Chessboard } from "../Chessboard";
@@ -35,6 +36,13 @@ export function DrillTrainer({ drill, progress, theme, onNext, onProgress, onOpe
   // Only the first result of a visit is scored (see `record`); this counts every move tried this visit.
   const [recorded, setRecorded] = useState(false);
   const [tries, setTries] = useState(0);
+
+  // Tell the AI Coach which position this drill is showing (cleared on unmount / next drill).
+  const coachFen = game.fen();
+  useEffect(
+    () => coachBoards.publish("training", { fen: coachFen, movesSan: [], orientation: drill.color === "b" ? "b" : "w" }),
+    [coachFen, drill.color]
+  );
 
   const bestLine = useMemo(() => drill.bestLineSan.slice(0, 6).join(" "), [drill]);
   const hintPiece = useMemo(() => {
