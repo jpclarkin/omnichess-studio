@@ -4,6 +4,8 @@ import confetti from "canvas-confetti";
 import { Chessboard } from "./Chessboard";
 import { puzzleService, ENRICHED_PUZZLE_DATABASE, formatSuccessRate, type PuzzleStats, type PuzzleSource } from "../services/puzzleService";
 import { hintHighlights, hintMoveFor, nextHintTier, solveCountsForRating, type HintTier } from "../services/puzzleHints";
+import { describeRefutation } from "../services/puzzleFeedback";
+import { stockfishService } from "../engine/stockfishService";
 import { PUZZLE_THEMES } from "../data/puzzleThemes";
 import { soundManager } from "../audio/soundManager";
 import type { TacticalPuzzle, BoardTheme } from "../types/chess";
@@ -46,6 +48,16 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
   // Tiered hint: 1 piece, 2 target square, 3 the move. Resets after each correct move; hintUsed sticks for the puzzle.
   const [hintTier, setHintTier] = useState<HintTier>(0);
   const [hintUsed, setHintUsed] = useState(false);
+  // What the wrong move allowed. `game` is the position after the wrong move plus Stockfish's reply; the
+  // puzzle's own `game` state is left untouched so retry and "Solve for me" start from the right position.
+  const [refutation, setRefutation] = useState<{
+    wrongSan: string;
+    status: "checking" | "done" | "unavailable";
+    replySan?: string;
+    game?: Chess;
+    move?: { from: string; to: string };
+  } | null>(null);
+  const failToken = useRef(0);
   // True once the user asked for the solution. No rating change is recorded.
   const [isRevealed, setIsRevealed] = useState(false);
   const timers = useRef<number[]>([]);
@@ -72,6 +84,8 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
     setIsFailed(false);
     setHintTier(0);
     setHintUsed(false);
+    setRefutation(null);
+    failToken.current++;
     setIsRevealed(false);
     clearTimers();
     setLastMove(null);
@@ -119,6 +133,29 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, difficultyTier, selectedTheme]);
 
+  /** Ask Stockfish (shared singleton, high priority, no fallback engine) for the opponent's best reply to a wrong move. */
+  const showRefutation = async (afterWrong: Chess, wrongSan: string) => {
+    const token = ++failToken.current;
+    setRefutation({ wrongSan, status: "checking" });
+    const res = await stockfishService.analyze(afterWrong.fen(), { depth: 12 }, { priority: "high", key: "puzzle-refute" }).catch(() => null);
+    if (token !== failToken.current) return; // reset, next puzzle or solution reveal superseded this
+    if (!res || res.source !== "stockfish" || !res.bestMoveUci) {
+      setRefutation({ wrongSan, status: "unavailable" });
+      return;
+    }
+    try {
+      const g = new Chess(afterWrong.fen());
+      const reply = g.move({
+        from: res.bestMoveUci.slice(0, 2) as Square,
+        to: res.bestMoveUci.slice(2, 4) as Square,
+        promotion: res.bestMoveUci[4],
+      });
+      setRefutation({ wrongSan, status: "done", replySan: reply.san, game: g, move: { from: reply.from, to: reply.to } });
+    } catch {
+      setRefutation({ wrongSan, status: "unavailable" });
+    }
+  };
+
   const handlePlayerMove = ({ from, to, promotion }: { from: string; to: string; promotion?: string }) => {
     if (!currentPuzzle || isSolved || isFailed || isRevealed) return;
 
@@ -158,7 +195,8 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
         setIsSolved(true);
         soundManager.playSuccess();
         // A solve that used a hint is practice: no rating or streak change (same rule as "Solve for me").
-        if (solveCountsForRating(hintUsed)) setStats(puzzleService.recordResult(currentPuzzle.id, true));
+        // The Lichess Daily is never rated (third argument), whether or not a hint was used.
+        if (solveCountsForRating(hintUsed)) setStats(puzzleService.recordResult(currentPuzzle.id, true, mode !== "daily"));
 
         confetti({
           particleCount: 70,
@@ -186,8 +224,9 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
     } else {
       soundManager.playBlunder();
       setIsFailed(true);
-      const updatedStats = puzzleService.recordResult(currentPuzzle.id, false);
+      const updatedStats = puzzleService.recordResult(currentPuzzle.id, false, mode !== "daily");
       setStats(updatedStats);
+      void showRefutation(gameCopy, moveObj.san);
     }
   };
 
@@ -198,6 +237,8 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
     setIsRevealed(true);
     setIsFailed(false);
     setHintTier(0);
+    setRefutation(null);
+    failToken.current++;
 
     const g = new Chess(game.fen());
     const startStep = moveStep;
@@ -255,11 +296,11 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
       {/* Chessboard Column */}
       <div className="lg:col-span-7 flex flex-col items-center">
         <Chessboard
-          game={game}
+          game={refutation?.game ?? game}
           onMove={handlePlayerMove}
           isFlipped={currentPuzzle.turn === "b"}
           theme={theme}
-          lastMove={lastMove}
+          lastMove={refutation?.move ?? lastMove}
           interactive={!isSolved && !isRevealed}
           customSquareStyles={hintStyles}
         />
@@ -370,6 +411,11 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
               <span className="text-xs font-mono font-bold text-emerald-400 bg-[#10121a] px-2 py-0.5 rounded border border-[#2a3244]">
                 Est. {currentPuzzle.rating} Elo
               </span>
+              {mode === "daily" && (
+                <span className="text-[10px] font-mono text-slate-400" title="The Lichess Daily never changes your training rating">
+                  Daily puzzle: unrated
+                </span>
+              )}
             </div>
           </div>
 
@@ -421,7 +467,11 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
             <div className="bg-emerald-950/50 border border-emerald-500/60 p-3 rounded-lg flex items-start gap-2.5 mb-3 animate-in fade-in">
               <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
               <div>
-                <div className="text-emerald-300 font-semibold text-xs">{hintUsed ? "Solved with a hint (no rating change)" : "Continuation Verified! (+12 Elo)"}</div>
+                <div className="text-emerald-300 font-semibold text-xs">
+                  {hintUsed
+                    ? mode === "daily" ? "Solved with a hint (daily puzzle: unrated)" : "Solved with a hint (no rating change)"
+                    : `Continuation Verified! ${mode === "daily" ? "(daily puzzle: unrated)" : "(+12 Elo)"}`}
+                </div>
                 <p className="text-[11px] text-emerald-400/80 mt-0.5">
                   Optimal sequence executed with master foresight. Calculation accuracy confirmed.
                 </p>
@@ -443,9 +493,17 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
             <div className="bg-red-950/40 border border-red-500/50 p-3 rounded-lg flex items-start gap-2.5 mb-3 animate-in fade-in">
               <Info className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
               <div>
-                <div className="text-red-300 font-semibold text-xs">Suboptimal Continuation (-8 Elo)</div>
+                <div className="text-red-300 font-semibold text-xs">
+                  {refutation ? `${refutation.wrongSan} is not the solution` : "Not the solution"}{" "}
+                  {mode === "daily" ? "(daily puzzle: unrated)" : "(-8 Elo)"}
+                </div>
                 <p className="text-[11px] text-red-400/80 mt-0.5">
-                  Concedes the tactical advantage. Identify the forcing checks, captures, and threats and retry.
+                  {refutation?.status === "done" && refutation.replySan
+                    ? describeRefutation(refutation.wrongSan, refutation.replySan)
+                    : refutation?.status === "unavailable"
+                      ? "Stockfish isn't available, so the opponent's reply can't be shown."
+                      : "Checking the opponent's best reply with Stockfish…"}{" "}
+                  Reset to try again, or use Solve for me to see the correct move.
                 </p>
               </div>
             </div>

@@ -2,6 +2,7 @@ import { Chess, type Square } from "chess.js";
 import type { TacticalPuzzle } from "../types/chess";
 import { TACTICAL_PUZZLES as DEFAULT_CURATED_PUZZLES } from "../data/puzzles";
 import { THEME_INFO } from "../data/puzzleThemes";
+import { puzzleRatingDelta } from "./puzzleFeedback";
 
 export interface PuzzleStats {
   rating: number;
@@ -91,8 +92,9 @@ class PuzzleService {
     return this.stats;
   }
 
-  public recordResult(puzzleId: string, isSolved: boolean): PuzzleStats {
-    const ratingDelta = isSolved ? 12 : -8;
+  /** `rated: false` (Lichess Daily) still counts the attempt and streak but never moves the rating. */
+  public recordResult(puzzleId: string, isSolved: boolean, rated = true): PuzzleStats {
+    const ratingDelta = puzzleRatingDelta(isSolved, rated);
     const newRating = Math.max(500, Math.min(2800, this.stats.rating + ratingDelta));
     const newStreak = isSolved ? this.stats.currentStreak + 1 : 0;
     const bestStreak = Math.max(this.stats.bestStreak, newStreak);
