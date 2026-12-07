@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import type { GameAnalysisReport, AnalyzedMove, EngineCandidateLine } from "../types/chess";
 import { displayGrade, type DisplayGrade } from "../engine/gradeDisplay";
+import { stockfishService } from "../engine/stockfishService";
+import { scoreToDisplayCp } from "../engine/gameAnalysis";
+import { REVIEW_LINES_KEY, legalMoveCount, linesShortfallNotice, needsLiveLines } from "../engine/reviewLines";
 import { estimatePerformance, applyRatingOffset, type PerformanceEstimate } from "../engine/performanceModel";
 import { queryTablebase, countPiecesOnBoard, type TablebaseEvaluation } from "../services/tablebaseService";
 import { ENGINE_HELP_LOCKED_MESSAGE } from "../engine/engineHelpLock";
@@ -212,9 +215,55 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
     setTimeout(() => setCopiedFen(false), 2000);
   };
 
+  // Live MultiPV lines: saved analysis only keeps 2 lines per position, so a larger "Lines"
+  // selection runs a high-priority search on the shared engine with MultiPV = the selection.
+  // The result is keyed by FEN + MultiPV, so a late result for another position is never used.
+  const [liveLines, setLiveLines] = useState<{
+    fen: string;
+    multipv: number;
+    lines: EngineCandidateLine[];
+    ok: boolean;
+  } | null>(null);
+  const liveFen = selectedMove?.fenBefore;
+  const storedLineCount = selectedMove?.topLines?.length ?? 1;
+  const legalMoves = useMemo(() => (liveFen ? legalMoveCount(liveFen) : 0), [liveFen]);
+  // Never start a live search while engine help is locked (a live game is in progress): the panel is
+  // hidden then, and the search would still be engine help.
+  const wantsLive = !locked && !!liveFen && needsLiveLines(storedLineCount, maxLines, legalMoves);
+  useEffect(() => {
+    if (!wantsLive || !liveFen) return;
+    let stale = false;
+    stockfishService
+      .analyze(liveFen, { depth: 12, multipv: maxLines }, { priority: "high", key: REVIEW_LINES_KEY })
+      .then((res) => {
+        if (stale) return;
+        const lines: EngineCandidateLine[] = res.lines.map((l) => ({
+          rank: l.rank,
+          san: l.pvSan[0] ?? "",
+          uci: l.pvUci[0],
+          score: scoreToDisplayCp(l.score),
+          isMate: l.score.mate !== null,
+          mateIn: l.score.mate !== null ? Math.abs(l.score.mate) : undefined,
+          pv: l.pvSan.slice(0, 8),
+        }));
+        setLiveLines({ fen: liveFen, multipv: maxLines, lines, ok: res.source === "stockfish" && lines.length > 0 });
+      })
+      .catch(() => {
+        // Cancelled (superseded by another position or selection): nothing to show.
+      });
+    return () => {
+      stale = true;
+      stockfishService.cancelKey(REVIEW_LINES_KEY);
+    };
+  }, [wantsLive, liveFen, maxLines]);
+  const liveMatch = liveLines && liveLines.fen === liveFen && liveLines.multipv === maxLines ? liveLines : null;
+  const liveSearching = wantsLive && !liveMatch;
+  const liveUnavailable = wantsLive && !!liveMatch && !liveMatch.ok;
+
   // Top candidate lines for the currently selected move position
   const candidateLines: EngineCandidateLine[] = useMemo(() => {
     if (!selectedMove) return [];
+    if (wantsLive && liveMatch?.ok) return liveMatch.lines;
     if (selectedMove.topLines && selectedMove.topLines.length > 0) {
       return selectedMove.topLines;
     }
@@ -226,7 +275,13 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
         pv: selectedMove.bestLineSan?.length ? selectedMove.bestLineSan : [selectedMove.bestMoveSan],
       },
     ];
-  }, [selectedMove]);
+  }, [selectedMove, wantsLive, liveMatch]);
+
+  const linesNotice = liveSearching
+    ? `Searching for ${maxLines} lines…`
+    : liveUnavailable
+    ? "Stockfish is unavailable, so only the saved lines are shown."
+    : linesShortfallNotice(candidateLines.slice(0, maxLines).length, maxLines, legalMoves);
 
   const formatEval = (score: number, isMate?: boolean, mateIn?: number) => {
     if (isMate || Math.abs(score) >= 9000) {
@@ -560,6 +615,8 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                   ))}
                 </div>
               </div>
+
+              {linesNotice && <div className="text-[10px] text-slate-400 italic px-0.5">{linesNotice}</div>}
 
               {/* Candidate Lines Rows */}
               <div className="flex flex-col gap-1.5">
