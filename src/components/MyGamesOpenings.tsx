@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { cloudSync } from "../services/cloudSync";
 import { AlertTriangle, User, Users } from "lucide-react";
 import { buildOpeningTree, formatLine, formatMove, movesAt, moveScore, type MoveStat } from "../services/openingTree";
 import {
@@ -8,6 +9,7 @@ import {
   parseRepertoire,
   repertoireMovesAt,
   saveRepertoire,
+  subscribeRepertoire,
   type BookStatus,
 } from "../services/repertoire";
 import { RepertoireImport, RepertoireReport } from "./RepertoirePanel";
@@ -107,9 +109,16 @@ export const MyGamesOpenings: React.FC<MyGamesOpeningsProps> = ({ fen, color, on
   const index = parsed?.index ?? null;
   const hereMoves = repertoireMovesAt(index, color, fen);
   const status = (san: string) => bookStatus(index, color, fen, san);
+  // A cloud sync can replace the stored text (another device edited it); re-read when that happens.
+  useEffect(() => subscribeRepertoire(() => setStored(loadRepertoire())), []);
+  const [cloud, setCloud] = useState(() => cloudSync.getState());
+  useEffect(() => cloudSync.subscribe(setCloud), []);
   const handleSaveRepertoire = (pgn: string) => {
     const err = saveRepertoire(color, pgn);
-    if (!err) setStored((prev) => ({ ...prev, [color]: pgn }));
+    if (!err) {
+      setStored((prev) => ({ ...prev, [color]: pgn }));
+      void cloudSync.syncRepertoire(); // no-op unless signed in; never blocks or throws
+    }
     return err;
   };
 
@@ -134,7 +143,7 @@ export const MyGamesOpenings: React.FC<MyGamesOpeningsProps> = ({ fen, color, on
         </span>
       </div>
 
-      <RepertoireImport key={color} color={color} saved={stored[color]} parsed={parsed} onSave={handleSaveRepertoire} />
+      <RepertoireImport key={color} color={color} saved={stored[color]} parsed={parsed} onSave={handleSaveRepertoire} synced={!!cloud.user} syncNote={cloud.repertoireError} />
 
       {loading && <p className="text-[11px] text-slate-500">Reading your saved games…</p>}
       {!loading && tree.gamesUsed === 0 && (

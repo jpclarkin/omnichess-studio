@@ -2,7 +2,8 @@
  * The user's own opening repertoire, imported from PGN (a Lichess study export,
  * lines they wrote themselves, etc.) and compared against their actual games.
  *
- * Everything stays in this browser (localStorage); nothing is sent anywhere.
+ * Saved in this browser (localStorage). Only if the user turns on cloud sync is it
+ * also copied to their own Supabase project (see repertoireSync.ts).
  * Positions are keyed exactly like the opening tree (color + FEN without move
  * counters), so the two line up. Pure apart from the load/save helpers.
  */
@@ -217,32 +218,81 @@ export function compareToRepertoire(tree: OpeningTree, index: RepertoireIndex, c
   return { deviations: deviations.sort(rank), outOfPrep: outOfPrep.sort(rank) };
 }
 
-// ---- Persistence (this browser only) ----
+// ---- Persistence (this browser; optionally mirrored to the user's own Supabase project) ----
 
 const KEY = "omnichess_repertoire_v1";
-/** Guard against pasting something huge; localStorage is ~5 MB per origin. */
+/** Where a local repertoire is parked when a cloud copy replaces text that had no timestamp (see repertoireSync). */
+const BACKUP_KEY = "omnichess_repertoire_backup_v1";
+/** Guard against pasting something huge; localStorage is ~5 MB per origin. Mirrors the cloud table's check. */
 export const MAX_REPERTOIRE_CHARS = 1_500_000;
 
 export type StoredRepertoire = { w: string; b: string };
 
-export function loadRepertoire(): StoredRepertoire {
+/**
+ * What is stored under KEY. `wAt`/`bAt` (ms since epoch of the last change per
+ * color) were added later: data saved before then is just `{w, b}`, which still
+ * loads and reads as "never stamped" (0). The key is NOT bumped so an older app
+ * build still reads the same data; it simply ignores the extra fields.
+ */
+export type StampedRepertoire = StoredRepertoire & { wAt: number; bAt: number };
+
+const EMPTY: StampedRepertoire = { w: "", b: "", wAt: 0, bAt: 0 };
+
+const stamp = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
+
+export function loadRepertoireStamped(): StampedRepertoire {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<StoredRepertoire> | null;
-    return { w: typeof raw?.w === "string" ? raw.w : "", b: typeof raw?.b === "string" ? raw.b : "" };
+    const raw = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<StampedRepertoire> | null;
+    return {
+      w: typeof raw?.w === "string" ? raw.w : "",
+      b: typeof raw?.b === "string" ? raw.b : "",
+      wAt: stamp(raw?.wAt),
+      bAt: stamp(raw?.bAt),
+    };
   } catch {
-    return { w: "", b: "" };
+    return { ...EMPTY };
   }
+}
+
+export function loadRepertoire(): StoredRepertoire {
+  const { w, b } = loadRepertoireStamped();
+  return { w, b };
+}
+
+const listeners = new Set<() => void>();
+
+/** Called after the stored repertoire changes (saved here, or replaced by a cloud copy). */
+export function subscribeRepertoire(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+/** Store one color with an explicit change time. Returns an error message, or null on success. */
+export function saveRepertoireAt(color: RepertoireColor, pgn: string, at: number): string | null {
+  if (pgn.length > MAX_REPERTOIRE_CHARS) return "That PGN is too large to store in the browser (about 1.5 MB max).";
+  try {
+    const all = loadRepertoireStamped();
+    all[color] = pgn;
+    all[color === "w" ? "wAt" : "bAt"] = at;
+    localStorage.setItem(KEY, JSON.stringify(all));
+  } catch {
+    return "Couldn't save to browser storage (it may be full or disabled).";
+  }
+  listeners.forEach((fn) => fn());
+  return null;
 }
 
 /** Returns an error message, or null on success. */
 export function saveRepertoire(color: RepertoireColor, pgn: string): string | null {
-  if (pgn.length > MAX_REPERTOIRE_CHARS) return "That PGN is too large to store in the browser (about 1.5 MB max).";
+  return saveRepertoireAt(color, pgn, Date.now());
+}
+
+/** Keep text that a cloud copy is about to replace, so a first sync can never silently destroy it. */
+export function backupRepertoire(color: RepertoireColor, pgn: string): void {
   try {
-    const all = loadRepertoire();
-    all[color] = pgn;
-    localStorage.setItem(KEY, JSON.stringify(all));
-    return null;
+    const prev = JSON.parse(localStorage.getItem(BACKUP_KEY) ?? "{}") as Record<string, string>;
+    localStorage.setItem(BACKUP_KEY, JSON.stringify({ ...prev, [color]: pgn }));
   } catch {
-    return "Couldn't save to browser storage (it may be full or disabled).";
+    /* best effort */
   }
 }
