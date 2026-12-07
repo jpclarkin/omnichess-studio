@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Chess } from "chess.js";
-import { cloneWithHistory, takeBack, takebackPlies } from "../engine/takeback";
+import { cloneWithHistory, playOnCopy, takeBack, takebackPlies } from "../engine/takeback";
 
 function play(sans: string[]): Chess {
   const g = new Chess();
@@ -40,5 +40,28 @@ describe("takeback", () => {
     expect(takebackPlies(new Chess(), "w", true)).toBe(0);
     takeBack(g, 1);
     expect(g.history()).toEqual(["e4"]);
+  });
+});
+
+describe("playOnCopy (Opening Explorer move list)", () => {
+  it("keeps the full history across successive moves and undoes exactly one ply", () => {
+    let g = new Chess();
+    for (const san of ["e4", "e5", "Nf3", "Nc6", "Bc4", "Nf6"]) {
+      g = playOnCopy(g, san)!.game;
+    }
+    expect(g.history()).toEqual(["e4", "e5", "Nf3", "Nc6", "Bc4", "Nf6"]);
+    const back = takeBack(g, 1)!;
+    expect(back.history()).toEqual(["e4", "e5", "Nf3", "Nc6", "Bc4"]);
+    expect(back.turn()).toBe("b");
+  });
+
+  it("accepts from/to moves, leaves the source untouched, and returns null for illegal moves", () => {
+    const g = playOnCopy(new Chess(), { from: "e2", to: "e4", promotion: "q" })!;
+    expect(g.move.san).toBe("e4");
+    expect(g.game.history()).toEqual(["e4"]);
+    const start = new Chess();
+    expect(playOnCopy(start, "e5")).toBeNull();
+    expect(playOnCopy(start, { from: "e2", to: "e5" })).toBeNull();
+    expect(start.history()).toEqual([]);
   });
 });
