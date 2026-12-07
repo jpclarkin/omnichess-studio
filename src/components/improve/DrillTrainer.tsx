@@ -32,7 +32,9 @@ export function DrillTrainer({ drill, progress, theme, onNext, onProgress, onOpe
   const [state, setState] = useState<State>({ kind: "solving" });
   const [showHint, setShowHint] = useState(false);
   const [revealed, setRevealed] = useState(false);
+  // Only the first result of a visit is scored (see `record`); this counts every move tried this visit.
   const [recorded, setRecorded] = useState(false);
+  const [tries, setTries] = useState(0);
 
   const bestLine = useMemo(() => drill.bestLineSan.slice(0, 6).join(" "), [drill]);
   const hintPiece = useMemo(() => {
@@ -66,6 +68,7 @@ export function DrillTrainer({ drill, progress, theme, onNext, onProgress, onOpe
     } catch {
       return;
     }
+    setTries((n) => n + 1);
     setGame(g);
     setLastMove({ from: played.from, to: played.to });
 
@@ -127,8 +130,12 @@ export function DrillTrainer({ drill, progress, theme, onNext, onProgress, onOpe
             {drill.timeTrouble ? " · you were low on time" : ""}.
           </p>
           {progress && (
-            <p className="text-[11px] text-slate-500 mt-1">
-              Attempted {progress.attempts}× · solved {progress.solved}× · next review {fmtDate(progress.dueAt)}
+            <p
+              className="text-[11px] text-slate-500 mt-1"
+              title="Each visit to this position is scored once, on your first result. Retrying within the same visit doesn't add to these counts or change the review date."
+            >
+              Scored visits: {progress.attempts} (first try each time) · solved {progress.solved}× · next review {fmtDate(progress.dueAt)}
+              {tries > 1 ? ` · ${tries} tries this visit` : ""}
             </p>
           )}
         </div>
