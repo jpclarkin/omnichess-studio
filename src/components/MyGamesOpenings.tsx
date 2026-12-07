@@ -1,0 +1,168 @@
+import React from "react";
+import { AlertTriangle, User, Users } from "lucide-react";
+import { formatLine, movesAt, moveScore, type MoveStat, type OpeningTree } from "../services/openingTree";
+
+interface MyGamesOpeningsProps {
+  tree: OpeningTree;
+  loading: boolean;
+  /** Current board position. */
+  fen: string;
+  color: "w" | "b";
+  onColorChange: (c: "w" | "b") => void;
+  onPlayMove: (san: string) => void;
+  /** Jump to the position reached by playing these SAN moves from the start. */
+  onLoadLine: (sans: string[]) => void;
+}
+
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+
+function ResultBar({ m }: { m: MoveStat }) {
+  const w = (m.wins / m.games) * 100;
+  const d = (m.draws / m.games) * 100;
+  const l = (m.losses / m.games) * 100;
+  return (
+    <div
+      className="w-16 h-1.5 rounded-full overflow-hidden flex bg-[#1e222d]"
+      title={`${m.wins} won, ${m.draws} drawn, ${m.losses} lost`}
+    >
+      <div className="bg-emerald-500 h-full" style={{ width: `${w}%` }} />
+      <div className="bg-slate-500 h-full" style={{ width: `${d}%` }} />
+      <div className="bg-rose-500 h-full" style={{ width: `${l}%` }} />
+    </div>
+  );
+}
+
+function MoveRow({ m, onPlay }: { m: MoveStat; onPlay: (san: string) => void }) {
+  const best = [...m.bestAlternatives.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  return (
+    <div
+      onClick={() => onPlay(m.san)}
+      className="flex items-center justify-between gap-2 p-2 rounded-lg bg-[#141722] hover:bg-[#1d2232] border border-[#242938] cursor-pointer transition group"
+    >
+      <div className="flex items-center gap-2 min-w-0">
+        <span className="font-mono font-bold text-white text-xs group-hover:text-emerald-400 transition">{m.san}</span>
+        <span className="text-[10px] text-slate-400 font-mono">
+          {m.games} {m.games === 1 ? "game" : "games"}
+        </span>
+        {m.mistakes > 0 && (
+          <span
+            className="flex items-center gap-1 text-[10px] text-amber-300 font-mono bg-amber-950/50 border border-amber-500/30 px-1.5 rounded"
+            title={best ? `Flagged as a mistake ${m.mistakes}×; the engine preferred ${best}` : `Flagged as a mistake ${m.mistakes}×`}
+          >
+            <AlertTriangle className="w-3 h-3" />
+            {m.mistakes}×{best ? ` → ${best}` : ""}
+          </span>
+        )}
+      </div>
+      <div className="flex items-center gap-2 shrink-0">
+        <ResultBar m={m} />
+        <span className="font-mono text-[11px] text-slate-300 w-9 text-right">{pct(moveScore(m))}</span>
+      </div>
+    </div>
+  );
+}
+
+export const MyGamesOpenings: React.FC<MyGamesOpeningsProps> = ({ tree, loading, fen, color, onColorChange, onPlayMove, onLoadLine }) => {
+  const { node, moves } = movesAt(tree, color, fen);
+  const mine = moves.filter((m) => m.by === "me");
+  const theirs = moves.filter((m) => m.by === "opponent");
+  const leaks = tree.leaks.filter((l) => l.color === color).slice(0, 8);
+  const colorGames = [...tree.nodes.values()].filter((n) => n.color === color && n.ply === 0).reduce((n, node) => n + node.games, 0);
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center justify-between">
+        <div className="flex gap-1">
+          {(["w", "b"] as const).map((c) => (
+            <button
+              key={c}
+              onClick={() => onColorChange(c)}
+              className={`px-2.5 py-1 text-xs font-semibold rounded-lg border transition cursor-pointer ${
+                color === c ? "bg-[#202534] text-white border-[#2f3648]" : "text-slate-400 border-transparent hover:text-white"
+              }`}
+            >
+              As {c === "w" ? "White" : "Black"}
+            </button>
+          ))}
+        </div>
+        <span className="text-[10px] text-slate-500 font-mono">
+          {colorGames} {colorGames === 1 ? "game" : "games"} · {tree.analyzedGamesUsed}/{tree.gamesUsed} analyzed
+        </span>
+      </div>
+
+      {!loading && tree.gamesUsed === 0 && (
+        <p className="text-xs text-slate-400 bg-[#11131a] p-3 rounded-lg border border-[#232733] leading-relaxed">
+          No saved games yet. Sync your Chess.com or Lichess account in the Improve tab, then your own opening tree shows up here.
+        </p>
+      )}
+
+      {leaks.length > 0 && (
+        <div className="bg-[#11131a] p-3 rounded-lg border border-[#232733]">
+          <h4 className="text-xs font-semibold text-amber-300 uppercase tracking-wider mb-1 flex items-center gap-1.5">
+            <AlertTriangle className="w-3.5 h-3.5" />
+            Where you slip in the opening
+          </h4>
+          <p className="text-[10px] text-slate-500 mb-2">
+            Your own moves the engine graded as mistakes within the first 12 moves, most repeated first. Click one to set up the position.
+          </p>
+          <div className="flex flex-col gap-1">
+            {leaks.map((l) => (
+              <div
+                key={`${l.key}|${l.san}`}
+                onClick={() => onLoadLine(l.lineSan)}
+                className="p-2 rounded bg-[#171a24] hover:bg-[#202534] border border-[#242938] cursor-pointer transition"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[11px] text-slate-300 truncate">
+                    {formatLine(l.lineSan)} <strong className="text-amber-300">{l.san}?</strong>
+                  </span>
+                  <span className="text-[10px] font-mono text-amber-300 shrink-0">
+                    {l.mistakes}× in {l.games}
+                  </span>
+                </div>
+                <div className="text-[10px] text-slate-500 mt-0.5">
+                  {l.bestSan ? <>Engine prefers <strong className="font-mono text-emerald-400">{l.bestSan}</strong> · </> : null}
+                  avg −{Math.round(l.avgWinDrop * 100)}% win chance · you scored {pct(l.score)}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {tree.analyzedGamesUsed === 0 && tree.gamesUsed > 0 && (
+        <p className="text-[11px] text-slate-500">Your games aren't analyzed yet, so mistakes can't be shown. Run analysis from the Improve tab.</p>
+      )}
+
+      {tree.gamesUsed > 0 && (
+        <>
+          {!node && (
+            <p className="text-xs text-slate-400 bg-[#11131a] p-3 rounded-lg border border-[#232733]">
+              None of your games as {color === "w" ? "White" : "Black"} reached this position (or it is past move 12).
+            </p>
+          )}
+          {mine.length > 0 && (
+            <div className="flex flex-col gap-1.5">
+              <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                <User className="w-3.5 h-3.5 text-emerald-400" /> What you play here
+              </h4>
+              {mine.map((m) => <MoveRow key={m.san} m={m} onPlay={onPlayMove} />)}
+            </div>
+          )}
+          {theirs.length > 0 && (
+            <div className="flex flex-col gap-1.5">
+              <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                <Users className="w-3.5 h-3.5 text-sky-400" /> What opponents play against you
+              </h4>
+              {theirs.map((m) => <MoveRow key={m.san} m={m} onPlay={onPlayMove} />)}
+            </div>
+          )}
+          {node && (
+            <p className="text-[10px] text-slate-500">
+              Bars show your results (green win, grey draw, red loss); the percentage is your score in games that continued with that move.
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+};
