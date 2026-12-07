@@ -12,6 +12,13 @@ export interface PuzzleStats {
   history: Array<{ id: string; solved: boolean; date: string }>;
 }
 
+/** Success rate = solved / attempts (solved + failed). "—" until the first attempt. */
+export function formatSuccessRate(stats: Pick<PuzzleStats, "solvedCount" | "failedCount">): string {
+  const attempts = stats.solvedCount + stats.failedCount;
+  if (attempts <= 0) return "—";
+  return `${Math.round((stats.solvedCount / attempts) * 100)}%`;
+}
+
 const PUZZLE_STATS_KEY = "omnichess_puzzle_stats_v1";
 const DAILY_PUZZLE_CACHE_KEY = "omnichess_daily_puzzle_cache_v1";
 const SEEN_PUZZLES_KEY = "omnichess_puzzle_seen_v1";

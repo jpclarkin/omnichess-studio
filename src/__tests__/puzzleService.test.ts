@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Chess } from "chess.js";
-import { puzzleService } from "../services/puzzleService";
+import { puzzleService, formatSuccessRate } from "../services/puzzleService";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -28,5 +28,16 @@ describe("puzzleService.getNextPuzzle", () => {
     expect(puzzle.moves).toEqual(["e4"]);
     expect(String(fetchMock.mock.calls[0][0])).toContain("angle=fork");
     expect(String(fetchMock.mock.calls[0][0])).toContain("difficulty=normal");
+  });
+});
+
+describe("formatSuccessRate", () => {
+  it("shows a dash before the first attempt", () => {
+    expect(formatSuccessRate({ solvedCount: 0, failedCount: 0 })).toBe("—");
+  });
+  it("is 0% with only failures and uses attempts as the denominator", () => {
+    expect(formatSuccessRate({ solvedCount: 0, failedCount: 3 })).toBe("0%");
+    expect(formatSuccessRate({ solvedCount: 1, failedCount: 2 })).toBe("33%");
+    expect(formatSuccessRate({ solvedCount: 4, failedCount: 0 })).toBe("100%");
   });
 });
