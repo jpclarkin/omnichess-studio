@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Chess } from "chess.js";
-import { cloneWithHistory, playOnCopy, takeBack, takebackPlies } from "../engine/takeback";
+import { canTakeBack, cloneWithHistory, playOnCopy, takeBack, takebackPlies } from "../engine/takeback";
 
 function play(sans: string[]): Chess {
   const g = new Chess();
@@ -63,5 +63,17 @@ describe("playOnCopy (Opening Explorer move list)", () => {
     expect(playOnCopy(start, "e5")).toBeNull();
     expect(playOnCopy(start, { from: "e2", to: "e5" })).toBeNull();
     expect(start.history()).toEqual([]);
+  });
+});
+
+describe("canTakeBack", () => {
+  it("is false for a game started from a FEN (retry position) and true once a move is played", () => {
+    const g = new Chess();
+    g.load("r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3");
+    expect(canTakeBack(g)).toBe(false);
+    expect(takeBack(g, 1)).toBeNull();
+    const next = playOnCopy(g, "Bb5")!.game;
+    expect(canTakeBack(next)).toBe(true);
+    expect(takeBack(next, 1)!.fen()).toBe(g.fen());
   });
 });

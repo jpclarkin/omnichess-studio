@@ -18,6 +18,11 @@ export function takebackPlies(game: Chess, playerColor: "w" | "b", vsComputer: b
   return Math.min(game.turn() === playerColor ? 2 : 1, available);
 }
 
+/** True when `game` has move history to undo (a game started from a FEN has none). */
+export function canTakeBack(game: Chess): boolean {
+  return game.history().length > 0;
+}
+
 /** A copy of `game` with the last `plies` plies undone, or null if that isn't possible. */
 export function takeBack(game: Chess, plies: number): Chess | null {
   if (plies < 1 || game.history().length < plies) return null;
