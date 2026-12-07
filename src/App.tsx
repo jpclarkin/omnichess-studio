@@ -19,7 +19,7 @@ import { replayToPly } from "./engine/replayToPly";
 import { analyzeGame, scoreToDisplayCp } from "./engine/gameAnalysis";
 import { EngineCancelled, stockfishService } from "./engine/stockfishService";
 import { engineHelpLocked } from "./engine/engineHelpLock";
-import { shouldWarnBeforeLeaving, isTimedGameLive, leaveWarningMessage } from "./engine/leaveGameWarning";
+import { shouldWarnBeforeLeaving, isTimedGameLive, leaveWarningMessage, shouldConfirmReplacingGame, REPLACE_GAME_MESSAGE } from "./engine/leaveGameWarning";
 import { LeaveGameDialog } from "./components/LeaveGameDialog";
 import { gameStore, type GameRecord } from "./services/gameStore";
 import { cloudSync } from "./services/cloudSync";
@@ -365,6 +365,16 @@ export function App() {
     return newG;
   };
 
+  // Opening a stored game or a pasted PGN replaces the live game on the board: confirm first.
+  const [pendingReplace, setPendingReplace] = useState<{ run: () => void } | null>(null);
+  const confirmReplacingLiveGame = (run: () => void) => {
+    if (shouldConfirmReplacingGame({ liveMode, gameOver: !!gameOverReason, moveCount: game.history().length })) {
+      setPendingReplace({ run });
+    } else {
+      run();
+    }
+  };
+
   // Load a pasted PGN and review it
   const handleLoadPgn = async (pgnString: string) => {
     setStoredGameId(null);
@@ -615,7 +625,7 @@ export function App() {
         {mode === "training" || mode === "puzzles" || mode === "openings" ? (
           <Suspense fallback={<div className="text-sm text-slate-400 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</div>}>
             {mode === "training" ? (
-              <ImproveView theme={theme} onOpenGame={(id, ply) => void handleOpenStoredGame(id, ply)} />
+              <ImproveView theme={theme} onOpenGame={(id, ply) => confirmReplacingLiveGame(() => void handleOpenStoredGame(id, ply))} />
             ) : mode === "puzzles" ? (
               <PuzzlesView theme={theme} />
             ) : (
@@ -724,7 +734,7 @@ export function App() {
                   onRetryBlunder={handleRetryBlunder}
                   currentFen={viewGame.fen()}
                   pgn={game.pgn() || moves.map((m) => m.san).join(" ")}
-                  onLoadPgn={handleLoadPgn}
+                  onLoadPgn={(pgn) => confirmReplacingLiveGame(() => void handleLoadPgn(pgn))}
                   onAddToTrainingPlan={storedGameId ? undefined : handleAddToTrainingPlan}
                   onOpenCoach={() => setIsAiCoachOpen(true)}
                   onPreviewEngineMove={handlePreviewEngineMove}
@@ -802,6 +812,21 @@ export function App() {
             setPendingLeave(null);
             if (via === "review-button") handleRunAnalysis();
             else selectTab(next);
+          }}
+        />
+      )}
+
+      {pendingReplace && (
+        <LeaveGameDialog
+          title="Replace your game?"
+          message={REPLACE_GAME_MESSAGE}
+          stayLabel="Cancel"
+          leaveLabel="Replace"
+          onStay={() => setPendingReplace(null)}
+          onLeave={() => {
+            const { run } = pendingReplace;
+            setPendingReplace(null);
+            run();
           }}
         />
       )}
