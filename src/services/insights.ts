@@ -77,6 +77,35 @@ export interface PeriodStats {
   score: number | null;
 }
 
+/**
+ * Conversion of winning positions. Definition (one sentence): of the analyzed games in the
+ * window, "winning" games are those where the engine rated you +3 or better (or a forced mate
+ * for you) after any move in the game; "converted" are the winning games you went on to win.
+ */
+export interface ConversionStats {
+  /** Analyzed games in the window (the denominator every Improvement figure shares). */
+  windowGames: number;
+  /** Games where you reached +3 or better at some point. */
+  winningGames: number;
+  /** Of those, how many you won. */
+  converted: number;
+  /** Ids of winning games you drew or lost. */
+  thrown: string[];
+}
+
+/** Caption stating what a conversion figure counts, its window and sample size. */
+export function conversionCaption(c: ConversionStats): string {
+  return `${c.converted} of ${c.winningGames} games where you reached +3 or better (engine eval after any move, or a forced mate) were wins, among your last ${c.windowGames} analyzed games.`;
+}
+
+/** True if the engine rated this analyzed game +3 or better for the player after any move, or found a forced mate for them. */
+export function reachedWinning(g: GameRecord): boolean {
+  const a = g.analysis;
+  if (!a) return false;
+  const s = sideSign(g.playerColor);
+  return a.moves.some((m) => (s * m.evalAfter >= 300 && Math.abs(m.evalAfter) < 9000) || (m.scoreAfter?.mate != null && m.scoreAfter.mate * s > 0));
+}
+
 export interface Insights {
   gamesTotal: number;
   analyzedGames: number;
@@ -88,7 +117,7 @@ export interface Insights {
   mistakeCounts: Record<MistakeType, number>;
   timeTroubleMistakes: number;
   totalMistakes: number;
-  conversion: { winningGames: number; converted: number; thrown: string[] };
+  conversion: ConversionStats;
   openings: OpeningStat[];
   recent: PeriodStats;
   previous: PeriodStats;
@@ -221,7 +250,7 @@ export function computeInsights(games: GameRecord[], window = 100): Insights {
   const mistakes: MistakeExample[] = [];
   const mistakeCounts = Object.fromEntries(Object.keys(MISTAKE_LABELS).map((k) => [k, 0])) as Record<MistakeType, number>;
   let timeTroubleMistakes = 0;
-  const conversion = { winningGames: 0, converted: 0, thrown: [] as string[] };
+  const conversion: ConversionStats = { windowGames: win.length, winningGames: 0, converted: 0, thrown: [] as string[] };
   const openingMap = new Map<string, { stat: OpeningStat; evals: number[]; accs: number[]; scores: number[] }>();
   const accAll: number[] = [];
 
@@ -234,9 +263,7 @@ export function computeInsights(games: GameRecord[], window = 100): Insights {
     const opponent = g.playerColor === "w" ? g.black.name : g.white.name;
 
     // Converting winning positions: you reached ≥ +3 (from your side) at some point.
-    const wasWinning = a.moves.some((m) => m.color !== g.playerColor && s * m.evalAfter >= 300 && Math.abs(m.evalAfter) < 9000)
-      || a.moves.some((m) => m.scoreAfter?.mate != null && m.scoreAfter.mate * s > 0);
-    if (wasWinning) {
+    if (reachedWinning(g)) {
       conversion.winningGames++;
       if (g.outcome === "win") conversion.converted++;
       else conversion.thrown.push(g.id);

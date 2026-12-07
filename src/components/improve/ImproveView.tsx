@@ -9,7 +9,7 @@ import { DrillTrainer } from "./DrillTrainer";
 import { useGames, useInsights } from "./hooks";
 import { MISTAKE_LABELS, type MistakeType } from "../../services/insights";
 import {
-  buildWeeklyPlan, currentDrill, drillsFor, loadDrillProgress, loadPlan, nextDrillId, orderDrills, savePlan, solvedThisWeek, weekKey,
+  buildWeeklyPlan, currentDrill, drillsFor, loadDrillProgress, loadPlan, nextDrillId, refreshEvidence, orderDrills, savePlan, solvedThisWeek, weekKey,
   type DrillProgress, type FocusId, type WeeklyPlan,
 } from "../../services/coachPlan";
 
@@ -35,7 +35,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
   // Deriving (rather than setting state in an effect) keeps renders single-pass.
   const plan = useMemo<WeeklyPlan>(() => {
     const stale = !savedPlan || savedPlan.weekKey !== weekKey() || (!savedPlan.focus.length && ins.windowGames > 0);
-    return stale ? buildWeeklyPlan(ins, savedPlan) : savedPlan;
+    return stale ? buildWeeklyPlan(ins, savedPlan) : refreshEvidence(savedPlan, ins);
   }, [savedPlan, ins]);
 
   // Persist a freshly derived plan (external storage only — no React state update).
