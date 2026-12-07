@@ -22,6 +22,7 @@ import { getRatingOffsets, offsetKey, type RatingOffset } from "./services/ratin
 import { syncService } from "./services/syncService";
 import { loadPlan } from "./services/coachPlan";
 import { detectOpening } from "./data/openings";
+import { flagMessage, tickSeconds } from "./services/clock";
 import { BOT_PROFILES, TIME_CONTROLS } from "./data/bots";
 import type { GameMode, BoardTheme, BotProfile, TimeControl, GameAnalysisReport, AnalyzedMove } from "./types/chess";
 import { BarChart2, BookOpen, Flag, RefreshCw, Loader2, Bot, AlertTriangle, Eye, EyeOff } from "lucide-react";
@@ -115,28 +116,16 @@ export function App() {
     if (!isClockActive || gameOverReason || timeControl.category === "unlimited") return;
 
     const timer = setInterval(() => {
-      const turn = game.turn();
-      if (turn === "w") {
-        setWhiteTime((prev) => {
-          if (prev <= 1) {
-            clearInterval(timer);
-            setGameOverReason("White flagged on time. Black wins on time.");
-            soundManager.playBlunder();
-            return 0;
-          }
-          return prev - 1;
-        });
-      } else {
-        setBlackTime((prev) => {
-          if (prev <= 1) {
-            clearInterval(timer);
-            setGameOverReason("Black flagged on time. White wins on time.");
-            soundManager.playBlunder();
-            return 0;
-          }
-          return prev - 1;
-        });
-      }
+      const side = game.turn();
+      (side === "w" ? setWhiteTime : setBlackTime)((prev) => {
+        const t = tickSeconds(prev);
+        if (t.flagged) {
+          clearInterval(timer);
+          setGameOverReason(flagMessage(side));
+          soundManager.playBlunder();
+        }
+        return t.seconds;
+      });
     }, 1000);
 
     return () => clearInterval(timer);

@@ -1,6 +1,7 @@
 import React from "react";
 import { RotateCw, Flag, Handshake, Undo2, Volume2, VolumeX, BarChart2, PlusCircle, Cpu, User } from "lucide-react";
 import type { BotProfile } from "../types/chess";
+import { cardSides } from "../services/clock";
 
 interface GameControlsProps {
   whiteTime: number;
@@ -46,8 +47,13 @@ export const GameControls: React.FC<GameControlsProps> = ({
     return `${mins}:${secs < 10 ? "0" : ""}${secs}`;
   };
 
-  const isWhiteActive = turn === "w" && isClockActive && !isGameOver;
-  const isBlackActive = turn === "b" && isClockActive && !isGameOver;
+  // Cards are bound to a color: top = opponent, bottom = player.
+  const sides = cardSides(playerColor);
+  const clockOf = (c: "w" | "b") => (c === "w" ? whiteTime : blackTime);
+  const topTime = clockOf(sides.top);
+  const bottomTime = clockOf(sides.bottom);
+  const isTopActive = turn === sides.top && isClockActive && !isGameOver;
+  const isBottomActive = turn === sides.bottom && isClockActive && !isGameOver;
 
   return (
     <div className="flex flex-col gap-3 w-full bg-[#161821] p-4 rounded-xl border border-[#2d3342] shadow-xl">
@@ -67,22 +73,22 @@ export const GameControls: React.FC<GameControlsProps> = ({
               )}
             </div>
             <p className="text-[11px] text-slate-400">
-              {bot ? bot.level : "Black Pieces"}
+              {bot ? bot.level : sides.top === "w" ? "White Pieces" : "Black Pieces"}
             </p>
           </div>
         </div>
 
-        {/* Black Clock */}
+        {/* Opponent clock */}
         <div
           className={`px-3 py-1.5 rounded-lg font-mono font-bold text-base border transition-all ${
-            isBlackActive
-              ? blackTime < 30
+            isTopActive
+              ? topTime < 30
                 ? "bg-red-950/80 text-red-300 border-red-500 animate-pulse ring-1 ring-red-500/50"
                 : "bg-emerald-950/80 text-emerald-300 border-emerald-500/80 shadow"
               : "bg-[#1c202c] text-slate-400 border-[#2a3040]"
           }`}
         >
-          {formatTime(blackTime)}
+          {formatTime(topTime)}
         </div>
       </div>
 
@@ -147,17 +153,17 @@ export const GameControls: React.FC<GameControlsProps> = ({
           </div>
         </div>
 
-        {/* White Clock */}
+        {/* Player clock */}
         <div
           className={`px-3 py-1.5 rounded-lg font-mono font-bold text-base border transition-all ${
-            isWhiteActive
-              ? whiteTime < 30
+            isBottomActive
+              ? bottomTime < 30
                 ? "bg-red-950/80 text-red-300 border-red-500 animate-pulse ring-1 ring-red-500/50"
                 : "bg-emerald-950/80 text-emerald-300 border-emerald-500/80 shadow"
               : "bg-[#1c202c] text-slate-400 border-[#2a3040]"
           }`}
         >
-          {formatTime(whiteTime)}
+          {formatTime(bottomTime)}
         </div>
       </div>
 
