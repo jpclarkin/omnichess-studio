@@ -21,6 +21,7 @@ import { cloudSync } from "./services/cloudSync";
 import { getRatingOffsets, offsetKey, type RatingOffset } from "./services/ratingOffset";
 import { syncService } from "./services/syncService";
 import { loadPlan } from "./services/coachPlan";
+import { cloneWithHistory, takeBack, takebackPlies } from "./engine/takeback";
 import { detectOpening } from "./data/openings";
 import { BOT_PROFILES, TIME_CONTROLS } from "./data/bots";
 import type { GameMode, BoardTheme, BotProfile, TimeControl, GameAnalysisReport, AnalyzedMove } from "./types/chess";
@@ -166,7 +167,7 @@ export function App() {
     (moveObj: { from: string; to: string; promotion?: string }) => {
       if (gameOverReason) return;
 
-      const gameCopy = new Chess(game.fen());
+      const gameCopy = cloneWithHistory(game);
       let executedMove = null;
 
       try {
@@ -477,21 +478,21 @@ export function App() {
   // Takeback
   const handleTakeback = () => {
     if (moves.length === 0 || gameOverReason) return;
-    const gameCopy = new Chess(game.fen());
-    if (mode === "vs-computer" && moves.length >= 2) {
-      gameCopy.undo();
-      gameCopy.undo();
-      const updatedMoves = moves.slice(0, -2);
-      setGame(gameCopy);
-      setMoves(updatedMoves);
-      setCurrentPly(updatedMoves.length);
-    } else {
-      gameCopy.undo();
-      const updatedMoves = moves.slice(0, -1);
-      setGame(gameCopy);
-      setMoves(updatedMoves);
-      setCurrentPly(updatedMoves.length);
-    }
+    // The game object is the source of truth; the list, opening, last-move
+    // highlight, eval (follows the FEN) and captured pieces are derived from it.
+    const back = takeBack(game, takebackPlies(game, playerColor, mode === "vs-computer"));
+    if (!back) return;
+    const sans = back.history();
+    // Drop any in-flight bot search; the engine effect also ignores its late reply.
+    stockfishService.cancelKey("bot-move");
+    isBotThinkingRef.current = false;
+    setGame(back);
+    setMoves((prev) => prev.slice(0, sans.length));
+    setCurrentPly(sans.length);
+    const last = back.history({ verbose: true }).at(-1);
+    setLastMove(last ? { from: last.from, to: last.to } : null);
+    const opening = detectOpening(sans);
+    setDetectedOpeningName(opening ? `${opening.eco} ${opening.name}` : null);
   };
 
   return (

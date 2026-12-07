@@ -193,6 +193,18 @@ export class StockfishService {
     });
   }
 
+  /** Cancel the queued job with this key and stop it if it is the one running. */
+  cancelKey(key: string) {
+    this.queue = this.queue.filter((j) => {
+      if (j.key === key) {
+        j.reject(new EngineCancelled());
+        return false;
+      }
+      return true;
+    });
+    if (this.running?.key === key) this.requestStop();
+  }
+
   /** Cancel every queued (not yet started) low-priority job, e.g. when background sync is paused. */
   cancelBackground() {
     this.queue = this.queue.filter((j) => {
