@@ -20,7 +20,7 @@ import { analyzeGame, scoreToDisplayCp } from "./engine/gameAnalysis";
 import { EngineCancelled, stockfishService } from "./engine/stockfishService";
 import { engineHelpLocked } from "./engine/engineHelpLock";
 import { shouldWarnBeforeLeaving, isTimedGameLive, leaveWarningMessage, shouldConfirmReplacingGame, REPLACE_GAME_MESSAGE } from "./engine/leaveGameWarning";
-import { playModeSwitch, playModeSwitchMessage } from "./engine/playModeSwitch";
+import { playModeSwitch, playModeSwitchMessage, shouldStartFreshPassPlay, newGameInitialMode } from "./engine/playModeSwitch";
 import { LeaveGameDialog } from "./components/LeaveGameDialog";
 import { gameStore, type GameRecord } from "./services/gameStore";
 import { cloudSync } from "./services/cloudSync";
@@ -614,6 +614,11 @@ export function App() {
       playerColor,
     });
     const go = () => {
+      if (shouldStartFreshPassPlay(liveMode, m)) {
+        // A loaded game is on the board: Pass & Play gets its own empty board, not that game.
+        handleStartGame({ mode: "pass-play", bot: null, playerColor: "w", timeControl });
+        return;
+      }
       if (sw.syncLiveMode) setLiveMode(m);
       selectTab(m);
     };
@@ -696,7 +701,7 @@ export function App() {
             ) : mode === "puzzles" ? (
               <PuzzlesView theme={theme} />
             ) : (
-              <OpeningExplorer theme={theme} />
+              <OpeningExplorer theme={theme} onOpenAccounts={() => setMode("training")} />
             )}
           </Suspense>
         ) : (
@@ -912,7 +917,7 @@ export function App() {
         isOpen={isNewGameModalOpen}
         onClose={() => setIsNewGameModalOpen(false)}
         onStartGame={handleStartGame}
-        initialMode={mode === "pass-play" ? "pass-play" : "vs-computer"}
+        initialMode={newGameInitialMode(mode, liveMode)}
       />
 
       {pendingLeave && (

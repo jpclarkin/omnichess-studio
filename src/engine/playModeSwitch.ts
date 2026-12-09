@@ -44,3 +44,18 @@ export function playModeSwitchMessage(next: "vs-computer" | "pass-play"): string
     ? "Pass & Play lets you move for both sides, including the engine's turn. Switch anyway?"
     : "The engine will play the side that is to move now. Switch to Play vs Engine anyway?";
 }
+
+/**
+ * Switching to Pass & Play while a PGN or stored game is on the board (`liveMode` null) must not
+ * show that game: Pass & Play starts its own fresh two-player board. A live game (engine or pass
+ * and play) is never replaced here; that case goes through `playModeSwitch` and its confirmation.
+ */
+export function shouldStartFreshPassPlay(liveMode: GameMode | null, nextMode: GameMode): boolean {
+  return nextMode === "pass-play" && liveMode === null;
+}
+
+/** Mode the New Game dialog opens in: the play tab being viewed, else the live game's mode. */
+export function newGameInitialMode(tab: GameMode, liveMode: GameMode | null): "vs-computer" | "pass-play" {
+  if (tab === "pass-play" || tab === "vs-computer") return tab;
+  return liveMode === "pass-play" ? "pass-play" : "vs-computer";
+}

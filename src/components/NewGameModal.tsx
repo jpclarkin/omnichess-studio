@@ -23,6 +23,12 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
   initialMode = "vs-computer",
 }) => {
   const [mode, setMode] = useState<GameMode>(initialMode);
+  // The modal stays mounted while closed, so re-apply the tab's mode each time it opens.
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
+    if (isOpen) setMode(initialMode);
+  }
   const [selectedBot, setSelectedBot] = useState<BotProfile>(BOT_PROFILES[2]); // Club
   const [selectedColor, setSelectedColor] = useState<"w" | "b" | "random">("w");
   const [selectedTimeControl, setSelectedTimeControl] = useState<TimeControl>(TIME_CONTROLS[3]); // 10 min Rapid
