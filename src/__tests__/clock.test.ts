@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { recordMoveClocks, restoreClocksAfterTakeback, applyIncrement, cardSides, flagMessage, sideToTick, tickClock, tickSeconds } from "../services/clock";
+import { recordMoveClocks, restoreClocksAfterTakeback, applyIncrement, cardSides, flagMessage, sideToTick, tickClock, tickSeconds, chargeElapsed, formatClock } from "../services/clock";
 
 describe("clock", () => {
   it("cards show the clock of the color they label, for either player color", () => {
@@ -91,5 +91,34 @@ describe("clock snapshots for takeback", () => {
     expect(s[2]).toBeUndefined();
     s = recordMoveClocks(s, 2, { w: 95, b: 70 }, "b", 0);
     expect(s[2]).toEqual({ w: 95, b: 70 });
+  });
+});
+
+describe("sub-second engine time", () => {
+  it("charges fractional elapsed time to the mover only", () => {
+    const r = chargeElapsed({ w: 600, b: 600 }, "b", 0.35);
+    expect(r.clocks.b).toBeCloseTo(599.65);
+    expect(r.clocks.w).toBe(600);
+    expect(r.flagged).toBeNull();
+  });
+  it("clamps at zero, flags, and ignores bad elapsed values", () => {
+    expect(chargeElapsed({ w: 0.2, b: 5 }, "w", 1)).toEqual({ clocks: { w: 0, b: 5 }, flagged: "w" });
+    expect(chargeElapsed({ w: 5, b: 5 }, "w", -3).clocks.w).toBe(5);
+    expect(chargeElapsed({ w: 5, b: 5 }, "w", NaN).clocks.w).toBe(5);
+  });
+  it("formats so a spent fraction is visible, with tenths under ten seconds", () => {
+    expect(formatClock(600)).toBe("10:00");
+    expect(formatClock(599.65)).toBe("9:59");
+    expect(formatClock(65)).toBe("1:05");
+    expect(formatClock(9.96)).toBe("0:09.9");
+    expect(formatClock(0.04)).toBe("0:00.0");
+    expect(formatClock(0)).toBe("0:00");
+    expect(formatClock(-1)).toBe("0:00");
+  });
+  it("snapshots keep fractional clocks and increment applies on top", () => {
+    const spent = chargeElapsed({ w: 600, b: 600 }, "b", 0.4).clocks;
+    const snaps = recordMoveClocks({}, 2, spent, "b", 2);
+    expect(snaps[2].b).toBeCloseTo(601.6);
+    expect(restoreClocksAfterTakeback(snaps, 2).clocks?.b).toBeCloseTo(601.6);
   });
 });

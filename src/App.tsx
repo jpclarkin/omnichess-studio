@@ -32,7 +32,7 @@ import { detectOpening } from "./data/openings";
 import { useEcoTableReady } from "./data/useEcoTableReady";
 import { coachBoards, selectCoachContext, snapshotOf } from "./services/coachContext";
 import { storedGameBanner, reviewSideLabel, type PlayersByColor } from "./services/gameLabels";
-import { flagMessage, tickSeconds, recordMoveClocks, restoreClocksAfterTakeback, type ClockSnapshots } from "./services/clock";
+import { flagMessage, chargeElapsed, recordMoveClocks, restoreClocksAfterTakeback, type ClockSnapshots } from "./services/clock";
 import { BOT_PROFILES, TIME_CONTROLS } from "./data/bots";
 import { statusText } from "./services/statusText";
 import type { GameMode, BoardTheme, BotProfile, TimeControl, GameAnalysisReport, AnalyzedMove } from "./types/chess";
@@ -72,6 +72,9 @@ export function App() {
   // so makeMove can read them without changing identity every second (it drives the bot effect).
   const clockSnapsRef = useRef<ClockSnapshots>({});
   const clocksRef = useRef({ w: whiteTime, b: blackTime });
+  // Wall-clock time (performance.now) up to which the running clock has been charged. Real elapsed
+  // time is charged from this, so sub-tick engine moves still cost their true think time.
+  const lastChargeRef = useRef<number>(0);
   useEffect(() => {
     clocksRef.current = { w: whiteTime, b: blackTime };
   });
@@ -186,16 +189,19 @@ export function App() {
 
     const timer = setInterval(() => {
       const side = game.turn();
+      const now = performance.now();
+      const elapsed = (now - lastChargeRef.current) / 1000;
+      lastChargeRef.current = now;
       (side === "w" ? setWhiteTime : setBlackTime)((prev) => {
-        const t = tickSeconds(prev);
+        const t = chargeElapsed({ w: prev, b: prev }, side, elapsed);
         if (t.flagged) {
           clearInterval(timer);
           setGameOverReason(flagMessage(side));
           soundManager.playBlunder();
         }
-        return t.seconds;
+        return t.clocks[side];
       });
-    }, 1000);
+    }, 100);
 
     return () => clearInterval(timer);
   }, [isClockActive, gameOverReason, game, timeControl.category]);
@@ -251,16 +257,23 @@ export function App() {
         soundManager.playCheck();
       }
 
+      // Charge the mover's real think time since the last tick (the engine often answers between
+      // ticks), then record/apply the increment on top.
+      const now = performance.now();
+      const running = isClockActive && timeControl.category !== "unlimited";
+      const spent = running ? chargeElapsed(clocksRef.current, executedMove.color, (now - lastChargeRef.current) / 1000).clocks : clocksRef.current;
+      lastChargeRef.current = now;
       clockSnapsRef.current = recordMoveClocks(
         clockSnapsRef.current,
         gameCopy.history().length,
-        clocksRef.current,
+        spent,
         executedMove.color,
         timeControl.increment,
       );
-      if (timeControl.increment > 0) {
-        if (executedMove.color === "w") setWhiteTime((t) => t + timeControl.increment);
-        else setBlackTime((t) => t + timeControl.increment);
+      if (running || timeControl.increment > 0) {
+        const after = clockSnapsRef.current[gameCopy.history().length] ?? spent;
+        setWhiteTime(after.w);
+        setBlackTime(after.b);
       }
 
       if (!isClockActive) {
@@ -283,7 +296,7 @@ export function App() {
 
       checkGameOver(gameCopy);
     },
-    [game, gameOverReason, isClockActive, moves, timeControl.increment, checkGameOver]
+    [game, gameOverReason, isClockActive, moves, timeControl.increment, timeControl.category, checkGameOver]
   );
 
   // Trigger Engine Move
@@ -598,6 +611,7 @@ export function App() {
     if (restored.clocks && timeControl.category !== "unlimited") {
       setWhiteTime(restored.clocks.w);
       setBlackTime(restored.clocks.b);
+      lastChargeRef.current = performance.now();
       if (sans.length === 0) setIsClockActive(false); // the clock starts with the first move
     }
   };
