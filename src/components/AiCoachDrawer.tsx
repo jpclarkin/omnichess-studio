@@ -187,7 +187,7 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
     >
       <div className="flex flex-col h-full min-h-0">
         {/* Header */}
-        <div className="p-4 border-b border-[#252a37] bg-[#10121a] flex items-center justify-between shrink-0">
+        <div className="p-3 sm:p-4 border-b border-[#252a37] bg-[#10121a] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-white shadow-md">
               <Bot className="w-5 h-5" />
@@ -338,8 +338,8 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
         )}
 
         {/* Context Awareness Bar */}
-        <div className="bg-[#10121a] px-4 py-2 border-b border-[#212634] text-xs flex items-center justify-between text-slate-300 shrink-0">
-          <div className="flex items-center gap-2 truncate">
+        <div className="bg-[#10121a] px-3 sm:px-4 py-1.5 sm:py-2 border-b border-[#212634] text-xs flex items-center justify-between gap-2 text-slate-300 shrink-0 min-w-0">
+          <div className="flex items-center gap-2 truncate min-w-0">
             <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0 animate-pulse" />
             <span className="font-medium text-slate-300 truncate">
               {board && extras.playedMove
@@ -364,7 +364,7 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
         ) : (
           <>
         {/* Message Thread */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3.5">
+        <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 space-y-3.5">
           {messages.map((msg) => (
             <div
               key={msg.id}
@@ -404,7 +404,7 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
         </div>
 
         {/* Quick Clarification Chips */}
-        <div className="p-2.5 bg-[#10121a] border-t border-[#202533] flex items-center gap-1.5 overflow-x-auto shrink-0">
+        <div className="p-2 sm:p-2.5 bg-[#10121a] border-t border-[#202533] flex items-center gap-1.5 overflow-x-auto overscroll-x-contain shrink-0">
           <span className="text-[10px] text-slate-400 uppercase font-mono font-semibold shrink-0">
             Ask Coach:
           </span>
