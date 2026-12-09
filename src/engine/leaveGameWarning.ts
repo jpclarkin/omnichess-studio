@@ -44,3 +44,24 @@ export function leaveWarningMessage(nextMode: GameMode): string {
     ? "Your clock keeps running in Game Review, and you can't move there. Open Review anyway?"
     : "Your clock keeps running while you're on another tab. Leave anyway?";
 }
+
+export interface ReplaceGameState {
+  /** Mode of the live game (see `liveMode` in App); null when a PGN or stored game was opened. */
+  liveMode: GameMode | null;
+  gameOver: boolean;
+  /** Plies played on the live board. */
+  moveCount: number;
+}
+
+/** True while a live game (vs engine or pass and play) has moves and has not ended. */
+export function isLiveGameInProgress(s: ReplaceGameState): boolean {
+  if (s.gameOver || s.moveCount < 1) return false;
+  return s.liveMode === "vs-computer" || s.liveMode === "pass-play";
+}
+
+/** Opening a stored game or pasting a PGN replaces the board: confirm first if a live game is underway. */
+export function shouldConfirmReplacingGame(s: ReplaceGameState): boolean {
+  return isLiveGameInProgress(s);
+}
+
+export const REPLACE_GAME_MESSAGE = "This replaces the game you're playing. Continue?";
