@@ -40,3 +40,25 @@ describe("playModeSwitch", () => {
     expect(playModeSwitch({ ...base, liveMode: "analysis", turn: "b" })).toEqual(none);
   });
 });
+
+import { newGameInitialMode, shouldStartFreshPassPlay } from "../engine/playModeSwitch";
+
+describe("shouldStartFreshPassPlay", () => {
+  it("starts a fresh board only when a loaded game (liveMode null) is on screen", () => {
+    expect(shouldStartFreshPassPlay(null, "pass-play")).toBe(true);
+    expect(shouldStartFreshPassPlay(null, "vs-computer")).toBe(false);
+    expect(shouldStartFreshPassPlay("vs-computer", "pass-play")).toBe(false);
+    expect(shouldStartFreshPassPlay("pass-play", "pass-play")).toBe(false);
+  });
+});
+
+describe("newGameInitialMode", () => {
+  it("follows the play tab being viewed", () => {
+    expect(newGameInitialMode("pass-play", "vs-computer")).toBe("pass-play");
+    expect(newGameInitialMode("vs-computer", "pass-play")).toBe("vs-computer");
+  });
+  it("falls back to the live game's mode from other tabs", () => {
+    expect(newGameInitialMode("analysis", "pass-play")).toBe("pass-play");
+    expect(newGameInitialMode("analysis", null)).toBe("vs-computer");
+  });
+});

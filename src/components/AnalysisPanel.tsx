@@ -884,7 +884,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                 </div>
 
                 <div className="flex flex-col gap-1">
-                  <WdlLegend />
+                  <WdlLegend className="sticky top-0 z-10 bg-[#12141d] py-0.5" />
                   {cloudOpeningData.moves.slice(0, 3).map((m, idx) => {
                     const isPlayedInGame = m.san === selectedMove.san;
                     const isPreviewed = isPreviewingEngine && previewingMoveSan === m.san;
