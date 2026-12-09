@@ -32,9 +32,11 @@ import {
 
 interface OpeningExplorerProps {
   theme: BoardTheme;
+  /** Opens the My Improvement tab, where the Accounts panel holds the Lichess token. */
+  onOpenAccounts?: () => void;
 }
 
-export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
+export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme, onOpenAccounts }) => {
   const [game, setGame] = useState<Chess>(new Chess());
   // Last encyclopedia entry the user loaded; only used by "Reset Line".
   const [loadedOpening, setLoadedOpening] = useState<{ moves: string } | null>(null);
@@ -502,8 +504,9 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
               </div>
 
               {cloudOpening && cloudOpening.moves.length > 0 ? (
-                <div className="flex flex-col gap-1.5 max-h-72 overflow-y-auto pr-1">
+                <div className="flex flex-col gap-1.5">
                   <WdlLegend />
+                  <div className="flex flex-col gap-1.5 max-h-72 overflow-y-auto pr-1">
                   {cloudOpening.moves.map((cont, idx) => (
                     <div
                       key={cont.uci + idx}
@@ -532,6 +535,7 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
                       </div>
                     </div>
                   ))}
+                  </div>
                 </div>
               ) : !isLoadingCloud && cloudBook ? (
                 <div className="bg-[#11131a] p-3 rounded-lg border border-[#232733] text-xs text-slate-400 flex flex-col gap-2">
@@ -546,6 +550,14 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
                       ? cloudBook.message
                       : "No games in this database reach this position. Click Engine Move above to see Stockfish's suggestion."}
                   </p>
+                  {cloudBook.status === "error" && cloudBook.reason === "needs-token" && onOpenAccounts && (
+                    <button
+                      onClick={onOpenAccounts}
+                      className="self-start px-2.5 py-1 bg-[#212634] hover:bg-[#2b3245] text-slate-200 text-[11px] font-semibold rounded-lg border border-[#30384c] cursor-pointer"
+                    >
+                      Open My Improvement, then Accounts
+                    </button>
+                  )}
                 </div>
               ) : null}
             </div>

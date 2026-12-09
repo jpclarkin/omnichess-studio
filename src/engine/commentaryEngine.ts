@@ -28,15 +28,17 @@ export interface MoveCommentaryParams {
 
 const PIECE_NAMES: Record<string, string> = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
 
-/** Format a White-POV eval from one side's point of view, e.g. "+1.4" or "mate in 3". */
-export function describeEval(cp: number, color: "w" | "b"): string {
-  const mine = color === "w" ? cp : -cp;
-  if (Math.abs(mine) >= 9000) {
-    const n = Math.max(1, Math.round((10000 - Math.abs(mine)) / 10));
-    return mine > 0 ? `you have mate in ${n}` : `you get mated in ${n}`;
+/**
+ * Format an eval in White's point of view (the same perspective as the eval bar and the lines list),
+ * e.g. "+1.4", "-1.2" or "White mates in 3". `color` is unused and kept for call compatibility.
+ */
+export function describeEval(cp: number, _color?: "w" | "b"): string {
+  if (Math.abs(cp) >= 9000) {
+    const n = Math.max(1, Math.round((10000 - Math.abs(cp)) / 10));
+    return cp > 0 ? `White mates in ${n}` : `Black mates in ${n}`;
   }
-  const p = mine / 100;
-  return `${p >= 0 ? "+" : ""}${p.toFixed(1)}`;
+  const p = cp / 100;
+  return `${p > 0 ? "+" : ""}${p.toFixed(1)}`;
 }
 
 export function generateCoachExplanation(params: MoveCommentaryParams): string {
@@ -46,7 +48,7 @@ export function generateCoachExplanation(params: MoveCommentaryParams): string {
   const pieceName = PIECE_NAMES[piece] ?? "piece";
   const mover = color === "w" ? "White" : "Black";
   const alt = bestMoveSan && bestMoveSan !== san ? bestMoveSan : null;
-  const swing = `${describeEval(before, color)} → ${describeEval(after, color)}`;
+  const swing = `${describeEval(before)} → ${describeEval(after)} for White`;
 
   if (san.endsWith("#")) return `${san} is checkmate.`;
 

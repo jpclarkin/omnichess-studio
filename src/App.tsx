@@ -20,7 +20,7 @@ import { analyzeGame, scoreToDisplayCp } from "./engine/gameAnalysis";
 import { EngineCancelled, stockfishService } from "./engine/stockfishService";
 import { engineHelpLocked } from "./engine/engineHelpLock";
 import { shouldWarnBeforeLeaving, isTimedGameLive, leaveWarningMessage, shouldConfirmReplacingGame, REPLACE_GAME_MESSAGE } from "./engine/leaveGameWarning";
-import { playModeSwitch, playModeSwitchMessage } from "./engine/playModeSwitch";
+import { playModeSwitch, playModeSwitchMessage, shouldStartFreshPassPlay, newGameInitialMode } from "./engine/playModeSwitch";
 import { LeaveGameDialog } from "./components/LeaveGameDialog";
 import { gameStore, type GameRecord } from "./services/gameStore";
 import { cloudSync } from "./services/cloudSync";
@@ -31,11 +31,13 @@ import { canTakeBack, cloneWithHistory, takeBack, takebackPlies } from "./engine
 import { detectOpening } from "./data/openings";
 import { useEcoTableReady } from "./data/useEcoTableReady";
 import { coachBoards, selectCoachContext, snapshotOf } from "./services/coachContext";
+import { storedGameBanner, reviewSideLabel, type PlayersByColor } from "./services/gameLabels";
 import { flagMessage, chargeElapsed, recordMoveClocks, restoreClocksAfterTakeback, type ClockSnapshots } from "./services/clock";
 import { BOT_PROFILES, TIME_CONTROLS } from "./data/bots";
 import { statusText } from "./services/statusText";
 import type { GameMode, BoardTheme, BotProfile, TimeControl, GameAnalysisReport, AnalyzedMove } from "./types/chess";
-import { BarChart2, BookOpen, Flag, RefreshCw, Loader2, AlertTriangle } from "lucide-react";
+import { BarChart2, BookOpen, Flag, RefreshCw, Loader2, AlertTriangle, X } from "lucide-react";
+import { shouldShowGameOverBanner } from "./engine/gameOverBanner";
 
 export function App() {
   const [game, setGame] = useState<Chess>(() => new Chess());
@@ -85,6 +87,7 @@ export function App() {
   const [notice, setNotice] = useState<string | null>(null);
   /** Set when Game Review shows a game from "My games" (so it isn't saved twice). */
   const [storedGameId, setStoredGameId] = useState<string | null>(null);
+  const [storedPlayers, setStoredPlayers] = useState<PlayersByColor | null>(null);
   const [analysisReport, setAnalysisReport] = useState<GameAnalysisReport | null>(null);
   /** Time control of the game under review (known for synced games), for the performance estimate. */
   const [reviewTimeClass, setReviewTimeClass] = useState<string | null>(null);
@@ -102,6 +105,8 @@ export function App() {
    * Null once a PGN or stored game is opened for review.
    */
   const [liveMode, setLiveMode] = useState<GameMode | null>("vs-computer");
+  /** A new game or Retry position was set up: it counts as a running game before its first move. */
+  const [gameSetUp, setGameSetUp] = useState(false);
   const viewGame = inReview && reviewView ? reviewView.game : game;
   const viewLastMove = inReview && reviewView ? reviewView.lastMove : lastMove;
   const viewStatus = statusText(viewGame);
@@ -120,8 +125,17 @@ export function App() {
     totalPlies: number;
   } | null>(null);
   const [gameOverReason, setGameOverReason] = useState<string | null>(null);
+  const [dismissedBannerFor, setDismissedBannerFor] = useState<string | null>(null);
   /** True while a live game is underway: Review hides engine help (lines, previews, book, eval). */
   const helpLocked = engineHelpLocked({ liveMode, gameOver: !!gameOverReason, openedForReview: !!storedGameId });
+  // A new game clears the game-over reason, which also re-arms a dismissed banner.
+  if (!gameOverReason && dismissedBannerFor) setDismissedBannerFor(null);
+  const showGameOverBanner = shouldShowGameOverBanner({
+    gameOverReason,
+    mode,
+    openedForReview: !!storedGameId || liveMode === null,
+    dismissedFor: dismissedBannerFor,
+  });
 
   const isBotThinkingRef = useRef(false);
 
@@ -357,13 +371,20 @@ export function App() {
   // Switching away from a timed live game keeps its clock running: confirm first.
   const [pendingLeave, setPendingLeave] = useState<{ next: GameMode; via: "tab" | "review-button" } | null>(null);
   const guardLeave = (next: GameMode, via: "tab" | "review-button") => {
-    if (shouldWarnBeforeLeaving({ mode, nextMode: next, liveMode, timeControl, isClockActive, gameOver: !!gameOverReason })) {
+    if (shouldWarnBeforeLeaving({ mode, nextMode: next, liveMode, timeControl, isClockActive, gameOver: !!gameOverReason, moveCount: game.history().length, gameSetUp })) {
       setPendingLeave({ next, via });
       return false;
     }
     return true;
   };
-  const boardClockProps = { whiteTime, blackTime, turn: game.turn(), isClockActive, bot: mode === "vs-computer" ? bot : null, playerColor, isGameOver: !!gameOverReason };
+  const reviewLabels =
+    mode === "analysis" && (storedGameId || liveMode === "vs-computer")
+      ? {
+          w: reviewSideLabel("w", { players: storedGameId ? storedPlayers : null, engine: !storedGameId && liveMode === "vs-computer" ? bot : null, playerColor }),
+          b: reviewSideLabel("b", { players: storedGameId ? storedPlayers : null, engine: !storedGameId && liveMode === "vs-computer" ? bot : null, playerColor }),
+        }
+      : null;
+  const boardClockProps = { whiteTime, blackTime, turn: game.turn(), isClockActive, bot: mode === "vs-computer" ? bot : null, playerColor, isGameOver: !!gameOverReason, labels: reviewLabels, hideClock: mode === "analysis" && !!storedGameId };
   const timedGameLive = isTimedGameLive({ liveMode, timeControl, isClockActive, gameOver: !!gameOverReason });
   // Closing or reloading the browser tab also leaves the running clock behind.
   useEffect(() => {
@@ -406,7 +427,7 @@ export function App() {
     confirmLabel?: string;
   } | null>(null);
   const confirmReplacingLiveGame = (run: () => void) => {
-    if (shouldConfirmReplacingGame({ liveMode, gameOver: !!gameOverReason, moveCount: game.history().length })) {
+    if (shouldConfirmReplacingGame({ liveMode, gameOver: !!gameOverReason, moveCount: game.history().length, gameSetUp })) {
       setPendingReplace({ run });
     } else {
       run();
@@ -431,6 +452,7 @@ export function App() {
     const g = loadMovesFromPgn(rec.pgn);
     if (!g) return;
     setStoredGameId(rec.id);
+    setStoredPlayers({ w: rec.white, b: rec.black });
     setLiveMode(null);
     setReviewTimeClass(rec.timeClass);
     setReviewOffset(null);
@@ -440,9 +462,7 @@ export function App() {
     });
     setPlayerColor(rec.playerColor);
     setIsFlipped(rec.playerColor === "b");
-    setGameOverReason(
-      `${rec.white.name}${rec.white.rating ? ` (${rec.white.rating})` : ""} vs ${rec.black.name}${rec.black.rating ? ` (${rec.black.rating})` : ""} • You ${rec.outcome === "draw" ? "drew" : rec.outcome === "win" ? "won" : "lost"} (${rec.termination})`
-    );
+    setGameOverReason(storedGameBanner(rec));
     setMode("analysis");
     if (rec.analysis) {
       applyReport(rec.analysis, ply);
@@ -501,6 +521,8 @@ export function App() {
     setReviewView(null);
     setMode("vs-computer");
     setLiveMode("vs-computer");
+    setGameSetUp(true);
+    setEvalMate(null);
     setGameOverReason(null);
     setLastMove(null);
     setPlayerColor(blunder.color);
@@ -547,6 +569,7 @@ export function App() {
 
     setMode(config.mode);
     setLiveMode(config.mode);
+    setGameSetUp(true);
     if (config.bot) setBot(config.bot);
 
     let color: "w" | "b" = "w";
@@ -605,6 +628,11 @@ export function App() {
       playerColor,
     });
     const go = () => {
+      if (shouldStartFreshPassPlay(liveMode, m)) {
+        // A loaded game is on the board: Pass & Play gets its own empty board, not that game.
+        handleStartGame({ mode: "pass-play", bot: null, playerColor: "w", timeControl });
+        return;
+      }
       if (sw.syncLiveMode) setLiveMode(m);
       selectTab(m);
     };
@@ -679,37 +707,6 @@ export function App() {
           </div>
         )}
 
-        {/* Game Terminated Notice: only where the finished game's board is on screen */}
-        {gameOverReason && (mode === "vs-computer" || mode === "pass-play" || mode === "analysis") && (
-          <div className="fixed bottom-3 inset-x-3 sm:inset-x-6 z-40 mx-auto max-w-3xl bg-[#151822] border border-[#2b3142] p-4 rounded-xl shadow-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-[#212634] border border-[#30384c] flex items-center justify-center">
-                <Flag className="w-4 h-4 text-emerald-400" />
-              </div>
-              <div>
-                <h4 className="text-white font-bold text-sm tracking-wide">GAME CONCLUDED</h4>
-                <p className="text-xs text-slate-300">{gameOverReason}</p>
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                onClick={() => setIsNewGameModalOpen(true)}
-                className="px-3 py-1.5 bg-[#212634] hover:bg-[#2b3245] text-slate-200 text-xs font-semibold rounded-lg border border-[#30384c] transition shadow cursor-pointer flex items-center gap-1.5"
-              >
-                <RefreshCw className="w-3.5 h-3.5 text-slate-400" />
-                New Game
-              </button>
-              <button
-                onClick={handleRunAnalysis}
-                className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold rounded-lg shadow border border-emerald-500/50 transition flex items-center gap-1.5 cursor-pointer"
-              >
-                <BarChart2 className="w-3.5 h-3.5" />
-                Run Game Review
-              </button>
-            </div>
-          </div>
-        )}
-
         {/* View Router */}
         {mode === "training" || mode === "puzzles" || mode === "openings" ? (
           <Suspense fallback={<div className="text-sm text-slate-400 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</div>}>
@@ -718,7 +715,7 @@ export function App() {
             ) : mode === "puzzles" ? (
               <PuzzlesView theme={theme} />
             ) : (
-              <OpeningExplorer theme={theme} />
+              <OpeningExplorer theme={theme} onOpenAccounts={() => setMode("training")} />
             )}
           </Suspense>
         ) : (
@@ -810,6 +807,46 @@ export function App() {
                   </span>
                 </div>
               </div>
+
+              {/* Game concluded: docked under the board's status bar (never over the player bar) */}
+              {showGameOverBanner && (
+                <div role="status" className="relative mt-2 w-full max-w-[var(--board-size)] bg-[#151822] border border-[#2b3142] p-3 pr-10 rounded-xl shadow-lg flex flex-col gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-[#212634] border border-[#30384c] flex items-center justify-center">
+                      <Flag className="w-4 h-4 text-emerald-400" />
+                    </div>
+                    <div>
+                      <h4 className="text-white font-bold text-sm tracking-wide">GAME CONCLUDED</h4>
+                      <p className="text-xs text-slate-300">{gameOverReason}</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Dismiss"
+                    title="Dismiss"
+                    onClick={() => setDismissedBannerFor(gameOverReason)}
+                    className="absolute top-2 right-2 p-1 rounded text-slate-400 hover:text-white hover:bg-[#222736] cursor-pointer"
+                  >
+                    <X className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      onClick={() => setIsNewGameModalOpen(true)}
+                      className="px-3 py-1.5 bg-[#212634] hover:bg-[#2b3245] text-slate-200 text-xs font-semibold rounded-lg border border-[#30384c] transition shadow cursor-pointer flex items-center gap-1.5"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5 text-slate-400" />
+                      New Game
+                    </button>
+                    <button
+                      onClick={handleRunAnalysis}
+                      className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold rounded-lg shadow border border-emerald-500/50 transition flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <BarChart2 className="w-3.5 h-3.5" />
+                      Run Game Review
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Right: Controls, Move History, or Analysis Report */}
@@ -894,12 +931,12 @@ export function App() {
         isOpen={isNewGameModalOpen}
         onClose={() => setIsNewGameModalOpen(false)}
         onStartGame={handleStartGame}
-        initialMode={mode === "pass-play" ? "pass-play" : "vs-computer"}
+        initialMode={newGameInitialMode(mode, liveMode)}
       />
 
       {pendingLeave && (
         <LeaveGameDialog
-          message={leaveWarningMessage(pendingLeave.next)}
+          message={leaveWarningMessage(pendingLeave.next, timedGameLive)}
           onStay={() => setPendingLeave(null)}
           onLeave={() => {
             const { next, via } = pendingLeave;
@@ -947,10 +984,13 @@ export function App() {
           // Review details only while Game Review shows exactly the position after the viewed ply.
           const m = mode === "analysis" && analysisReport ? analysisReport.moves[analysisPly - 1] : undefined;
           const showing = m && viewGame.fen() === m.fenAfter;
+          // While a live game is in progress grades and engine data stay out of the coach's context.
+          const open = showing && !helpLocked;
           return {
             moveNumber: m ? m.moveNumber : undefined,
-            playedMove: showing ? { san: m.san, grade: m.grade, eval: m.evalAfter, explanation: m.explanation } : undefined,
-            engineMove: showing ? { san: m.bestMoveSan, eval: m.evalBefore } : undefined,
+            reviewSan: showing ? m.san : undefined,
+            playedMove: open ? { san: m.san, grade: m.grade, eval: m.evalAfter, explanation: m.explanation } : undefined,
+            engineMove: open ? { san: m.bestMoveSan, eval: m.evalBefore } : undefined,
             weaknesses: loadPlan()?.focus.map((f) => `${f.title} — ${f.evidence}`) ?? [],
           };
         }}

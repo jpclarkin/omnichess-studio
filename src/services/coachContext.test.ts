@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   coachContextLocked,
+  coachThreadKey,
+  coachThreadTitle,
+  describeReviewMove,
   describeCoachContext,
   selectCoachContext,
   type CoachContextInputs,
@@ -51,5 +54,39 @@ describe("finished-game label", () => {
   it("leaves other contexts alone when a game is over", () => {
     expect(describeCoachContext(selectCoachContext("puzzles", inputs({ gameOver: true })))).toMatch(/^Puzzle:/);
     expect(describeCoachContext(selectCoachContext("analysis", inputs({ gameOver: true })))).toMatch(/^Game Review:/);
+  });
+});
+
+describe("review move label (lock)", () => {
+  const extras = { moveNumber: 2, playedMove: { san: "Nc6", grade: "best" }, engineMove: { san: "Nc6" } };
+  it("names only the move while locked", () => {
+    expect(describeReviewMove(extras, true)).toBe("Reviewing Move 2: Nc6");
+  });
+  it("includes grade and engine move when unlocked", () => {
+    expect(describeReviewMove(extras, false)).toBe("Reviewing Move 2: Nc6 (best) vs Nc6★");
+  });
+  it("shows just the move when only reviewSan is given", () => {
+    expect(describeReviewMove({ moveNumber: 2, reviewSan: "Nc6" }, true)).toBe("Reviewing Move 2: Nc6");
+  });
+  it("is null with no played move", () => {
+    expect(describeReviewMove({}, false)).toBeNull();
+  });
+});
+
+describe("puzzle labels and threads", () => {
+  const labeled = { ...board, label: "Endgame · Short" };
+  it("labels a puzzle with its theme and title", () => {
+    const c = selectCoachContext("puzzles", inputs({ published: { puzzles: labeled } }));
+    expect(describeCoachContext(c)).toBe("Puzzle: Endgame · Short (White to move)");
+  });
+  it("gives each context its own thread key and title", () => {
+    const p = selectCoachContext("puzzles", inputs({ published: { puzzles: labeled } }));
+    const g = selectCoachContext("vs-computer", inputs({ gameOver: true }));
+    const g2 = selectCoachContext("vs-computer", inputs());
+    expect(coachThreadKey(p)).not.toBe(coachThreadKey(g));
+    expect(coachThreadKey(g)).not.toBe(coachThreadKey(g2));
+    expect(coachThreadTitle(p)).toBe("Puzzle: Endgame · Short");
+    expect(coachThreadTitle(g)).toBe("Finished game");
+    expect(coachThreadKey(null)).toBe("none");
   });
 });

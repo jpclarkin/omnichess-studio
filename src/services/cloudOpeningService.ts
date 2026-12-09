@@ -181,8 +181,8 @@ export function bookErrorMessage(reason: BookErrorReason, source: BookDatabase):
   switch (reason) {
     case "needs-token":
       return source === "lichess"
-        ? "The Lichess games book needs a Lichess token. Add one in Settings (Sync) to load it."
-        : "Lichess now requires a token for the opening explorer. Add a Lichess token in Settings (Sync) to load the masters book.";
+        ? "The Lichess games book needs a Lichess token. Add one under My Improvement, Accounts, to load it."
+        : "Lichess now requires a token for the opening explorer. Add a Lichess token under My Improvement, Accounts, to load the masters book.";
     case "rate-limited":
       return "Lichess is rate-limiting the opening explorer. Try again in about a minute.";
     case "offline":

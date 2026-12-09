@@ -7,7 +7,7 @@ import {
   type OpenSourceModelId,
   DEFAULT_GROQ_MODEL,
 } from "../services/aiCoachService";
-import { coachContextLocked, describeCoachContext, type CoachContext } from "../services/coachContext";
+import { coachContextLocked, coachThreadKey, coachThreadTitle, describeCoachContext, describeReviewMove, type CoachContext } from "../services/coachContext";
 import { CoachMarkdown } from "./CoachMarkdown";
 import { COACH_PANEL_POSITION } from "./coachLayout";
 import { COACH_LOCKED_MESSAGE } from "../engine/engineHelpLock";
@@ -32,7 +32,7 @@ interface AiCoachDrawerProps {
 }
 
 let messageCounter = 0;
-function makeMessage(sender: CoachMessage["sender"], rest: Pick<CoachMessage, "text" | "kind" | "positionNote">): CoachMessage {
+function makeMessage(sender: CoachMessage["sender"], rest: Pick<CoachMessage, "text" | "kind" | "positionNote" | "threadKey" | "threadTitle">): CoachMessage {
   messageCounter += 1;
   return {
     id: `${sender}-${messageCounter}`,
@@ -123,21 +123,27 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
     const text = (queryToSend || inputQuery).trim();
     if (!text || isThinking || locked) return;
 
-    const userMsg = makeMessage("user", { text });
+    const asked = getBoard();
+    const threadKey = coachThreadKey(asked);
+    const threadTitle = coachThreadTitle(asked);
+    const userMsg = makeMessage("user", { text, threadKey, threadTitle });
 
     setMessages((prev) => [...prev, userMsg]);
     if (!queryToSend) setInputQuery("");
     setIsThinking(true);
 
     try {
-      const asked = getBoard();
-      const response = await aiCoachService.askCoach(text, messages, asked, asked ? getExtras() : {});
+      // Only this context's earlier turns are history; other tabs' answers are not about this board.
+      const history = messages.filter((m) => !m.threadKey || m.threadKey === threadKey);
+      const response = await aiCoachService.askCoach(text, history, asked, asked ? getExtras() : {});
       // The board may have changed while the engine was thinking; the answer is for the position it was asked about.
       const now = getBoard();
       const changed = (now?.fen ?? null) !== (asked?.fen ?? null);
       const coachMsg = makeMessage("coach", {
         text: response.text,
         kind: response.kind,
+        threadKey,
+        threadTitle,
         positionNote: describeCoachContext(asked) + (changed ? " (the board has changed since)" : ""),
       });
       setMessages((prev) => [...prev, coachMsg]);
@@ -342,9 +348,7 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
           <div className="flex items-center gap-2 truncate min-w-0">
             <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0 animate-pulse" />
             <span className="font-medium text-slate-300 truncate">
-              {board && extras.playedMove
-                ? `Reviewing Move ${extras.moveNumber}: ${extras.playedMove.san} (${extras.playedMove.grade}) vs ${extras.engineMove?.san}★`
-                : describeCoachContext(board)}
+              {(board && describeReviewMove(extras, gameLocked)) || describeCoachContext(board)}
             </span>
           </div>
 
@@ -365,13 +369,20 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
           <>
         {/* Message Thread */}
         <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 space-y-3.5">
-          {messages.map((msg) => (
+          {messages.map((msg, i) => (
+            <React.Fragment key={msg.id}>
+            {msg.threadKey && msg.threadKey !== messages[i - 1]?.threadKey && (
+              <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-wide text-slate-500" role="separator" aria-label={msg.threadTitle}>
+                <span className="h-px flex-1 bg-[#2d3446]" />
+                <span className="truncate max-w-[70%]">{msg.threadTitle}</span>
+                <span className="h-px flex-1 bg-[#2d3446]" />
+              </div>
+            )}
             <div
-              key={msg.id}
               className={`flex flex-col ${msg.sender === "user" ? "items-end" : "items-start"}`}
             >
               <div
-                className={`max-w-[88%] rounded-2xl px-4 py-3 text-xs leading-relaxed ${
+                className={`max-w-[88%] rounded-2xl px-4 py-3 text-xs leading-relaxed [overflow-wrap:anywhere] min-w-0 ${
                   msg.sender === "user"
                     ? "bg-emerald-800 text-white rounded-br-none shadow"
                     : "bg-[#1d212d] text-slate-200 border border-[#2d3446] rounded-bl-none shadow-md"
@@ -385,6 +396,7 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
                 {msg.kind === "template" ? " · template" : ""}
               </span>
             </div>
+            </React.Fragment>
           ))}
 
           {isThinking && (

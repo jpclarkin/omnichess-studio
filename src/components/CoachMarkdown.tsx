@@ -7,7 +7,7 @@ function renderInline(nodes: Inline[]): React.ReactNode {
       case "text":
         return <React.Fragment key={i}>{n.text}</React.Fragment>;
       case "code":
-        return <code key={i} className="font-mono bg-black/30 px-1 rounded text-emerald-200">{n.text}</code>;
+        return <code key={i} className="font-mono bg-black/30 px-1 rounded text-emerald-200 break-all">{n.text}</code>;
       case "bold":
         return <strong key={i} className="font-semibold text-white">{renderInline(n.children)}</strong>;
       case "italic":
@@ -18,7 +18,7 @@ function renderInline(nodes: Inline[]): React.ReactNode {
 
 /** Renders coach text as React elements (never as HTML). */
 export const CoachMarkdown: React.FC<{ text: string }> = ({ text }) => (
-  <div className="space-y-2 font-sans">
+  <div className="space-y-2 font-sans [overflow-wrap:anywhere]">
     {parseMarkdown(text).map((b, i) => {
       if (b.type === "heading") {
         return (

@@ -29,3 +29,36 @@ export function scrollChildIntoContainer(container: HTMLElement, child: HTMLElem
   const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   container.scrollTo({ top: next, behavior: reduce ? "auto" : "smooth" });
 }
+
+/**
+ * Horizontal equivalent of `scrollTopToReveal`, for a one-row scrolling tab strip. All rects are
+ * viewport-relative (left/right). `padding` keeps a revealed child clear of the container edges so it
+ * is not clipped by an edge fade. A child wider than the usable area is aligned to the left edge.
+ */
+export function scrollLeftToReveal(
+  containerLeft: number,
+  containerRight: number,
+  childLeft: number,
+  childRight: number,
+  currentScrollLeft: number,
+  padding = 0,
+): number {
+  const left = containerLeft + padding;
+  const right = containerRight - padding;
+  if (childLeft < left) return Math.max(0, currentScrollLeft - (left - childLeft));
+  if (childRight > right) {
+    const delta = Math.min(childRight - right, childLeft - left);
+    return currentScrollLeft + delta;
+  }
+  return currentScrollLeft;
+}
+
+/** Scroll only `container` horizontally so `child` is fully visible. Never scrolls the page. */
+export function scrollChildIntoContainerX(container: HTMLElement, child: HTMLElement, padding = 24, instant = false): void {
+  const c = container.getBoundingClientRect();
+  const r = child.getBoundingClientRect();
+  const next = scrollLeftToReveal(c.left, c.right, r.left, r.right, container.scrollLeft, padding);
+  if (next === container.scrollLeft) return;
+  const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  container.scrollTo({ left: next, behavior: reduce || instant ? "auto" : "smooth" });
+}

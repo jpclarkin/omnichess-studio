@@ -124,7 +124,7 @@ export const GameControls: React.FC<GameControlsProps> = ({
           onClick={() => setConfirmingResign(true)}
           disabled={isGameOver}
           title="Resign Current Game"
-          className="flex flex-col items-center justify-center p-2 rounded hover:bg-red-950/40 text-red-400 hover:text-red-300 transition cursor-pointer"
+          className="flex flex-col items-center justify-center p-2 rounded hover:bg-red-950/40 text-red-400 hover:text-red-300 disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-red-400 transition cursor-pointer"
         >
           <Flag className="w-3.5 h-3.5 mb-0.5" />
           <span className="text-[10px] font-medium">Resign</span>
@@ -210,6 +210,10 @@ interface BoardClockProps {
   bot?: BotProfile | null;
   playerColor?: "w" | "b";
   isGameOver: boolean;
+  /** Review: override the side labels (real usernames, "Stockfish"). */
+  labels?: { w: { name: string; sub: string }; b: { name: string; sub: string } } | null;
+  /** Review of a stored game: no clock to show. */
+  hideClock?: boolean;
 }
 
 /** Compact name + clock strip shown directly above (opponent) / below (player) the board on narrow
@@ -223,13 +227,15 @@ export const BoardClock: React.FC<BoardClockProps> = ({
   bot,
   playerColor = "w",
   isGameOver,
+  labels,
+  hideClock,
 }) => {
   const sides = cardSides(playerColor);
   const color = position === "top" ? sides.top : sides.bottom;
   const time = color === "w" ? whiteTime : blackTime;
   const active = turn === color && isClockActive && !isGameOver;
-  const name = position === "top" ? (bot ? bot.name : "Player 2") : "Player";
-  const sub = position === "top" && bot ? bot.level : color === "w" ? "White" : "Black";
+  const name = labels ? labels[color].name : position === "top" ? (bot ? bot.name : "Player 2") : "Player";
+  const sub = labels ? labels[color].sub : position === "top" && bot ? bot.level : color === "w" ? "White" : "Black";
   const text = formatClock(time);
   return (
     <div className="lg:hidden w-full max-w-[var(--board-size)] flex items-center justify-between bg-[#11131a] px-3 py-1 rounded-lg border border-[#232733] my-1">
@@ -242,6 +248,7 @@ export const BoardClock: React.FC<BoardClockProps> = ({
         <span className="font-semibold text-white truncate">{name}</span>
         <span className="text-[11px] text-slate-400 truncate">{sub}</span>
       </div>
+      {!hideClock && (
       <div
         className={`px-2.5 py-0.5 rounded-lg font-mono font-bold text-sm border transition-all ${
           active
@@ -253,6 +260,7 @@ export const BoardClock: React.FC<BoardClockProps> = ({
       >
         {text}
       </div>
+      )}
     </div>
   );
 };
