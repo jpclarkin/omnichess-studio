@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
+import { scrollChildIntoContainer } from "../services/scrollIntoContainer";
 import type { GameAnalysisReport, AnalyzedMove, EngineCandidateLine } from "../types/chess";
 import { displayGrade, type DisplayGrade } from "../engine/gradeDisplay";
 import { stockfishService } from "../engine/stockfishService";
@@ -199,9 +200,8 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   useEffect(() => {
     if (moveListRef.current) {
       const activeEl = moveListRef.current.querySelector("[data-active='true']");
-      if (activeEl) {
-        activeEl.scrollIntoView({ block: "nearest", behavior: "smooth" });
-      }
+      // Scroll only the move list, never the page (scrollIntoView would also scroll the page and push the board off-screen on phones).
+      if (activeEl instanceof HTMLElement) scrollChildIntoContainer(moveListRef.current, activeEl);
     }
   }, [selectedPly]);
 

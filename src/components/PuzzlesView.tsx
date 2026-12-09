@@ -287,6 +287,14 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
   if (hintSquares.from) hintStyles[hintSquares.from] = "ring-4 ring-inset ring-amber-400 bg-amber-400/40";
   if (hintSquares.to) hintStyles[hintSquares.to] = "ring-4 ring-inset ring-sky-400 bg-sky-400/40";
 
+  // After a hint highlights a square, bring the board into view if the page was scrolled away (no-op when visible).
+  const boardColRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (hintTier === 0) return;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    boardColRef.current?.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+  }, [hintTier]);
+
   const handleHint = () => {
     setHintUsed(true);
     setHintTier((t) => nextHintTier(t));
@@ -303,7 +311,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 w-full max-w-6xl mx-auto items-start overflow-x-clip">
       {/* Chessboard Column */}
-      <div className="lg:col-span-7 flex flex-col items-center">
+      <div ref={boardColRef} className="lg:col-span-7 flex flex-col items-center">
         <Chessboard
           game={refutation?.game ?? game}
           onMove={handlePlayerMove}
