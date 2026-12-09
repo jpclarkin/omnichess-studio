@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import type { MoveGrade } from "../types/chess";
+import { gradeForDisplay } from "../engine/engineHelpLock";
 
 export interface MoveHistoryItem {
   ply: number;
@@ -13,12 +14,15 @@ interface MoveHistoryProps {
   moves: MoveHistoryItem[];
   currentPly: number;
   onSelectPly: (ply: number) => void;
+  /** Hide grade badges (engine help is locked during a live game). */
+  hideGrades?: boolean;
 }
 
 export const MoveHistory: React.FC<MoveHistoryProps> = ({
   moves,
   currentPly,
   onSelectPly,
+  hideGrades = false,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -94,7 +98,7 @@ export const MoveHistory: React.FC<MoveHistoryProps> = ({
                 }`}
               >
                 <span>{row.white?.san}</span>
-                {row.white && renderBadge(row.white.grade)}
+                {row.white && renderBadge(gradeForDisplay(row.white.grade, hideGrades))}
               </div>
 
               <div
@@ -106,7 +110,7 @@ export const MoveHistory: React.FC<MoveHistoryProps> = ({
                 }`}
               >
                 <span>{row.black?.san || ""}</span>
-                {row.black && renderBadge(row.black.grade)}
+                {row.black && renderBadge(gradeForDisplay(row.black.grade, hideGrades))}
               </div>
             </div>
           ))}

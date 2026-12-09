@@ -31,3 +31,11 @@ export function engineHelpLocked(state: EngineHelpState): boolean {
 
 export const COACH_LOCKED_MESSAGE =
   "The AI Coach can name engine moves, so it follows the same lock as engine help. It unlocks when the game ends, or you can resign or start a new game.";
+
+/**
+ * Move classifications (grade badges, stars, labels) are engine judgments, so they follow the
+ * engine-help lock. Pass the result of `engineHelpLocked`; returns undefined while locked.
+ */
+export function gradeForDisplay<G>(grade: G | undefined, locked: boolean): G | undefined {
+  return locked ? undefined : grade;
+}

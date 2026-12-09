@@ -540,13 +540,15 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
               </span>
               <h4 className="text-sm font-bold text-white flex items-center gap-2 font-mono">
                 <span>{selectedMove.san}</span>
-                <span
-                  className={`text-[10px] px-1.5 py-0.2 rounded border font-semibold uppercase ${
-                    gradeInfo[displayGrade(selectedMove)]?.badgeClass || "bg-slate-800 text-slate-300"
-                  }`}
-                >
-                  {gradeInfo[displayGrade(selectedMove)]?.glyph} {gradeInfo[displayGrade(selectedMove)]?.label}
-                </span>
+                {!locked && (
+                  <span
+                    className={`text-[10px] px-1.5 py-0.2 rounded border font-semibold uppercase ${
+                      gradeInfo[displayGrade(selectedMove)]?.badgeClass || "bg-slate-800 text-slate-300"
+                    }`}
+                  >
+                    {gradeInfo[displayGrade(selectedMove)]?.glyph} {gradeInfo[displayGrade(selectedMove)]?.label}
+                  </span>
+                )}
               </h4>
             </div>
 
@@ -1034,7 +1036,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                   }`}
                 >
                   <span>{row.white?.san}</span>
-                  {row.white && (
+                  {row.white && !locked && (
                     <span
                       className={`text-[9px] px-1 py-0.2 rounded font-mono font-bold ${
                         gradeInfo[displayGrade(row.white)]?.badgeClass || ""
@@ -1060,7 +1062,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                   }`}
                 >
                   <span>{row.black?.san || ""}</span>
-                  {row.black && (
+                  {row.black && !locked && (
                     <span
                       className={`text-[9px] px-1 py-0.2 rounded font-mono font-bold ${
                         gradeInfo[displayGrade(row.black)]?.badgeClass || ""

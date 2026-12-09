@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { engineHelpLocked } from "./engineHelpLock";
+import { engineHelpLocked, gradeForDisplay } from "./engineHelpLock";
 
 describe("engineHelpLocked", () => {
   it("locks a live vs-computer game in progress", () => {
@@ -24,5 +24,14 @@ describe("engineHelpLocked", () => {
   });
   it("does not lock non-game modes", () => {
     expect(engineHelpLocked({ liveMode: "puzzles", gameOver: false, openedForReview: false })).toBe(false);
+  });
+});
+
+describe("gradeForDisplay", () => {
+  it("hides grades while locked and keeps them otherwise", () => {
+    expect(gradeForDisplay("inaccuracy", true)).toBeUndefined();
+    expect(gradeForDisplay("best", true)).toBeUndefined();
+    expect(gradeForDisplay("inaccuracy", false)).toBe("inaccuracy");
+    expect(gradeForDisplay(undefined, false)).toBeUndefined();
   });
 });
