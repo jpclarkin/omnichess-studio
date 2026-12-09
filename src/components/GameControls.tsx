@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { RotateCw, Flag, Handshake, Undo2, Volume2, VolumeX, BarChart2, PlusCircle, Cpu, User } from "lucide-react";
 import type { BotProfile } from "../types/chess";
-import { cardSides } from "../services/clock";
+import { cardSides, formatClock } from "../services/clock";
 import { LeaveGameDialog } from "./LeaveGameDialog";
 import { resignConfirmCopy } from "./resignConfirm";
 
@@ -45,12 +45,7 @@ export const GameControls: React.FC<GameControlsProps> = ({
   const [confirmingResign, setConfirmingResign] = useState(false);
   const resignCopy = resignConfirmCopy(playerColor);
 
-  const formatTime = (seconds: number) => {
-    if (seconds <= 0) return "0:00";
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins}:${secs < 10 ? "0" : ""}${secs}`;
-  };
+  const formatTime = formatClock;
 
   // Cards are bound to a color: top = opponent, bottom = player.
   const sides = cardSides(playerColor);
@@ -235,9 +230,7 @@ export const BoardClock: React.FC<BoardClockProps> = ({
   const active = turn === color && isClockActive && !isGameOver;
   const name = position === "top" ? (bot ? bot.name : "Player 2") : "Player";
   const sub = position === "top" && bot ? bot.level : color === "w" ? "White" : "Black";
-  const mins = Math.floor(Math.max(0, time) / 60);
-  const secs = Math.max(0, time) % 60;
-  const text = time <= 0 ? "0:00" : `${mins}:${secs < 10 ? "0" : ""}${secs}`;
+  const text = formatClock(time);
   return (
     <div className="lg:hidden w-full max-w-[var(--board-size)] flex items-center justify-between bg-[#11131a] px-3 py-1 rounded-lg border border-[#232733] my-1">
       <div className="flex items-center gap-2 min-w-0 text-xs">

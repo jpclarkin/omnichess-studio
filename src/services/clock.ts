@@ -23,6 +23,25 @@ export function tickClock(clocks: Clocks, side: Side): { clocks: Clocks; flagged
   return { clocks: { ...clocks, [side]: t.seconds }, flagged: t.flagged ? side : null };
 }
 
+/**
+ * Charge `elapsedSec` of real (sub-second) thinking time to `side`. Clocks are kept as fractional
+ * seconds so a fast engine move still costs its true time; `flagged` is the side that hit zero.
+ */
+export function chargeElapsed(clocks: Clocks, side: Side, elapsedSec: number): { clocks: Clocks; flagged: Side | null } {
+  const spent = Number.isFinite(elapsedSec) && elapsedSec > 0 ? elapsedSec : 0;
+  const next = Math.max(0, clocks[side] - spent);
+  return { clocks: { ...clocks, [side]: next }, flagged: next <= 0 ? side : null };
+}
+
+/** Display text: M:SS (floored, so any spent time shows), and M:SS.t tenths under ten seconds. */
+export function formatClock(seconds: number): string {
+  if (!(seconds > 0)) return "0:00";
+  if (seconds < 10) return `0:0${(Math.floor(seconds * 10) / 10).toFixed(1)}`;
+  const whole = Math.floor(seconds);
+  const secs = whole % 60;
+  return `${Math.floor(whole / 60)}:${secs < 10 ? "0" : ""}${secs}`;
+}
+
 /** Increment goes to the side that just moved. */
 export function applyIncrement(clocks: Clocks, mover: Side, increment: number): Clocks {
   return increment > 0 ? { ...clocks, [mover]: clocks[mover] + increment } : clocks;
