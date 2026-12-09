@@ -26,7 +26,7 @@ import { cloudSync } from "./services/cloudSync";
 import { getRatingOffsets, offsetKey, type RatingOffset } from "./services/ratingOffset";
 import { syncService } from "./services/syncService";
 import { loadPlan } from "./services/coachPlan";
-import { cloneWithHistory, takeBack, takebackPlies } from "./engine/takeback";
+import { canTakeBack, cloneWithHistory, takeBack, takebackPlies } from "./engine/takeback";
 import { detectOpening } from "./data/openings";
 import { useEcoTableReady } from "./data/useEcoTableReady";
 import { coachBoards, selectCoachContext, snapshotOf } from "./services/coachContext";
@@ -468,7 +468,15 @@ export function App() {
   const handleRetryBlunder = (blunder: AnalyzedMove) => {
     const retryGame = new Chess();
     retryGame.load(blunder.fenBefore);
+    // The position starts from a FEN, so its history is empty by design: reset everything that
+    // described the previous game, the way handleStartGame does.
+    setStoredGameId(null);
     setGame(retryGame);
+    setMoves([]);
+    setCurrentPly(0);
+    setAnalysisReport(null);
+    setAnalysisPly(0);
+    setEvalScore(0);
     clockSnapsRef.current = {};
     setReviewView(null);
     setMode("vs-computer");
@@ -477,6 +485,9 @@ export function App() {
     setLastMove(null);
     setPlayerColor(blunder.color);
     setIsFlipped(blunder.color === "b");
+    setWhiteTime(timeControl.minutes * 60);
+    setBlackTime(timeControl.minutes * 60);
+    setIsClockActive(false);
   };
 
   // Preview Engine Continuation on Board (single move or line)
@@ -799,7 +810,7 @@ export function App() {
                     onAnalyzeGame={() => {
                       if (guardLeave("analysis", "review-button")) handleRunAnalysis();
                     }}
-                    canTakeback={moves.length > 0}
+                    canTakeback={moves.length > 0 && canTakeBack(game)}
                     isGameOver={!!gameOverReason}
                   />
 
