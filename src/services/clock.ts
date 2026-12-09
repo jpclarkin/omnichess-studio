@@ -38,3 +38,45 @@ export function flagMessage(flagged: Side): string {
 export function cardSides(playerColor: Side): { top: Side; bottom: Side } {
   return { top: playerColor === "w" ? "b" : "w", bottom: playerColor };
 }
+
+/**
+ * Clock values keyed by how many plies had been played when they were true:
+ * `snaps[n]` = both clocks right after ply n was played (increment included), and
+ * `snaps[0]` = the clocks before the first move. Missing keys mean "unknown".
+ */
+export type ClockSnapshots = Readonly<Record<number, Clocks>>;
+
+/**
+ * Record the clocks after a move. `plyAfter` is the ply count once the move is on the board,
+ * `clocksNow` the clocks at the moment it was made (before the increment), `mover` the side that
+ * moved. The first move also records the pre-move clocks as `snaps[0]`. Any entry at or beyond
+ * `plyAfter` is replaced, so a stale future can never survive a takeback-then-replay.
+ */
+export function recordMoveClocks(
+  snaps: ClockSnapshots,
+  plyAfter: number,
+  clocksNow: Clocks,
+  mover: Side,
+  increment: number,
+): ClockSnapshots {
+  const next: Record<number, Clocks> = {};
+  for (const [k, v] of Object.entries(snaps)) if (Number(k) < plyAfter) next[Number(k)] = v;
+  if (plyAfter === 1 && !next[0]) next[0] = clocksNow;
+  next[plyAfter] = applyIncrement(clocksNow, mover, increment);
+  return next;
+}
+
+/**
+ * After a takeback leaves `plyAfter` plies on the board: the clocks to restore (the values from
+ * when that position was first reached, so thinking time spent on the undone plies is NOT
+ * refunded beyond that), or null when no snapshot exists (leave the clocks alone), plus the
+ * snapshots that are still valid.
+ */
+export function restoreClocksAfterTakeback(
+  snaps: ClockSnapshots,
+  plyAfter: number,
+): { clocks: Clocks | null; snaps: ClockSnapshots } {
+  const kept: Record<number, Clocks> = {};
+  for (const [k, v] of Object.entries(snaps)) if (Number(k) <= plyAfter) kept[Number(k)] = v;
+  return { clocks: kept[plyAfter] ?? null, snaps: kept };
+}
