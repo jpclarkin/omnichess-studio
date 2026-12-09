@@ -76,7 +76,7 @@ export const RepertoireImport: React.FC<ImportProps> = ({ color, saved, parsed, 
             placeholder={'[Event "Ruy Lopez"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 (3... Nf6 4. O-O) 4. Ba4 *'}
             className="w-full bg-[#0d0f17] text-slate-200 text-[11px] font-mono p-2 rounded-lg border border-[#2e3444] focus:outline-none focus:border-violet-500 resize-y"
           />
-          {/* Fixed-height status area: messages come and go inside it, so the Save button never moves. */}
+          {/* One reserved line for the summary; problem lines expand below it, never moving the controls above. */}
           <div aria-live="polite" className="flex flex-col gap-1">
             <p className="h-4 text-[10px] leading-4 text-slate-400 truncate">
               {preview
@@ -85,7 +85,7 @@ export const RepertoireImport: React.FC<ImportProps> = ({ color, saved, parsed, 
                   }.`
                 : ""}
             </p>
-            <div className="h-20 overflow-y-auto">
+            <div className="max-h-24 overflow-y-auto">
               {preview && preview.errors.length > 0 && (
                 <ul className="text-[10px] text-amber-300 list-disc pl-4">
                   {preview.errors.map((e, i) => (
@@ -98,7 +98,7 @@ export const RepertoireImport: React.FC<ImportProps> = ({ color, saved, parsed, 
               )}
             </div>
           </div>
-          <div role="alert" className="h-8 overflow-y-auto">
+          <div role="alert">
             {error ? (
               <p className="text-[11px] text-rose-400">{error}</p>
             ) : (

@@ -666,8 +666,8 @@ export function App() {
 
         {/* Game Terminated Notice: only where the finished game's board is on screen */}
         {gameOverReason && (mode === "vs-computer" || mode === "pass-play" || mode === "analysis") && (
-          <div className="mb-4 bg-[#151822] border border-[#2b3142] p-4 rounded-xl shadow-lg flex items-center justify-between">
-            <div className="flex items-center gap-3">
+          <div className="fixed bottom-3 inset-x-3 sm:inset-x-6 z-40 mx-auto max-w-3xl bg-[#151822] border border-[#2b3142] p-4 rounded-xl shadow-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
               <div className="w-8 h-8 rounded-lg bg-[#212634] border border-[#30384c] flex items-center justify-center">
                 <Flag className="w-4 h-4 text-emerald-400" />
               </div>
@@ -676,7 +676,7 @@ export function App() {
                 <p className="text-xs text-slate-300">{gameOverReason}</p>
               </div>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button
                 onClick={() => setIsNewGameModalOpen(true)}
                 className="px-3 py-1.5 bg-[#212634] hover:bg-[#2b3245] text-slate-200 text-xs font-semibold rounded-lg border border-[#30384c] transition shadow cursor-pointer flex items-center gap-1.5"
