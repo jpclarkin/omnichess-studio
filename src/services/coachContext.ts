@@ -21,6 +21,8 @@ export interface CoachContext {
   /** Side shown at the bottom of the board. */
   orientation: "w" | "b";
   source: CoachBoardSource;
+  /** The live game has ended (resigned, mated, timed out, drawn). Only set for the live-game source. */
+  gameOver?: boolean;
 }
 
 /** What a tab publishes about its own board. */
@@ -43,6 +45,8 @@ export interface CoachContextInputs {
   /** The board Game Review is showing (viewed ply or engine preview). */
   review: BoardSnapshot;
   isFlipped: boolean;
+  /** The live game has ended. */
+  gameOver?: boolean;
   /** Boards published by tabs that keep their own state, keyed by tab id. */
   published: Partial<Record<GameMode, PublishedBoard>>;
   /** Opening lookup for a move list; injected so this stays pure and testable. */
@@ -76,7 +80,7 @@ export function selectCoachContext(tab: GameMode, inputs: CoachContextInputs): C
   switch (tab) {
     case "vs-computer":
     case "pass-play":
-      return { tab, fen: inputs.live.fen, movesSan: inputs.live.movesSan, orientation: flip, source: "live-game", ...named(inputs.live.movesSan) };
+      return { tab, fen: inputs.live.fen, movesSan: inputs.live.movesSan, orientation: flip, source: "live-game", ...(inputs.gameOver ? { gameOver: true } : {}), ...named(inputs.live.movesSan) };
     case "analysis":
       return { tab, fen: inputs.review.fen, movesSan: inputs.review.movesSan, orientation: flip, source: "game-review", ...named(inputs.review.movesSan) };
     case "openings": {
@@ -101,12 +105,22 @@ const SOURCE_LABEL: Record<CoachBoardSource, string> = {
   drill: "Drill",
 };
 
+/**
+ * Whether the engine-help lock applies to this coach context. `helpLocked` is the app-wide rule
+ * (a live game is in progress); it only bites when the coach is looking at the live game's board:
+ * the Play tab, or Game Review of that same game. Tactics, Explorer, drills, or no board: never.
+ */
+export function coachContextLocked(ctx: CoachContext | null, helpLocked = true): boolean {
+  if (!helpLocked || !ctx) return false;
+  return ctx.source === "live-game" || ctx.source === "game-review";
+}
+
 /** Header text for the drawer. */
 export function describeCoachContext(ctx: CoachContext | null, label?: string): string {
   if (!ctx) return "No board on this tab. General questions only.";
   const side = ctx.fen.split(" ")[1] === "b" ? "Black" : "White";
   const name = label ?? ctx.openingName ?? (ctx.movesSan.length === 0 ? "starting position" : "current position");
-  return `${SOURCE_LABEL[ctx.source]}: ${name} (${side} to move)`;
+  return `${ctx.source === "live-game" && ctx.gameOver ? "Finished game" : SOURCE_LABEL[ctx.source]}: ${name} (${side} to move)`;
 }
 
 /** Registry where tabs with their own board publish it. Module-level on purpose: App never mirrors it into state. */
