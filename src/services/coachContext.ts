@@ -23,6 +23,8 @@ export interface CoachContext {
   source: CoachBoardSource;
   /** The live game has ended (resigned, mated, timed out, drawn). Only set for the live-game source. */
   gameOver?: boolean;
+  /** Puzzle or drill title for the header, e.g. "Endgame · Short". */
+  label?: string;
 }
 
 /** What a tab publishes about its own board. */
@@ -92,7 +94,7 @@ export function selectCoachContext(tab: GameMode, inputs: CoachContextInputs): C
     case "training": {
       const b = inputs.published[tab];
       if (!b) return null;
-      return { tab, fen: b.fen, movesSan: b.movesSan, orientation: b.orientation, source: tab === "puzzles" ? "puzzle" : "drill" };
+      return { tab, fen: b.fen, movesSan: b.movesSan, orientation: b.orientation, source: tab === "puzzles" ? "puzzle" : "drill", ...(b.label ? { label: b.label } : {}) };
     }
   }
 }
@@ -119,8 +121,35 @@ export function coachContextLocked(ctx: CoachContext | null, helpLocked = true):
 export function describeCoachContext(ctx: CoachContext | null, label?: string): string {
   if (!ctx) return "No board on this tab. General questions only.";
   const side = ctx.fen.split(" ")[1] === "b" ? "Black" : "White";
-  const name = label ?? ctx.openingName ?? (ctx.movesSan.length === 0 ? "starting position" : "current position");
+  const name = label ?? ctx.label ?? ctx.openingName ?? (ctx.movesSan.length === 0 ? "starting position" : "current position");
   return `${ctx.source === "live-game" && ctx.gameOver ? "Finished game" : SOURCE_LABEL[ctx.source]}: ${name} (${side} to move)`;
+}
+
+/** Stable id of a coach context, so each tab/board source (and puzzle or drill) gets its own thread. */
+export function coachThreadKey(ctx: CoachContext | null): string {
+  if (!ctx) return "none";
+  return `${ctx.tab}:${ctx.source}${ctx.source === "live-game" && ctx.gameOver ? ":over" : ""}${ctx.label ? `:${ctx.label}` : ""}`;
+}
+
+/** Short divider title for a thread (the header without the side to move). */
+export function coachThreadTitle(ctx: CoachContext | null): string {
+  if (!ctx) return "General questions";
+  const kind = ctx.source === "live-game" && ctx.gameOver ? "Finished game" : SOURCE_LABEL[ctx.source];
+  return ctx.label ? `${kind}: ${ctx.label}` : kind;
+}
+
+/**
+ * Context-bar text while Game Review is on a graded move. While engine help is locked only the move
+ * is named: the grade and the engine's best move would give the engine's judgment away.
+ */
+export function describeReviewMove(
+  extras: { moveNumber?: number; reviewSan?: string; playedMove?: { san: string; grade?: string }; engineMove?: { san: string } },
+  locked: boolean
+): string | null {
+  const san = extras.playedMove?.san ?? extras.reviewSan;
+  if (!san) return null;
+  const head = `Reviewing Move ${extras.moveNumber}: ${san}`;
+  return locked || !extras.playedMove ? head : `${head} (${extras.playedMove.grade}) vs ${extras.engineMove?.san}★`;
 }
 
 /** Registry where tabs with their own board publish it. Module-level on purpose: App never mirrors it into state. */

@@ -933,10 +933,13 @@ export function App() {
           // Review details only while Game Review shows exactly the position after the viewed ply.
           const m = mode === "analysis" && analysisReport ? analysisReport.moves[analysisPly - 1] : undefined;
           const showing = m && viewGame.fen() === m.fenAfter;
+          // While a live game is in progress grades and engine data stay out of the coach's context.
+          const open = showing && !helpLocked;
           return {
             moveNumber: m ? m.moveNumber : undefined,
-            playedMove: showing ? { san: m.san, grade: m.grade, eval: m.evalAfter, explanation: m.explanation } : undefined,
-            engineMove: showing ? { san: m.bestMoveSan, eval: m.evalBefore } : undefined,
+            reviewSan: showing ? m.san : undefined,
+            playedMove: open ? { san: m.san, grade: m.grade, eval: m.evalAfter, explanation: m.explanation } : undefined,
+            engineMove: open ? { san: m.bestMoveSan, eval: m.evalBefore } : undefined,
             weaknesses: loadPlan()?.focus.map((f) => `${f.title} — ${f.evidence}`) ?? [],
           };
         }}

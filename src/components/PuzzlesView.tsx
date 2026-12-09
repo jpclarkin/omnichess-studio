@@ -74,9 +74,10 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
   // Tell the AI Coach which position this tab is showing (cleared when the tab unmounts).
   const coachFen = game.fen();
   const coachFlipped = currentPuzzle?.turn === "b";
+  const coachLabel = currentPuzzle ? `${currentPuzzle.theme} · ${currentPuzzle.title}` : undefined;
   useEffect(
-    () => (currentPuzzle ? coachBoards.publish("puzzles", { fen: coachFen, movesSan: [], orientation: coachFlipped ? "b" : "w" }) : undefined),
-    [currentPuzzle, coachFen, coachFlipped]
+    () => (currentPuzzle ? coachBoards.publish("puzzles", { fen: coachFen, movesSan: [], orientation: coachFlipped ? "b" : "w", label: coachLabel }) : undefined),
+    [currentPuzzle, coachFen, coachFlipped, coachLabel]
   );
 
   const setupBoard = (puz: TacticalPuzzle) => {
