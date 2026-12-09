@@ -60,6 +60,9 @@ export interface OpeningStat {
   avgEvalAt12: number | null; // centipawns from your side
   openingAccuracy: number | null;
   sampleGameIds: string[];
+  /** Most recent game in this group (by endTime). */
+  latestGameId: string;
+  latestEndTime: number;
 }
 
 export interface RatingSeries {
@@ -305,12 +308,13 @@ export function computeInsights(games: GameRecord[], window = 100): Insights {
     const key = `${g.playerColor}|${family}`;
     if (!openingMap.has(key)) {
       openingMap.set(key, {
-        stat: { key, color: g.playerColor, name: family, eco: g.eco, games: 0, score: 0, avgEvalAt12: null, openingAccuracy: null, sampleGameIds: [] },
+        stat: { key, color: g.playerColor, name: family, eco: g.eco, games: 0, score: 0, avgEvalAt12: null, openingAccuracy: null, sampleGameIds: [], latestGameId: g.id, latestEndTime: g.endTime },
         evals: [], accs: [], scores: [],
       });
     }
     const o = openingMap.get(key)!;
     o.stat.games++;
+    if (g.endTime > o.stat.latestEndTime) { o.stat.latestEndTime = g.endTime; o.stat.latestGameId = g.id; }
     o.scores.push(scoreOf(g.outcome));
     if (o.stat.sampleGameIds.length < 5) o.stat.sampleGameIds.push(g.id);
     const at12 = a.moves.find((m) => m.ply === 24) ?? a.moves[a.moves.length - 1];

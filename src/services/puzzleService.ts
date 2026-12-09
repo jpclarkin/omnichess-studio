@@ -14,6 +14,19 @@ export interface PuzzleStats {
 }
 
 /** Success rate = solved / attempts (solved + failed). "—" until the first attempt. */
+export const MASTER_RATING_THRESHOLD = 2200;
+
+/** Describes the source game without calling non-master games "master" play. */
+export function describePuzzleGame(
+  white: { name: string; rating?: number },
+  black: { name: string; rating?: number },
+): string {
+  const matchup = `${white.name} (${white.rating ?? "?"}) vs ${black.name} (${black.rating ?? "?"})`;
+  const master =
+    (white.rating ?? 0) >= MASTER_RATING_THRESHOLD && (black.rating ?? 0) >= MASTER_RATING_THRESHOLD;
+  return `From Lichess match: ${matchup}. Find ${master ? "the master continuation" : "the engine's best continuation"}.`;
+}
+
 export function formatSuccessRate(stats: Pick<PuzzleStats, "solvedCount" | "failedCount">): string {
   const attempts = stats.solvedCount + stats.failedCount;
   if (attempts <= 0) return "—";
@@ -156,7 +169,7 @@ class PuzzleService {
 
       const gameDescription =
         whitePlayer && blackPlayer
-          ? `From Lichess match: ${whitePlayer.name} (${whitePlayer.rating}) vs ${blackPlayer.name} (${blackPlayer.rating}). Find the master continuation.`
+          ? describePuzzleGame(whitePlayer, blackPlayer)
           : `From Lichess rated tournament play. Solve the tactical combination.`;
 
       return {
