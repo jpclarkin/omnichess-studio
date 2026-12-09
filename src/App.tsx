@@ -52,6 +52,7 @@ export function App() {
   const [currentPly, setCurrentPly] = useState<number>(0);
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
   const [evalScore, setEvalScore] = useState<number>(0);
+  const [evalMate, setEvalMate] = useState<number | null>(null);
   const [showEvalBar, setShowEvalBar] = useState<boolean>(() => localStorage.getItem("omnichess.showEvalBar") !== "false");
   const toggleEvalBar = () =>
     setShowEvalBar((v) => {
@@ -144,7 +145,10 @@ export function App() {
     stockfishService
       .analyze(fen, { depth: 14 }, { priority: "high", key: "live-eval" })
       .then((r) => {
-        if (alive && r.source === "stockfish" && r.lines[0]) setEvalScore(scoreToDisplayCp(r.lines[0].score));
+        if (alive && r.source === "stockfish" && r.lines[0]) {
+          setEvalScore(scoreToDisplayCp(r.lines[0].score));
+          setEvalMate(r.lines[0].score.mate);
+        }
       })
       .catch((e) => {
         if (!(e instanceof EngineCancelled)) console.warn(e);
@@ -480,6 +484,7 @@ export function App() {
     setCurrentPly(0);
     setLastMove(null);
     setEvalScore(0);
+    setEvalMate(null);
     setGameOverReason(null);
     setAnalysisReport(null);
     setReviewView(null);
@@ -650,6 +655,7 @@ export function App() {
                 {showEvalBar && !(inReview && helpLocked) && (
                   <EvaluationBar
                     score={evalScore}
+                    mate={evalMate}
                     isFlipped={isFlipped}
                     isCheckmate={viewGame.isCheckmate()}
                     turn={viewGame.turn()}
