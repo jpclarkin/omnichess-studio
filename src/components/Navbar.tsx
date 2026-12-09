@@ -46,18 +46,18 @@ export const Navbar: React.FC<NavbarProps> = ({
   ];
 
   return (
-    <header className="w-full bg-[#11131a] border-b border-[#232733] sticky top-0 z-40 px-4 py-2.5">
+    <header className="w-full bg-[#11131a] border-b border-[#232733] sticky top-0 z-40 px-4 py-1.5 sm:py-2.5">
       <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         {/* Brand */}
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-[#1a1d27] border border-[#2f3547] flex items-center justify-center text-emerald-400 font-bold text-lg select-none">
+          <div className="hidden sm:flex w-8 h-8 rounded-lg bg-[#1a1d27] border border-[#2f3547] items-center justify-center text-emerald-400 font-bold text-lg select-none">
             ♞
           </div>
           <div>
             <div className="flex items-center gap-2">
               <span className="font-bold text-sm text-white tracking-widest uppercase">OMNICHESS</span>
               <span
-                className={`text-[10px] font-mono px-1.5 py-0.2 rounded font-semibold border ${
+                className={`hidden sm:inline text-[10px] font-mono px-1.5 py-0.2 rounded font-semibold border ${
                   engineError ? "text-amber-300 border-amber-600/60 bg-amber-950/60" : "text-emerald-300 border-emerald-600/60 bg-emerald-950/60"
                 }`}
                 title={engineError ? "Stockfish could not start in this browser" : "Engine used for analysis and bots"}
@@ -72,14 +72,18 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         {/* Navigation Tabs */}
-        <nav className="order-last xl:order-none w-full xl:w-auto flex flex-wrap items-center justify-center gap-1 bg-[#161821] p-1 rounded-lg border border-[#262a36]">
+        <nav
+          aria-label="Main"
+          className="order-last xl:order-none w-full xl:w-auto flex flex-nowrap overflow-x-auto xl:overflow-visible xl:flex-wrap items-center justify-start sm:justify-center gap-1 bg-[#161821] p-1 rounded-lg border border-[#262a36]"
+        >
           {modes.map((m) => {
             const isActive = currentMode === m.id;
             return (
               <button
                 key={m.id}
                 onClick={() => onSelectMode(m.id)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition whitespace-nowrap cursor-pointer ${
+                aria-current={isActive ? "page" : undefined}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition whitespace-nowrap shrink-0 cursor-pointer ${
                   isActive
                     ? "bg-[#222736] text-white border border-[#373e52] shadow-sm"
                     : "text-slate-400 hover:text-slate-200 hover:bg-[#1c1f2b]"
@@ -104,14 +108,15 @@ export const Navbar: React.FC<NavbarProps> = ({
               className="flex items-center gap-1.5 px-2.5 py-1.5 bg-emerald-950/70 hover:bg-emerald-900/80 text-emerald-300 hover:text-white rounded-lg border border-emerald-500/50 text-xs font-medium transition cursor-pointer shadow-sm"
             >
               <Bot className="w-3.5 h-3.5 text-emerald-400" />
-              <span>AI Coach</span>
+              <span className="hidden sm:inline">AI Coach</span>
             </button>
           )}
 
           {/* Board Theme */}
           <div className="flex items-center gap-1.5 bg-[#161821] px-2.5 py-1.5 rounded-lg border border-[#262a36]">
-            <Palette className="w-3.5 h-3.5 text-slate-400" />
+            <Palette className="hidden sm:block w-3.5 h-3.5 text-slate-400" />
             <select
+              aria-label="Board theme"
               value={theme}
               onChange={(e) => onChangeTheme(e.target.value as BoardTheme)}
               className="bg-transparent text-xs text-slate-300 font-medium focus:outline-none cursor-pointer"

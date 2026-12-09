@@ -62,8 +62,8 @@ export const GameControls: React.FC<GameControlsProps> = ({
 
   return (
     <div className="flex flex-col gap-3 w-full bg-[#161821] p-4 rounded-xl border border-[#2d3342] shadow-xl">
-      {/* Black / Opponent Card */}
-      <div className="flex items-center justify-between bg-[#11131a] p-3 rounded-lg border border-[#232733]">
+      {/* Black / Opponent Card (narrow screens show this strip above the board instead) */}
+      <div className="hidden lg:flex items-center justify-between bg-[#11131a] p-3 rounded-lg border border-[#232733]">
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-lg bg-[#222736] border border-[#333a4d] flex items-center justify-center">
             {bot ? <Cpu className="w-4 h-4 text-sky-400" /> : <User className="w-4 h-4 text-slate-400" />}
@@ -144,8 +144,8 @@ export const GameControls: React.FC<GameControlsProps> = ({
         </button>
       </div>
 
-      {/* White / User Card */}
-      <div className="flex items-center justify-between bg-[#11131a] p-3 rounded-lg border border-[#232733]">
+      {/* White / User Card (narrow screens show this strip below the board instead) */}
+      <div className="hidden lg:flex items-center justify-between bg-[#11131a] p-3 rounded-lg border border-[#232733]">
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-lg bg-[#222736] border border-[#333a4d] flex items-center justify-center">
             <User className="w-4 h-4 text-emerald-400" />
@@ -202,6 +202,64 @@ export const GameControls: React.FC<GameControlsProps> = ({
           }}
         />
       )}
+    </div>
+  );
+};
+
+interface BoardClockProps {
+  position: "top" | "bottom";
+  whiteTime: number;
+  blackTime: number;
+  turn: "w" | "b";
+  isClockActive: boolean;
+  bot?: BotProfile | null;
+  playerColor?: "w" | "b";
+  isGameOver: boolean;
+}
+
+/** Compact name + clock strip shown directly above (opponent) / below (player) the board on narrow
+ *  screens; from `lg` up the cards in GameControls are used instead. */
+export const BoardClock: React.FC<BoardClockProps> = ({
+  position,
+  whiteTime,
+  blackTime,
+  turn,
+  isClockActive,
+  bot,
+  playerColor = "w",
+  isGameOver,
+}) => {
+  const sides = cardSides(playerColor);
+  const color = position === "top" ? sides.top : sides.bottom;
+  const time = color === "w" ? whiteTime : blackTime;
+  const active = turn === color && isClockActive && !isGameOver;
+  const name = position === "top" ? (bot ? bot.name : "Player 2") : "Player";
+  const sub = position === "top" && bot ? bot.level : color === "w" ? "White" : "Black";
+  const mins = Math.floor(Math.max(0, time) / 60);
+  const secs = Math.max(0, time) % 60;
+  const text = time <= 0 ? "0:00" : `${mins}:${secs < 10 ? "0" : ""}${secs}`;
+  return (
+    <div className="lg:hidden w-full max-w-[var(--board-size)] flex items-center justify-between bg-[#11131a] px-3 py-1 rounded-lg border border-[#232733] my-1">
+      <div className="flex items-center gap-2 min-w-0 text-xs">
+        {position === "top" && bot ? (
+          <Cpu className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+        ) : (
+          <User className={`w-3.5 h-3.5 shrink-0 ${position === "top" ? "text-slate-400" : "text-emerald-400"}`} />
+        )}
+        <span className="font-semibold text-white truncate">{name}</span>
+        <span className="text-[11px] text-slate-400 truncate">{sub}</span>
+      </div>
+      <div
+        className={`px-2.5 py-0.5 rounded-lg font-mono font-bold text-sm border transition-all ${
+          active
+            ? time < 30
+              ? "bg-red-950/80 text-red-300 border-red-500 animate-pulse ring-1 ring-red-500/50"
+              : "bg-emerald-950/80 text-emerald-300 border-emerald-500/80 shadow"
+            : "bg-[#1c202c] text-slate-400 border-[#2a3040]"
+        }`}
+      >
+        {text}
+      </div>
     </div>
   );
 };

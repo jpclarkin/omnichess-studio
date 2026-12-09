@@ -4,7 +4,7 @@ import { Chessboard } from "./components/Chessboard";
 import { EvaluationBar } from "./components/EvaluationBar";
 import { MaterialBar } from "./components/MaterialBar";
 import { MoveHistory, type MoveHistoryItem } from "./components/MoveHistory";
-import { GameControls } from "./components/GameControls";
+import { GameControls, BoardClock } from "./components/GameControls";
 import { AnalysisPanel } from "./components/AnalysisPanel";
 // Secondary views load on demand to keep the initial bundle small.
 const PuzzlesView = lazy(() => import("./components/PuzzlesView").then((m) => ({ default: m.PuzzlesView })));
@@ -350,6 +350,7 @@ export function App() {
     }
     return true;
   };
+  const boardClockProps = { whiteTime, blackTime, turn: game.turn(), isClockActive, bot: mode === "vs-computer" ? bot : null, playerColor, isGameOver: !!gameOverReason };
   const timedGameLive = isTimedGameLive({ liveMode, timeControl, isClockActive, gameOver: !!gameOverReason });
   // Closing or reloading the browser tab also leaves the running clock behind.
   useEffect(() => {
@@ -729,6 +730,7 @@ export function App() {
                 )}
               </div>
 
+              <BoardClock position="top" {...boardClockProps} />
               <div className="flex gap-2.5 md:gap-3 w-full justify-center">
                 {/* Real-time Vertical Evaluation Bar */}
                 {showEvalBar && !(inReview && helpLocked) && (
@@ -751,6 +753,8 @@ export function App() {
                   interactive={!inReview && !gameOverReason && (mode === "pass-play" || game.turn() === playerColor)}
                 />
               </div>
+
+              <BoardClock position="bottom" {...boardClockProps} />
 
               {/* Material / captured pieces */}
               <MaterialBar game={viewGame} isFlipped={isFlipped} className="mt-2 w-full max-w-[var(--board-size)]" />
