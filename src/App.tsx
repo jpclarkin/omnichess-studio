@@ -31,6 +31,7 @@ import { canTakeBack, cloneWithHistory, takeBack, takebackPlies } from "./engine
 import { detectOpening } from "./data/openings";
 import { useEcoTableReady } from "./data/useEcoTableReady";
 import { coachBoards, selectCoachContext, snapshotOf } from "./services/coachContext";
+import { storedGameBanner, reviewSideLabel, type PlayersByColor } from "./services/gameLabels";
 import { flagMessage, tickSeconds, recordMoveClocks, restoreClocksAfterTakeback, type ClockSnapshots } from "./services/clock";
 import { BOT_PROFILES, TIME_CONTROLS } from "./data/bots";
 import { statusText } from "./services/statusText";
@@ -82,6 +83,7 @@ export function App() {
   const [notice, setNotice] = useState<string | null>(null);
   /** Set when Game Review shows a game from "My games" (so it isn't saved twice). */
   const [storedGameId, setStoredGameId] = useState<string | null>(null);
+  const [storedPlayers, setStoredPlayers] = useState<PlayersByColor | null>(null);
   const [analysisReport, setAnalysisReport] = useState<GameAnalysisReport | null>(null);
   /** Time control of the game under review (known for synced games), for the performance estimate. */
   const [reviewTimeClass, setReviewTimeClass] = useState<string | null>(null);
@@ -352,7 +354,14 @@ export function App() {
     }
     return true;
   };
-  const boardClockProps = { whiteTime, blackTime, turn: game.turn(), isClockActive, bot: mode === "vs-computer" ? bot : null, playerColor, isGameOver: !!gameOverReason };
+  const reviewLabels =
+    mode === "analysis" && (storedGameId || liveMode === "vs-computer")
+      ? {
+          w: reviewSideLabel("w", { players: storedGameId ? storedPlayers : null, engine: !storedGameId && liveMode === "vs-computer" ? bot : null, playerColor }),
+          b: reviewSideLabel("b", { players: storedGameId ? storedPlayers : null, engine: !storedGameId && liveMode === "vs-computer" ? bot : null, playerColor }),
+        }
+      : null;
+  const boardClockProps = { whiteTime, blackTime, turn: game.turn(), isClockActive, bot: mode === "vs-computer" ? bot : null, playerColor, isGameOver: !!gameOverReason, labels: reviewLabels, hideClock: mode === "analysis" && !!storedGameId };
   const timedGameLive = isTimedGameLive({ liveMode, timeControl, isClockActive, gameOver: !!gameOverReason });
   // Closing or reloading the browser tab also leaves the running clock behind.
   useEffect(() => {
@@ -420,6 +429,7 @@ export function App() {
     const g = loadMovesFromPgn(rec.pgn);
     if (!g) return;
     setStoredGameId(rec.id);
+    setStoredPlayers({ w: rec.white, b: rec.black });
     setLiveMode(null);
     setReviewTimeClass(rec.timeClass);
     setReviewOffset(null);
@@ -429,9 +439,7 @@ export function App() {
     });
     setPlayerColor(rec.playerColor);
     setIsFlipped(rec.playerColor === "b");
-    setGameOverReason(
-      `${rec.white.name}${rec.white.rating ? ` (${rec.white.rating})` : ""} vs ${rec.black.name}${rec.black.rating ? ` (${rec.black.rating})` : ""} • You ${rec.outcome === "draw" ? "drew" : rec.outcome === "win" ? "won" : "lost"} (${rec.termination})`
-    );
+    setGameOverReason(storedGameBanner(rec));
     setMode("analysis");
     if (rec.analysis) {
       applyReport(rec.analysis, ply);

@@ -215,6 +215,10 @@ interface BoardClockProps {
   bot?: BotProfile | null;
   playerColor?: "w" | "b";
   isGameOver: boolean;
+  /** Review: override the side labels (real usernames, "Stockfish"). */
+  labels?: { w: { name: string; sub: string }; b: { name: string; sub: string } } | null;
+  /** Review of a stored game: no clock to show. */
+  hideClock?: boolean;
 }
 
 /** Compact name + clock strip shown directly above (opponent) / below (player) the board on narrow
@@ -228,13 +232,15 @@ export const BoardClock: React.FC<BoardClockProps> = ({
   bot,
   playerColor = "w",
   isGameOver,
+  labels,
+  hideClock,
 }) => {
   const sides = cardSides(playerColor);
   const color = position === "top" ? sides.top : sides.bottom;
   const time = color === "w" ? whiteTime : blackTime;
   const active = turn === color && isClockActive && !isGameOver;
-  const name = position === "top" ? (bot ? bot.name : "Player 2") : "Player";
-  const sub = position === "top" && bot ? bot.level : color === "w" ? "White" : "Black";
+  const name = labels ? labels[color].name : position === "top" ? (bot ? bot.name : "Player 2") : "Player";
+  const sub = labels ? labels[color].sub : position === "top" && bot ? bot.level : color === "w" ? "White" : "Black";
   const mins = Math.floor(Math.max(0, time) / 60);
   const secs = Math.max(0, time) % 60;
   const text = time <= 0 ? "0:00" : `${mins}:${secs < 10 ? "0" : ""}${secs}`;
@@ -249,6 +255,7 @@ export const BoardClock: React.FC<BoardClockProps> = ({
         <span className="font-semibold text-white truncate">{name}</span>
         <span className="text-[11px] text-slate-400 truncate">{sub}</span>
       </div>
+      {!hideClock && (
       <div
         className={`px-2.5 py-0.5 rounded-lg font-mono font-bold text-sm border transition-all ${
           active
@@ -260,6 +267,7 @@ export const BoardClock: React.FC<BoardClockProps> = ({
       >
         {text}
       </div>
+      )}
     </div>
   );
 };
