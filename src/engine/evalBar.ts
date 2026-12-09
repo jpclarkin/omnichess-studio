@@ -1,3 +1,11 @@
+/**
+ * Display-only centipawn value for a forced mate, shared by `scoreToDisplayCp` (which encodes
+ * mate-in-N as `MATE_DISPLAY_CP - N * 10`) and the bar's fallback detection, so they can't disagree.
+ */
+export const MATE_DISPLAY_CP = 10000;
+/** Scores at or beyond this magnitude are display-encoded mates (covers mate in up to 100). */
+export const MATE_DISPLAY_THRESHOLD_CP = MATE_DISPLAY_CP - 1000;
+
 export interface EvalBarLayout {
   /** Share of the bar (5..95, or exactly 0/100 on mate) that belongs to White. */
   whitePercent: number;
@@ -15,9 +23,17 @@ export interface EvalBarLayout {
  */
 export function evalBarLayout(
   score: number,
-  opts: { isFlipped?: boolean; isCheckmate?: boolean; turn?: "w" | "b" } = {},
+  opts: {
+    isFlipped?: boolean;
+    isCheckmate?: boolean;
+    turn?: "w" | "b";
+    /** White-relative mate distance (+N White mates in N, -N Black mates in N), when the engine reported one. */
+    mate?: number | null;
+  } = {},
 ): EvalBarLayout {
-  const { isFlipped = false, isCheckmate = false, turn = "w" } = opts;
+  const { isFlipped = false, isCheckmate = false, turn = "w", mate = null } = opts;
+  const hasMate = mate !== null && mate !== 0;
+  const isDisplayMate = !hasMate && Math.abs(score) >= MATE_DISPLAY_THRESHOLD_CP;
   let whitePercent = 50;
   let label = "0.0";
 
@@ -25,10 +41,11 @@ export function evalBarLayout(
     // Side to move is the one mated.
     whitePercent = turn === "b" ? 100 : 0;
     label = turn === "b" ? "1-0" : "0-1";
-  } else if (Math.abs(score) >= 20000) {
-    const isWhiteWinning = score > 0;
+  } else if (hasMate || isDisplayMate) {
+    const isWhiteWinning = hasMate ? mate > 0 : score > 0;
     whitePercent = isWhiteWinning ? 98 : 2;
-    label = isWhiteWinning ? "+M" : "-M";
+    const n = hasMate ? `${Math.abs(mate)}` : "";
+    label = `${isWhiteWinning ? "+" : "-"}M${n}`;
   } else {
     // Sigmoid: 0 -> 50%, +500 -> ~85%, -500 -> ~15%, clamped to 5..95.
     const cappedScore = Math.max(-1500, Math.min(1500, score));

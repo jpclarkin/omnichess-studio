@@ -3,6 +3,7 @@ import { Chess } from "chess.js";
 import { Chessboard } from "./Chessboard";
 import { OPENINGS_DATABASE, detectOpening, findCuratedByFen } from "../data/openings";
 import { useEcoTableReady } from "../data/useEcoTableReady";
+import { loadOpeningSearchIndex, searchOpenings, type OpeningSearchRow } from "../data/openingSearch";
 import { playOnCopy, takeBack } from "../engine/takeback";
 import { stockfishService } from "../engine/stockfishService";
 import { soundManager } from "../audio/soundManager";
@@ -10,7 +11,7 @@ import { queryLiveOpening, type BookResult, type BookDatabase } from "../service
 import { queryTablebase, countPiecesOnBoard, type TablebaseEvaluation } from "../services/tablebaseService";
 import { MyGamesOpenings } from "./MyGamesOpenings";
 import { coachBoards, snapshotOf } from "../services/coachContext";
-import type { OpeningData, BoardTheme } from "../types/chess";
+import type { BoardTheme } from "../types/chess";
 import {
   BookOpen,
   Cpu,
@@ -35,8 +36,16 @@ interface OpeningExplorerProps {
 export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
   const [game, setGame] = useState<Chess>(new Chess());
   // Last encyclopedia entry the user loaded; only used by "Reset Line".
-  const [loadedOpening, setLoadedOpening] = useState<OpeningData | null>(null);
+  const [loadedOpening, setLoadedOpening] = useState<{ moves: string } | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  // Full-table search (lazy index chunk): debounced query, load status, retry counter.
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  // null = not loaded yet (shown as "Loading" while a query is active).
+  const [searchIndex, setSearchIndex] = useState<{
+    status: "ready" | "error";
+    rows: readonly OpeningSearchRow[];
+  } | null>(null);
+  const [searchRetry, setSearchRetry] = useState(0);
   const [engineSuggestion, setEngineSuggestion] = useState<string | null>(null);
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
   const [isFlipped, setIsFlipped] = useState(false);
@@ -86,7 +95,29 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
     };
   }, [currentFen, wantsTablebase, bookDb]);
 
-  const loadOpening = useCallback((opening: OpeningData) => {
+  // Debounce the search box; the index chunk is fetched only once something is typed.
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(searchQuery.trim()), 200);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
+  const wantsSearch = debouncedQuery.length > 0;
+  useEffect(() => {
+    if (!wantsSearch) return;
+    let live = true;
+    loadOpeningSearchIndex().then(
+      (rows) => live && setSearchIndex({ status: "ready", rows }),
+      () => live && setSearchIndex({ status: "error", rows: [] })
+    );
+    return () => {
+      live = false;
+    };
+  }, [wantsSearch, searchRetry]);
+  const searchOutcome = useMemo(
+    () => (searchIndex?.status === "ready" && wantsSearch ? searchOpenings(searchIndex.rows, debouncedQuery) : null),
+    [searchIndex, wantsSearch, debouncedQuery]
+  );
+
+  const loadOpening = useCallback((opening: { moves: string }) => {
     const newGame = new Chess();
     const tokens = opening.moves.split(" ").filter(Boolean);
     let lastM = null;
@@ -178,12 +209,6 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
       setEngineSuggestion(null);
     }
   };
-
-  const filteredOpenings = OPENINGS_DATABASE.filter(
-    (o) =>
-      o.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      o.eco.toLowerCase().includes(searchQuery.toLowerCase())
-  );
 
   const pieceCount = countPiecesOnBoard(game.fen());
   const historyMoves = game.history();
@@ -401,7 +426,7 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
               <Globe className="w-3.5 h-3.5 text-sky-400" />
               <span>Live Cloud Book</span>
               <span className="text-[9px] font-mono px-1 rounded bg-sky-950 text-sky-300 border border-sky-500/40">
-                Millions
+                {bookDb === "masters" ? "Masters" : "Players"}
               </span>
             </button>
 
@@ -612,37 +637,94 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
           <div className="relative mb-2.5">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
             <input
-              type="text"
+              type="search"
+              aria-label="Search all openings by name or ECO code"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by opening name or ECO code..."
+              placeholder="Search all openings by name or ECO code..."
               className="w-full bg-[#11131a] text-slate-200 text-xs pl-8 pr-3 py-1.5 rounded-lg border border-[#2e3444] focus:outline-none focus:border-emerald-500"
             />
           </div>
 
-          <div className="max-h-44 overflow-y-auto flex flex-col gap-1 pr-1">
-            {filteredOpenings.map((op) => (
-              <div
-                key={op.eco + op.name}
-                onClick={() => loadOpening(op)}
-                className={`flex items-center justify-between p-2 rounded cursor-pointer transition text-xs ${
-                  curatedOpening === op
-                    ? "bg-[#222736] border border-emerald-500 text-white font-medium"
-                    : "bg-[#11131a] hover:bg-[#191d28] border border-[#232733] text-slate-300"
-                }`}
-              >
-                <div className="flex items-center gap-2 truncate">
-                  <span className="font-mono text-[10px] text-slate-400 bg-[#1e222d] px-1.5 py-0.5 rounded">
-                    {op.eco}
-                  </span>
-                  <span className="truncate">{op.name}</span>
-                </div>
-                <span className="text-[10px] text-slate-500 shrink-0 ml-2">
-                  {op.stats?.games.toLocaleString()} games
-                </span>
-              </div>
-            ))}
+          {/* Status line (reserved height, announced to screen readers) */}
+          <div role="status" aria-live="polite" className="min-h-4 mb-1.5 text-[10px] text-slate-400">
+            {!wantsSearch ? (
+              <span>Curated openings with notes. Type to search every named opening by name or ECO code.</span>
+            ) : searchIndex?.status === "error" ? (
+              <span className="flex items-center gap-1.5 text-amber-400">
+                <AlertCircle className="w-3 h-3" />
+                Could not load the opening index.
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchIndex(null);
+                    setSearchRetry((n) => n + 1);
+                  }}
+                  className="underline cursor-pointer hover:text-amber-300"
+                >
+                  Retry
+                </button>
+              </span>
+            ) : !searchOutcome ? (
+              <span className="flex items-center gap-1 text-sky-400">
+                <Loader2 className="w-3 h-3 animate-spin" /> Loading openings...
+              </span>
+            ) : searchOutcome.total === 0 ? (
+              <span>No openings match "{debouncedQuery}".</span>
+            ) : searchOutcome.total > searchOutcome.results.length ? (
+              <span>
+                Showing {searchOutcome.results.length} of {searchOutcome.total} matches. Refine your search to narrow
+                it down.
+              </span>
+            ) : (
+              <span>
+                {searchOutcome.total} {searchOutcome.total === 1 ? "match" : "matches"}
+              </span>
+            )}
           </div>
+
+          <ul className="max-h-44 overflow-y-auto flex flex-col gap-1 pr-1 list-none m-0 p-0">
+            {wantsSearch
+              ? searchOutcome?.results.map((r, i) => (
+                  <li key={`${r.eco}|${r.name}|${i}`}>
+                    <button
+                      type="button"
+                      onClick={() => loadOpening(r)}
+                      title={r.moves}
+                      className="w-full text-left flex items-center gap-2 p-2 rounded cursor-pointer transition text-xs bg-[#11131a] hover:bg-[#191d28] border border-[#232733] text-slate-300"
+                    >
+                      <span className="font-mono text-[10px] text-slate-400 bg-[#1e222d] px-1.5 py-0.5 rounded shrink-0">
+                        {r.eco}
+                      </span>
+                      <span className="truncate">{r.name}</span>
+                    </button>
+                  </li>
+                ))
+              : OPENINGS_DATABASE.map((op) => (
+                  <li key={op.eco + op.name}>
+                    <button
+                      type="button"
+                      onClick={() => loadOpening(op)}
+                      aria-pressed={curatedOpening === op}
+                      className={`w-full text-left flex items-center justify-between p-2 rounded cursor-pointer transition text-xs ${
+                        curatedOpening === op
+                          ? "bg-[#222736] border border-emerald-500 text-white font-medium"
+                          : "bg-[#11131a] hover:bg-[#191d28] border border-[#232733] text-slate-300"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <span className="font-mono text-[10px] text-slate-400 bg-[#1e222d] px-1.5 py-0.5 rounded">
+                          {op.eco}
+                        </span>
+                        <span className="truncate">{op.name}</span>
+                      </span>
+                      <span className="text-[10px] text-slate-500 shrink-0 ml-2">
+                        {op.stats?.games.toLocaleString()} games
+                      </span>
+                    </button>
+                  </li>
+                ))}
+          </ul>
         </div>
       </div>
     </div>

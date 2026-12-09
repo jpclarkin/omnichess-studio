@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-// Generates src/data/ecoPositions.generated.ts: a position (EPD) -> [ECO, name] table
-// built from the lichess-org/chess-openings TSVs (a.tsv .. e.tsv, CC0).
+// Generates two files from the lichess-org/chess-openings TSVs (a.tsv .. e.tsv, CC0):
+//   src/data/ecoPositions.generated.ts      position (EPD) -> [ECO, name], used for naming positions
+//   src/data/openingSearchIndex.generated.ts  [ECO, name, moves] per table line, used only by the
+//                                            Opening Explorer search (loaded lazily on first use)
 //
 // Usage:
 //   node scripts/build-openings.mjs <dir-with-a.tsv-to-e.tsv> <source-commit-sha> [commit-date]
@@ -21,6 +23,7 @@ if (!dir || !sha) {
 const epdOf = (fen) => fen.split(" ").slice(0, 4).join(" ");
 
 const table = new Map(); // epd -> [eco, name, plies]
+const searchRows = []; // [eco, name, "e4 c5 Nf3"]
 let rows = 0;
 let conflicts = 0;
 for (const file of ["a", "b", "c", "d", "e"]) {
@@ -35,6 +38,7 @@ for (const file of ["a", "b", "c", "d", "e"]) {
       chess.move(tok);
     }
     rows++;
+    searchRows.push([eco, name, chess.history().join(" ")]);
     const epd = epdOf(chess.fen());
     const plies = chess.history().length;
     const prev = table.get(epd);
@@ -66,4 +70,23 @@ ${body}
 
 const target = join(dirname(fileURLToPath(import.meta.url)), "..", "src", "data", "ecoPositions.generated.ts");
 writeFileSync(target, out);
+const searchBody = searchRows
+  .sort((a, b) => a[0].localeCompare(b[0]) || a[2].split(" ").length - b[2].split(" ").length || a[1].localeCompare(b[1]))
+  .map((r) => JSON.stringify(r))
+  .join(",\n");
+const searchOut = `// GENERATED FILE - DO NOT EDIT BY HAND.
+// Source: https://github.com/lichess-org/chess-openings (a.tsv..e.tsv, CC0)
+// Commit: ${sha}${date ? ` (${date})` : ""}
+// Regenerate: download a.tsv..e.tsv into an empty directory, then run
+//   node scripts/build-openings.mjs <dir> <commit-sha> [commit-date]
+// One [eco, name, moves] row per table line (${searchRows.length} rows); moves are SAN, space separated.
+// Loaded lazily by the Opening Explorer search only; never imported statically.
+
+export const OPENING_SEARCH_INDEX: readonly (readonly [eco: string, name: string, moves: string])[] = [
+${searchBody}
+];
+`;
+const searchTarget = join(dirname(fileURLToPath(import.meta.url)), "..", "src", "data", "openingSearchIndex.generated.ts");
+writeFileSync(searchTarget, searchOut);
+console.log(`wrote ${searchTarget}: ${searchRows.length} rows`);
 console.log(`wrote ${target}: ${table.size} positions from ${rows} lines (${conflicts} shared positions)`);

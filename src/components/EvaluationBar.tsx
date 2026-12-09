@@ -3,6 +3,7 @@ import { evalBarLayout } from "../engine/evalBar";
 
 interface EvaluationBarProps {
   score: number; // Centipawns (+ for White, - for Black)
+  mate?: number | null; // White-relative mate-in-N from the engine (+ White mates, - Black mates)
   isFlipped?: boolean;
   isCheckmate?: boolean;
   turn?: "w" | "b";
@@ -11,12 +12,13 @@ interface EvaluationBarProps {
 
 export const EvaluationBar: React.FC<EvaluationBarProps> = ({
   score,
+  mate = null,
   isFlipped = false,
   isCheckmate = false,
   turn = "w",
   className = "",
 }) => {
-  const { whitePercent, label, topColor, topPercent } = evalBarLayout(score, { isFlipped, isCheckmate, turn });
+  const { whitePercent, label, topColor, topPercent } = evalBarLayout(score, { isFlipped, isCheckmate, turn, mate });
   const WHITE_BG = "bg-[#f1f5f9]";
   const BLACK_BG = "bg-[#1b1e28]";
   const topBg = topColor === "w" ? WHITE_BG : BLACK_BG;

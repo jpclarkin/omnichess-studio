@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  bookErrorMessage,
   clearOpeningBookCache,
   isBookMove,
   mapExplorerResponse,
@@ -177,5 +178,24 @@ describe("queryLiveOpening", () => {
     }
     expect(n).toBeGreaterThan(300);
     expect(openingBookCacheSize()).toBeLessThanOrEqual(300);
+  });
+});
+
+describe("bookErrorMessage", () => {
+  it("has distinct, non-empty wording for every reason", () => {
+    const reasons = ["needs-token", "rate-limited", "offline", "unavailable", "bad-position"] as const;
+    const msgs = reasons.map((r) => bookErrorMessage(r, "masters"));
+    expect(msgs.every((m) => m.length > 0)).toBe(true);
+    expect(new Set(msgs).size).toBe(reasons.length);
+  });
+
+  it("names the database in the needs-token wording", () => {
+    expect(bookErrorMessage("needs-token", "lichess")).toContain("games book");
+    expect(bookErrorMessage("needs-token", "masters")).toContain("masters book");
+  });
+
+  it("is the same text the query result carries", async () => {
+    const r = await queryLiveOpening(START, { fetchImpl: asFetch(okFetch("", 401)), lichessToken: "" });
+    expect(r).toMatchObject({ status: "error", message: bookErrorMessage("needs-token", "masters") });
   });
 });

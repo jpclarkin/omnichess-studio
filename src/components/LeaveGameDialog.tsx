@@ -3,12 +3,25 @@ import { lockScroll } from "../services/scrollLock";
 
 interface LeaveGameDialogProps {
   message: string;
+  /** Heading; defaults to the leave-a-timed-game wording. */
+  title?: string;
+  /** Safe button (focused first, also Esc/backdrop); defaults to "Stay". */
+  stayLabel?: string;
+  /** Proceeding button; defaults to "Leave". */
+  leaveLabel?: string;
   onStay: () => void;
   onLeave: () => void;
 }
 
 /** Confirmation shown before leaving a timed game whose clock keeps running. Esc = Stay. */
-export const LeaveGameDialog: React.FC<LeaveGameDialogProps> = ({ message, onStay, onLeave }) => {
+export const LeaveGameDialog: React.FC<LeaveGameDialogProps> = ({
+  message,
+  title = "Your game is still running",
+  stayLabel = "Stay",
+  leaveLabel = "Leave",
+  onStay,
+  onLeave,
+}) => {
   const stayRef = useRef<HTMLButtonElement>(null);
   const leaveRef = useRef<HTMLButtonElement>(null);
   const onStayRef = useRef(onStay);
@@ -60,7 +73,7 @@ export const LeaveGameDialog: React.FC<LeaveGameDialogProps> = ({ message, onSta
         className="bg-[#161821] rounded-xl border border-[#333a4d] shadow-2xl max-w-sm w-full p-5"
       >
         <h3 id="leave-game-title" className="text-white font-bold text-base mb-1">
-          Your game is still running
+          {title}
         </h3>
         <p id="leave-game-desc" className="text-sm text-slate-300 mb-4">
           {message}
@@ -72,7 +85,7 @@ export const LeaveGameDialog: React.FC<LeaveGameDialogProps> = ({ message, onSta
             onClick={onStay}
             className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium cursor-pointer"
           >
-            Stay
+            {stayLabel}
           </button>
           <button
             ref={leaveRef}
@@ -80,7 +93,7 @@ export const LeaveGameDialog: React.FC<LeaveGameDialogProps> = ({ message, onSta
             onClick={onLeave}
             className="px-3 py-1.5 rounded-lg border border-[#373e52] text-slate-300 hover:text-white hover:bg-[#222736] text-xs font-medium cursor-pointer"
           >
-            Leave
+            {leaveLabel}
           </button>
         </div>
       </div>

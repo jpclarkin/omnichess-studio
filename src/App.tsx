@@ -19,7 +19,7 @@ import { replayToPly } from "./engine/replayToPly";
 import { analyzeGame, scoreToDisplayCp } from "./engine/gameAnalysis";
 import { EngineCancelled, stockfishService } from "./engine/stockfishService";
 import { engineHelpLocked } from "./engine/engineHelpLock";
-import { shouldWarnBeforeLeaving, isTimedGameLive, leaveWarningMessage } from "./engine/leaveGameWarning";
+import { shouldWarnBeforeLeaving, isTimedGameLive, leaveWarningMessage, shouldConfirmReplacingGame, REPLACE_GAME_MESSAGE } from "./engine/leaveGameWarning";
 import { LeaveGameDialog } from "./components/LeaveGameDialog";
 import { gameStore, type GameRecord } from "./services/gameStore";
 import { cloudSync } from "./services/cloudSync";
@@ -30,7 +30,7 @@ import { canTakeBack, cloneWithHistory, takeBack, takebackPlies } from "./engine
 import { detectOpening } from "./data/openings";
 import { useEcoTableReady } from "./data/useEcoTableReady";
 import { coachBoards, selectCoachContext, snapshotOf } from "./services/coachContext";
-import { flagMessage, tickSeconds } from "./services/clock";
+import { flagMessage, tickSeconds, recordMoveClocks, restoreClocksAfterTakeback, type ClockSnapshots } from "./services/clock";
 import { BOT_PROFILES, TIME_CONTROLS } from "./data/bots";
 import { statusText } from "./services/statusText";
 import type { GameMode, BoardTheme, BotProfile, TimeControl, GameAnalysisReport, AnalyzedMove } from "./types/chess";
@@ -52,6 +52,7 @@ export function App() {
   const [currentPly, setCurrentPly] = useState<number>(0);
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
   const [evalScore, setEvalScore] = useState<number>(0);
+  const [evalMate, setEvalMate] = useState<number | null>(null);
   const [showEvalBar, setShowEvalBar] = useState<boolean>(() => localStorage.getItem("omnichess.showEvalBar") !== "false");
   const toggleEvalBar = () =>
     setShowEvalBar((v) => {
@@ -64,6 +65,13 @@ export function App() {
   const [whiteTime, setWhiteTime] = useState<number>(600);
   const [blackTime, setBlackTime] = useState<number>(600);
   const [isClockActive, setIsClockActive] = useState<boolean>(false);
+  // Clocks as of each ply, so Undo can restore them (see recordMoveClocks). Latest clocks in a ref
+  // so makeMove can read them without changing identity every second (it drives the bot effect).
+  const clockSnapsRef = useRef<ClockSnapshots>({});
+  const clocksRef = useRef({ w: whiteTime, b: blackTime });
+  useEffect(() => {
+    clocksRef.current = { w: whiteTime, b: blackTime };
+  });
 
   // Modals & Analysis
   const [isNewGameModalOpen, setIsNewGameModalOpen] = useState(false);
@@ -144,7 +152,10 @@ export function App() {
     stockfishService
       .analyze(fen, { depth: 14 }, { priority: "high", key: "live-eval" })
       .then((r) => {
-        if (alive && r.source === "stockfish" && r.lines[0]) setEvalScore(scoreToDisplayCp(r.lines[0].score));
+        if (alive && r.source === "stockfish" && r.lines[0]) {
+          setEvalScore(scoreToDisplayCp(r.lines[0].score));
+          setEvalMate(r.lines[0].score.mate);
+        }
       })
       .catch((e) => {
         if (!(e instanceof EngineCancelled)) console.warn(e);
@@ -225,6 +236,13 @@ export function App() {
         soundManager.playCheck();
       }
 
+      clockSnapsRef.current = recordMoveClocks(
+        clockSnapsRef.current,
+        gameCopy.history().length,
+        clocksRef.current,
+        executedMove.color,
+        timeControl.increment,
+      );
       if (timeControl.increment > 0) {
         if (executedMove.color === "w") setWhiteTime((t) => t + timeControl.increment);
         else setBlackTime((t) => t + timeControl.increment);
@@ -365,6 +383,16 @@ export function App() {
     return newG;
   };
 
+  // Opening a stored game or a pasted PGN replaces the live game on the board: confirm first.
+  const [pendingReplace, setPendingReplace] = useState<{ run: () => void } | null>(null);
+  const confirmReplacingLiveGame = (run: () => void) => {
+    if (shouldConfirmReplacingGame({ liveMode, gameOver: !!gameOverReason, moveCount: game.history().length })) {
+      setPendingReplace({ run });
+    } else {
+      run();
+    }
+  };
+
   // Load a pasted PGN and review it
   const handleLoadPgn = async (pgnString: string) => {
     setStoredGameId(null);
@@ -449,6 +477,7 @@ export function App() {
     setAnalysisReport(null);
     setAnalysisPly(0);
     setEvalScore(0);
+    clockSnapsRef.current = {};
     setReviewView(null);
     setMode("vs-computer");
     setLiveMode("vs-computer");
@@ -491,6 +520,7 @@ export function App() {
     setCurrentPly(0);
     setLastMove(null);
     setEvalScore(0);
+    setEvalMate(null);
     setGameOverReason(null);
     setAnalysisReport(null);
     setReviewView(null);
@@ -513,6 +543,7 @@ export function App() {
     setWhiteTime(secs);
     setBlackTime(secs);
     setIsClockActive(false);
+    clockSnapsRef.current = {};
   };
 
   // Takeback
@@ -531,6 +562,14 @@ export function App() {
     setCurrentPly(sans.length);
     const last = back.history({ verbose: true }).at(-1);
     setLastMove(last ? { from: last.from, to: last.to } : null);
+    // Put the clocks back to when this position was reached; no snapshot or no clock = unchanged.
+    const restored = restoreClocksAfterTakeback(clockSnapsRef.current, sans.length);
+    clockSnapsRef.current = restored.snaps;
+    if (restored.clocks && timeControl.category !== "unlimited") {
+      setWhiteTime(restored.clocks.w);
+      setBlackTime(restored.clocks.b);
+      if (sans.length === 0) setIsClockActive(false); // the clock starts with the first move
+    }
   };
 
   const selectTab = (m: GameMode) => {
@@ -555,7 +594,8 @@ export function App() {
           const muted = soundManager.toggleMute();
           setIsMuted(muted);
         }}
-        onOpenCoach={() => setIsAiCoachOpen(true)}
+        onOpenCoach={() => setIsAiCoachOpen((open) => !open)}
+        isCoachOpen={isAiCoachOpen}
         engineLabel={engineReady ? stockfishService.getEngineName() : null}
         engineError={engineFailed}
       />
@@ -626,7 +666,7 @@ export function App() {
         {mode === "training" || mode === "puzzles" || mode === "openings" ? (
           <Suspense fallback={<div className="text-sm text-slate-400 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</div>}>
             {mode === "training" ? (
-              <ImproveView theme={theme} onOpenGame={(id, ply) => void handleOpenStoredGame(id, ply)} />
+              <ImproveView theme={theme} onOpenGame={(id, ply) => confirmReplacingLiveGame(() => void handleOpenStoredGame(id, ply))} />
             ) : mode === "puzzles" ? (
               <PuzzlesView theme={theme} />
             ) : (
@@ -661,6 +701,7 @@ export function App() {
                 {showEvalBar && !(inReview && helpLocked) && (
                   <EvaluationBar
                     score={evalScore}
+                    mate={evalMate}
                     isFlipped={isFlipped}
                     isCheckmate={viewGame.isCheckmate()}
                     turn={viewGame.turn()}
@@ -735,7 +776,7 @@ export function App() {
                   onRetryBlunder={handleRetryBlunder}
                   currentFen={viewGame.fen()}
                   pgn={game.pgn() || moves.map((m) => m.san).join(" ")}
-                  onLoadPgn={handleLoadPgn}
+                  onLoadPgn={(pgn) => confirmReplacingLiveGame(() => void handleLoadPgn(pgn))}
                   onAddToTrainingPlan={storedGameId ? undefined : handleAddToTrainingPlan}
                   onOpenCoach={() => setIsAiCoachOpen(true)}
                   onPreviewEngineMove={handlePreviewEngineMove}
@@ -813,6 +854,21 @@ export function App() {
             setPendingLeave(null);
             if (via === "review-button") handleRunAnalysis();
             else selectTab(next);
+          }}
+        />
+      )}
+
+      {pendingReplace && (
+        <LeaveGameDialog
+          title="Replace your game?"
+          message={REPLACE_GAME_MESSAGE}
+          stayLabel="Cancel"
+          leaveLabel="Replace"
+          onStay={() => setPendingReplace(null)}
+          onLeave={() => {
+            const { run } = pendingReplace;
+            setPendingReplace(null);
+            run();
           }}
         />
       )}
