@@ -9,6 +9,7 @@ import { stockfishService } from "../engine/stockfishService";
 import { soundManager } from "../audio/soundManager";
 import { queryLiveOpening, type BookResult, type BookDatabase } from "../services/cloudOpeningService";
 import { queryTablebase, countPiecesOnBoard, type TablebaseEvaluation } from "../services/tablebaseService";
+import { WdlLegend } from "./WdlLegend";
 import { MyGamesOpenings } from "./MyGamesOpenings";
 import { coachBoards, snapshotOf } from "../services/coachContext";
 import type { BoardTheme } from "../types/chess";
@@ -502,6 +503,7 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
 
               {cloudOpening && cloudOpening.moves.length > 0 ? (
                 <div className="flex flex-col gap-1.5 max-h-72 overflow-y-auto pr-1">
+                  <WdlLegend />
                   {cloudOpening.moves.map((cont, idx) => (
                     <div
                       key={cont.uci + idx}

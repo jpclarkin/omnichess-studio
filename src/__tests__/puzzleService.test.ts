@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Chess } from "chess.js";
-import { puzzleService, formatSuccessRate } from "../services/puzzleService";
+import { puzzleService, formatSuccessRate, describePuzzleGame } from "../services/puzzleService";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -39,5 +39,23 @@ describe("formatSuccessRate", () => {
     expect(formatSuccessRate({ solvedCount: 0, failedCount: 3 })).toBe("0%");
     expect(formatSuccessRate({ solvedCount: 1, failedCount: 2 })).toBe("33%");
     expect(formatSuccessRate({ solvedCount: 4, failedCount: 0 })).toBe("100%");
+  });
+});
+
+describe("describePuzzleGame", () => {
+  it("does not call club-level games master play", () => {
+    const t = describePuzzleGame({ name: "a", rating: 1668 }, { name: "b", rating: 1624 });
+    expect(t).toContain("engine's best continuation");
+    expect(t).not.toContain("master");
+  });
+  it("uses master wording only when both players are 2200+", () => {
+    expect(describePuzzleGame({ name: "a", rating: 2400 }, { name: "b", rating: 2250 })).toContain("master continuation");
+    expect(describePuzzleGame({ name: "a", rating: 2400 }, { name: "b", rating: 2000 })).not.toContain("master");
+  });
+});
+describe("formatSuccessRate attempts", () => {
+  it("one failed attempt is 0%, none is a dash", () => {
+    expect(formatSuccessRate({ solvedCount: 0, failedCount: 1 })).toBe("0%");
+    expect(formatSuccessRate({ solvedCount: 0, failedCount: 0 })).toBe("—");
   });
 });

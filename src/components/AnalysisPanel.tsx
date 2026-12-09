@@ -7,6 +7,7 @@ import { REVIEW_LINES_KEY, legalMoveCount, linesShortfallNotice, needsLiveLines 
 import { estimatePerformance, applyRatingOffset, type PerformanceEstimate } from "../engine/performanceModel";
 import { queryTablebase, countPiecesOnBoard, type TablebaseEvaluation } from "../services/tablebaseService";
 import { ENGINE_HELP_LOCKED_MESSAGE } from "../engine/engineHelpLock";
+import { WdlLegend } from "./WdlLegend";
 import { reviewKeyStep } from "../services/reviewKeys";
 import { queryLiveOpening, isBookMove, type BookResult } from "../services/cloudOpeningService";
 import {
@@ -881,6 +882,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                 </div>
 
                 <div className="flex flex-col gap-1">
+                  <WdlLegend />
                   {cloudOpeningData.moves.slice(0, 3).map((m, idx) => {
                     const isPlayedInGame = m.san === selectedMove.san;
                     const isPreviewed = isPreviewingEngine && previewingMoveSan === m.san;

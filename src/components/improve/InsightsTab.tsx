@@ -1,6 +1,6 @@
 import { TrendingUp, TrendingDown, Minus } from "lucide-react";
 import { MISTAKE_LABELS, conversionCaption, type Insights, type MistakeType, type RatingSeries } from "../../services/insights";
-import { fmtPawns, fmtPct } from "./hooks";
+import { fmtDate, fmtPawns, fmtPct } from "./hooks";
 
 function Stat({ label, value, sub, title }: { label: string; value: string; sub?: string; title?: string }) {
   return (
@@ -138,7 +138,7 @@ export function InsightsTab({ ins, onOpenGame }: { ins: Insights; onOpenGame: (i
             <tr>
               <th className="text-left font-normal pb-1">Opening</th><th className="text-left font-normal">As</th>
               <th className="text-right font-normal">Games</th><th className="text-right font-normal">Score</th>
-              <th className="text-right font-normal">After move 12</th><th className="text-right font-normal">Accuracy (moves 1–12)</th><th />
+              <th className="text-right font-normal">After move 12</th><th className="text-right font-normal">Accuracy (moves 1–12)</th><th className="text-right font-normal">Latest game</th>
             </tr>
           </thead>
           <tbody className="text-slate-200">
@@ -151,7 +151,7 @@ export function InsightsTab({ ins, onOpenGame }: { ins: Insights; onOpenGame: (i
                 <td className={`text-right font-mono ${(o.avgEvalAt12 ?? 0) <= -60 ? "text-rose-400" : (o.avgEvalAt12 ?? 0) >= 60 ? "text-emerald-400" : ""}`}>{fmtPawns(o.avgEvalAt12)}</td>
                 <td className="text-right font-mono">{fmtPct(o.openingAccuracy)}</td>
                 <td className="text-right">
-                  <button onClick={() => onOpenGame(o.sampleGameIds[0])} className="text-sky-300 hover:text-sky-200 cursor-pointer">latest game</button>
+                  <button onClick={() => onOpenGame(o.latestGameId)} title="Open your most recent game in this opening" className="text-sky-300 hover:text-sky-200 cursor-pointer">{fmtDate(o.latestEndTime)}</button>
                 </td>
               </tr>
             ))}
