@@ -20,6 +20,7 @@ import { analyzeGame, scoreToDisplayCp } from "./engine/gameAnalysis";
 import { EngineCancelled, stockfishService } from "./engine/stockfishService";
 import { engineHelpLocked } from "./engine/engineHelpLock";
 import { shouldWarnBeforeLeaving, isTimedGameLive, leaveWarningMessage, shouldConfirmReplacingGame, REPLACE_GAME_MESSAGE } from "./engine/leaveGameWarning";
+import { playModeSwitch, playModeSwitchMessage } from "./engine/playModeSwitch";
 import { LeaveGameDialog } from "./components/LeaveGameDialog";
 import { gameStore, type GameRecord } from "./services/gameStore";
 import { cloudSync } from "./services/cloudSync";
@@ -384,7 +385,12 @@ export function App() {
   };
 
   // Opening a stored game or a pasted PGN replaces the live game on the board: confirm first.
-  const [pendingReplace, setPendingReplace] = useState<{ run: () => void } | null>(null);
+  const [pendingReplace, setPendingReplace] = useState<{
+    run: () => void;
+    title?: string;
+    message?: string;
+    confirmLabel?: string;
+  } | null>(null);
   const confirmReplacingLiveGame = (run: () => void) => {
     if (shouldConfirmReplacingGame({ liveMode, gameOver: !!gameOverReason, moveCount: game.history().length })) {
       setPendingReplace({ run });
@@ -572,6 +578,33 @@ export function App() {
     }
   };
 
+  // Header switch between the two play tabs: keep `liveMode` equal to the mode being played, and
+  // confirm only when the switch changes who moves next (see playModeSwitch).
+  const switchTab = (m: GameMode) => {
+    const sw = playModeSwitch({
+      liveMode,
+      nextMode: m,
+      gameOver: !!gameOverReason,
+      moveCount: game.history().length,
+      turn: game.turn(),
+      playerColor,
+    });
+    const go = () => {
+      if (sw.syncLiveMode) setLiveMode(m);
+      selectTab(m);
+    };
+    if (sw.confirm && (m === "vs-computer" || m === "pass-play")) {
+      setPendingReplace({
+        run: go,
+        title: "Switch play mode?",
+        message: playModeSwitchMessage(m),
+        confirmLabel: "Switch",
+      });
+    } else {
+      go();
+    }
+  };
+
   const selectTab = (m: GameMode) => {
     setMode(m);
     if (m === "analysis" && !analysisReport && moves.length > 0) {
@@ -585,7 +618,7 @@ export function App() {
       <Navbar
         currentMode={mode}
         onSelectMode={(m) => {
-          if (guardLeave(m, "tab")) selectTab(m);
+          if (guardLeave(m, "tab")) switchTab(m);
         }}
         theme={theme}
         onChangeTheme={setTheme}
@@ -860,10 +893,10 @@ export function App() {
 
       {pendingReplace && (
         <LeaveGameDialog
-          title="Replace your game?"
-          message={REPLACE_GAME_MESSAGE}
+          title={pendingReplace.title ?? "Replace your game?"}
+          message={pendingReplace.message ?? REPLACE_GAME_MESSAGE}
           stayLabel="Cancel"
-          leaveLabel="Replace"
+          leaveLabel={pendingReplace.confirmLabel ?? "Replace"}
           onStay={() => setPendingReplace(null)}
           onLeave={() => {
             const { run } = pendingReplace;
