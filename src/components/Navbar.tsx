@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useLayoutEffect, useRef } from "react";
+import { scrollChildIntoContainerX } from "../services/scrollIntoContainer";
 import type { GameMode, BoardTheme } from "../types/chess";
 import { Cpu, Users, BarChart2, Target, BookOpen, GraduationCap, Volume2, VolumeX, Palette, Bot } from "lucide-react";
 
@@ -29,6 +30,18 @@ export const Navbar: React.FC<NavbarProps> = ({
   engineLabel,
   engineError,
 }) => {
+  const navRef = useRef<HTMLElement>(null);
+  const firstReveal = useRef(true);
+  // Keep the active tab fully visible in the one-row scrolling strip whenever it changes (taps, code-driven
+  // navigation, first load). Scrolls only the strip, never the page.
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    const active = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !active) return;
+    scrollChildIntoContainerX(nav, active, 24, firstReveal.current);
+    firstReveal.current = false;
+  }, [currentMode]);
+
   const modes: { id: GameMode; label: string; icon: React.ReactNode }[] = [
     { id: "vs-computer", label: "Play vs Engine", icon: <Cpu className="w-4 h-4" /> },
     { id: "pass-play", label: "Pass & Play", icon: <Users className="w-4 h-4" /> },
@@ -73,8 +86,9 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Navigation Tabs */}
         <nav
+          ref={navRef}
           aria-label="Main"
-          className="order-last xl:order-none w-full xl:w-auto flex flex-nowrap overflow-x-auto xl:overflow-visible xl:flex-wrap items-center justify-start sm:justify-center gap-1 bg-[#161821] p-1 rounded-lg border border-[#262a36]"
+          className="[mask-image:linear-gradient(to_right,transparent,#000_12px,#000_calc(100%-12px),transparent)] xl:[mask-image:none] order-last xl:order-none w-full xl:w-auto flex flex-nowrap overflow-x-auto xl:overflow-visible xl:flex-wrap items-center justify-start sm:justify-center gap-1 bg-[#161821] p-1 rounded-lg border border-[#262a36]"
         >
           {modes.map((m) => {
             const isActive = currentMode === m.id;
