@@ -107,11 +107,11 @@ export function SyncPanel({
         </div>
       </div>
 
-      {/* Fixed-height slots: the status line, progress bar and queue line are always laid out
-          (empty when idle) so nothing below the panel moves when they appear, change or go away. */}
+      {/* One reserved line for status; the progress bar and queue line expand below it only when
+          needed, so controls above never move. */}
       {hasAccounts && (
         <>
-          <div className="mt-3 h-8 text-xs flex items-center gap-2 overflow-hidden">
+          <div className="mt-3 min-h-6 text-xs flex items-center gap-2">
             {(busy || status.message) && (
               <>
                 {busy ? (
@@ -139,15 +139,15 @@ export function SyncPanel({
               </>
             )}
           </div>
-          <div className="mt-1 w-full h-1.5 rounded-full overflow-hidden">
-            {analyzing && status.analyzeTotal > 0 && (
+          {analyzing && status.analyzeTotal > 0 && (
+            <div className="mt-1 w-full h-1.5 rounded-full overflow-hidden">
               <div className="bg-emerald-500 h-full transition-all" style={{ width: `${(status.analyzeDone / status.analyzeTotal) * 100}%` }} />
-            )}
-          </div>
-          <div className="mt-2 h-7 overflow-hidden text-xs flex items-center gap-2 text-slate-400">
-            {!analyzing && (paused || pendingCount > 0) && (
+            </div>
+          )}
+          {!analyzing && (paused || pendingCount > 0) && (
+            <div className="mt-2 min-h-7 text-xs flex flex-wrap items-center gap-2 text-slate-400">
               <>
-                <span className="min-w-0 truncate">
+                <span className="min-w-0">
                   {paused ? "Analysis is paused. " : ""}
                   {pendingCount > 0
                     ? `${pendingCount} stored game${pendingCount === 1 ? " isn't" : "s aren't"} analyzed yet (${analyzedCount} of ${gameCount} done).`
@@ -164,8 +164,8 @@ export function SyncPanel({
                   </button>
                 )}
               </>
-            )}
-          </div>
+            </div>
+          )}
         </>
       )}
 
