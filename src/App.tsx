@@ -861,6 +861,7 @@ export function App() {
                       moves={moves}
                       currentPly={currentPly}
                       onSelectPly={handleSelectPly}
+                      hideGrades={helpLocked}
                     />
                   </div>
                 </>
