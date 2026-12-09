@@ -129,7 +129,7 @@ export const GameControls: React.FC<GameControlsProps> = ({
           onClick={() => setConfirmingResign(true)}
           disabled={isGameOver}
           title="Resign Current Game"
-          className="flex flex-col items-center justify-center p-2 rounded hover:bg-red-950/40 text-red-400 hover:text-red-300 transition cursor-pointer"
+          className="flex flex-col items-center justify-center p-2 rounded hover:bg-red-950/40 text-red-400 hover:text-red-300 disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-red-400 transition cursor-pointer"
         >
           <Flag className="w-3.5 h-3.5 mb-0.5" />
           <span className="text-[10px] font-medium">Resign</span>
