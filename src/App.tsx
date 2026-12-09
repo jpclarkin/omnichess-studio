@@ -549,7 +549,8 @@ export function App() {
           const muted = soundManager.toggleMute();
           setIsMuted(muted);
         }}
-        onOpenCoach={() => setIsAiCoachOpen(true)}
+        onOpenCoach={() => setIsAiCoachOpen((open) => !open)}
+        isCoachOpen={isAiCoachOpen}
         engineLabel={engineReady ? stockfishService.getEngineName() : null}
         engineError={engineFailed}
       />

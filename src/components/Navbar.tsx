@@ -9,7 +9,9 @@ interface NavbarProps {
   onChangeTheme: (theme: BoardTheme) => void;
   isMuted: boolean;
   onToggleMute: () => void;
+  /** Header coach button: toggles the docked coach panel. */
   onOpenCoach?: () => void;
+  isCoachOpen?: boolean;
   /** e.g. "Stockfish 19 Lite WASM", or null while loading / unavailable. */
   engineLabel: string | null;
   engineError?: boolean;
@@ -23,6 +25,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   isMuted,
   onToggleMute,
   onOpenCoach,
+  isCoachOpen = false,
   engineLabel,
   engineError,
 }) => {
@@ -95,7 +98,9 @@ export const Navbar: React.FC<NavbarProps> = ({
           {onOpenCoach && (
             <button
               onClick={onOpenCoach}
-              title="Open AI Coach"
+              title={isCoachOpen ? "Close AI Coach" : "Open AI Coach"}
+              aria-label={isCoachOpen ? "Close AI Coach" : "Open AI Coach"}
+              aria-expanded={isCoachOpen}
               className="flex items-center gap-1.5 px-2.5 py-1.5 bg-emerald-950/70 hover:bg-emerald-900/80 text-emerald-300 hover:text-white rounded-lg border border-emerald-500/50 text-xs font-medium transition cursor-pointer shadow-sm"
             >
               <Bot className="w-3.5 h-3.5 text-emerald-400" />
