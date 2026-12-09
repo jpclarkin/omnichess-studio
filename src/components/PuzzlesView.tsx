@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { Chess, type Square } from "chess.js";
 import confetti from "canvas-confetti";
 import { Chessboard } from "./Chessboard";
-import { puzzleService, ENRICHED_PUZZLE_DATABASE, formatSuccessRate, type PuzzleStats, type PuzzleSource } from "../services/puzzleService";
+import { puzzleService, ENRICHED_PUZZLE_DATABASE, formatSuccessRate, puzzleDisplayDescription, puzzleGameLabel, type PuzzleStats, type PuzzleSource } from "../services/puzzleService";
 import { hintHighlights, hintMoveFor, nextHintTier, solveCountsForRating, type HintTier } from "../services/puzzleHints";
 import { describeRefutation } from "../services/puzzleFeedback";
 import { stockfishService } from "../engine/stockfishService";
@@ -442,7 +442,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
             <div className="bg-[#11131c] border border-emerald-900/30 p-2.5 rounded-lg mb-3 flex items-center justify-between text-xs">
               <div className="flex items-center gap-2">
                 <span className="text-[10px] uppercase font-mono bg-emerald-950 text-emerald-300 px-1.5 py-0.5 rounded border border-emerald-500/40 font-semibold">
-                  Tournament Match
+                  {puzzleGameLabel(currentPuzzle.gameDetails)}
                 </span>
                 <span className="text-slate-300 font-medium">
                   {currentPuzzle.gameDetails.white.name} ({currentPuzzle.gameDetails.white.rating}) vs{" "}
@@ -470,14 +470,14 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
                 {currentPuzzle.theme}
               </span>
               <span className="text-xs text-slate-300 font-semibold">
-                {currentPuzzle.turn === "w" ? "White to move" : "Black to move"}
+                {currentPuzzle.turn === "w" ? "White to move" : "Black to move"}{" "}
                 <span className="ml-2 font-mono text-[10px] text-slate-500" title="Where this puzzle came from">
                   {currentPuzzle.rating} · {puzzleSource === "live" ? "Lichess live" : "offline bank"}
                 </span>
               </span>
             </div>
             <h4 className="text-white font-semibold text-xs mb-1">{currentPuzzle.title}</h4>
-            <p className="text-xs text-slate-300 leading-relaxed">{currentPuzzle.description}</p>
+            <p className="text-xs text-slate-300 leading-relaxed">{puzzleDisplayDescription(currentPuzzle)}</p>
           </div>
 
           {/* Solution Status */}
@@ -491,7 +491,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
                     : `Continuation Verified! ${mode === "daily" ? "(daily puzzle: unrated)" : "(+12 Elo)"}`}
                 </div>
                 <p className="text-[11px] text-emerald-400/80 mt-0.5">
-                  Optimal sequence executed with master foresight. Calculation accuracy confirmed.
+                  Best line found. Calculation accuracy confirmed.
                 </p>
               </div>
             </div>
