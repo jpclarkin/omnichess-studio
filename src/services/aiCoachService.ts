@@ -19,6 +19,8 @@ export interface CoachPromptContext {
   /** Only set in Game Review, for the viewed ply. */
   currentPly?: number;
   moveNumber?: number;
+  /** The viewed move's SAN alone (no grade or engine data); the only review detail while engine help is locked. */
+  reviewSan?: string;
   playedMove?: {
     san: string;
     grade: MoveGrade;
@@ -134,6 +136,9 @@ export interface CoachMessage {
   /** Coach messages: which kind of answer this is, and the position it was computed for. */
   kind?: "model" | "template";
   positionNote?: string;
+  /** Which coach context (tab + board source) this message belongs to; see coachThreadKey. */
+  threadKey?: string;
+  threadTitle?: string;
 }
 
 export type OpenSourceModelId = "builtin-gm" | "groq" | "ollama-local";
