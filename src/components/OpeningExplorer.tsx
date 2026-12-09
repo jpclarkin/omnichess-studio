@@ -426,7 +426,7 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
               <Globe className="w-3.5 h-3.5 text-sky-400" />
               <span>Live Cloud Book</span>
               <span className="text-[9px] font-mono px-1 rounded bg-sky-950 text-sky-300 border border-sky-500/40">
-                Millions
+                {bookDb === "masters" ? "Masters" : "Players"}
               </span>
             </button>
 

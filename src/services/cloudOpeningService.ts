@@ -176,18 +176,26 @@ export function isBookMove(book: CloudOpeningResponse | null | undefined, played
   );
 }
 
-function errorResult(source: BookDatabase, reason: BookErrorReason): BookResult {
-  const messages: Record<BookErrorReason, string> = {
-    "needs-token":
-      source === "lichess"
+/** User-facing wording for a failed lookup; the one source for the Explorer and Game Review. */
+export function bookErrorMessage(reason: BookErrorReason, source: BookDatabase): string {
+  switch (reason) {
+    case "needs-token":
+      return source === "lichess"
         ? "The Lichess games book needs a Lichess token. Add one in Settings (Sync) to load it."
-        : "Lichess now requires a token for the opening explorer. Add a Lichess token in Settings (Sync) to load the masters book.",
-    "rate-limited": "Lichess is rate-limiting the opening explorer. Try again in about a minute.",
-    offline: "Could not reach the Lichess opening explorer. Check your connection.",
-    unavailable: "The Lichess opening explorer is unavailable right now.",
-    "bad-position": "This position could not be read.",
-  };
-  return { status: "error", source, reason, message: messages[reason] };
+        : "Lichess now requires a token for the opening explorer. Add a Lichess token in Settings (Sync) to load the masters book.";
+    case "rate-limited":
+      return "Lichess is rate-limiting the opening explorer. Try again in about a minute.";
+    case "offline":
+      return "Could not reach the Lichess opening explorer. Check your connection.";
+    case "unavailable":
+      return "The Lichess opening explorer is unavailable right now.";
+    case "bad-position":
+      return "This position could not be read.";
+  }
+}
+
+function errorResult(source: BookDatabase, reason: BookErrorReason): BookResult {
+  return { status: "error", source, reason, message: bookErrorMessage(reason, source) };
 }
 
 /**
