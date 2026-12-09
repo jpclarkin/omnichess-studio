@@ -24,7 +24,22 @@ export function describePuzzleGame(
   const matchup = `${white.name} (${white.rating ?? "?"}) vs ${black.name} (${black.rating ?? "?"})`;
   const master =
     (white.rating ?? 0) >= MASTER_RATING_THRESHOLD && (black.rating ?? 0) >= MASTER_RATING_THRESHOLD;
-  return `From Lichess match: ${matchup}. Find ${master ? "the master continuation" : "the engine's best continuation"}.`;
+  return `From Lichess match: ${matchup}. Find ${master ? "the master continuation" : "the best continuation"}.`;
+}
+
+/**
+ * Description to show for a puzzle. Re-derived from the stored game details so
+ * a daily puzzle cached by an older build (with "master" wording) is corrected.
+ */
+export function puzzleDisplayDescription(puzzle: TacticalPuzzle): string {
+  const g = puzzle.gameDetails;
+  if (g) return describePuzzleGame(g.white, g.black);
+  return puzzle.description.replace(/rated tournament play/g, "play").replace(/the master continuation/g, "the best continuation");
+}
+
+/** Label for the source-game badge; "Tournament Match" only when the data says so. */
+export function puzzleGameLabel(g: NonNullable<TacticalPuzzle["gameDetails"]>): string {
+  return g.tournament ? "Tournament Match" : "Lichess Game";
 }
 
 export function formatSuccessRate(stats: Pick<PuzzleStats, "solvedCount" | "failedCount">): string {
@@ -170,7 +185,7 @@ class PuzzleService {
       const gameDescription =
         whitePlayer && blackPlayer
           ? describePuzzleGame(whitePlayer, blackPlayer)
-          : `From Lichess rated tournament play. Solve the tactical combination.`;
+          : `From a Lichess game. Solve the tactical combination.`;
 
       return {
         id: `lichess-${p.id}`,
@@ -189,6 +204,7 @@ class PuzzleService {
                 white: { name: whitePlayer.name, rating: whitePlayer.rating },
                 black: { name: blackPlayer.name, rating: blackPlayer.rating },
                 opening: g?.perf?.name,
+                tournament: Boolean(g?.tournament || g?.tournamentId),
               }
             : undefined,
       };
@@ -209,7 +225,7 @@ class PuzzleService {
         if (cachedStr) {
           const cached = JSON.parse(cachedStr);
           if (cached && cached.date === today && cached.puzzle) {
-            return cached.puzzle;
+            return { ...cached.puzzle, description: puzzleDisplayDescription(cached.puzzle) };
           }
         }
       } catch {}

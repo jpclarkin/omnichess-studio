@@ -127,6 +127,8 @@ export interface TacticalPuzzle {
     white: { name: string; rating: number };
     black: { name: string; rating: number };
     opening?: string;
+    /** True only when the source data marks the game as a tournament game. */
+    tournament?: boolean;
   };
 }
 
