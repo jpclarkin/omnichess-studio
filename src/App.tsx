@@ -99,6 +99,8 @@ export function App() {
    * Null once a PGN or stored game is opened for review.
    */
   const [liveMode, setLiveMode] = useState<GameMode | null>("vs-computer");
+  /** A new game or Retry position was set up: it counts as a running game before its first move. */
+  const [gameSetUp, setGameSetUp] = useState(false);
   const viewGame = inReview && reviewView ? reviewView.game : game;
   const viewLastMove = inReview && reviewView ? reviewView.lastMove : lastMove;
   const viewStatus = statusText(viewGame);
@@ -344,7 +346,7 @@ export function App() {
   // Switching away from a timed live game keeps its clock running: confirm first.
   const [pendingLeave, setPendingLeave] = useState<{ next: GameMode; via: "tab" | "review-button" } | null>(null);
   const guardLeave = (next: GameMode, via: "tab" | "review-button") => {
-    if (shouldWarnBeforeLeaving({ mode, nextMode: next, liveMode, timeControl, isClockActive, gameOver: !!gameOverReason })) {
+    if (shouldWarnBeforeLeaving({ mode, nextMode: next, liveMode, timeControl, isClockActive, gameOver: !!gameOverReason, moveCount: game.history().length, gameSetUp })) {
       setPendingLeave({ next, via });
       return false;
     }
@@ -393,7 +395,7 @@ export function App() {
     confirmLabel?: string;
   } | null>(null);
   const confirmReplacingLiveGame = (run: () => void) => {
-    if (shouldConfirmReplacingGame({ liveMode, gameOver: !!gameOverReason, moveCount: game.history().length })) {
+    if (shouldConfirmReplacingGame({ liveMode, gameOver: !!gameOverReason, moveCount: game.history().length, gameSetUp })) {
       setPendingReplace({ run });
     } else {
       run();
@@ -488,6 +490,8 @@ export function App() {
     setReviewView(null);
     setMode("vs-computer");
     setLiveMode("vs-computer");
+    setGameSetUp(true);
+    setEvalMate(null);
     setGameOverReason(null);
     setLastMove(null);
     setPlayerColor(blunder.color);
@@ -534,6 +538,7 @@ export function App() {
 
     setMode(config.mode);
     setLiveMode(config.mode);
+    setGameSetUp(true);
     if (config.bot) setBot(config.bot);
 
     let color: "w" | "b" = "w";
@@ -885,7 +890,7 @@ export function App() {
 
       {pendingLeave && (
         <LeaveGameDialog
-          message={leaveWarningMessage(pendingLeave.next)}
+          message={leaveWarningMessage(pendingLeave.next, timedGameLive)}
           onStay={() => setPendingLeave(null)}
           onLeave={() => {
             const { next, via } = pendingLeave;
