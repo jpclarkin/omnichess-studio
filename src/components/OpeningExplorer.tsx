@@ -414,7 +414,7 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme }) => {
           )}
 
           {/* Mode Selector Tabs: Live Cloud Book vs Curated Encyclopedia */}
-          <div className="flex border-b border-[#232733] pb-2 mb-3 gap-2">
+          <div className="flex flex-wrap border-b border-[#232733] pb-2 mb-3 gap-2">
             <button
               onClick={() => setActiveTab("cloud")}
               className={`px-3 py-1.5 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition cursor-pointer ${
