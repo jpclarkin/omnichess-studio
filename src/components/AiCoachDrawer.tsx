@@ -7,7 +7,7 @@ import {
   type OpenSourceModelId,
   DEFAULT_GROQ_MODEL,
 } from "../services/aiCoachService";
-import { describeCoachContext, type CoachContext } from "../services/coachContext";
+import { coachContextLocked, describeCoachContext, type CoachContext } from "../services/coachContext";
 import { CoachMarkdown } from "./CoachMarkdown";
 import { COACH_PANEL_POSITION } from "./coachLayout";
 import { COACH_LOCKED_MESSAGE } from "../engine/engineHelpLock";
@@ -47,7 +47,7 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
   onClose,
   getBoard,
   getExtras,
-  locked = false,
+  locked: gameLocked = false,
 }) => {
   const [messages, setMessages] = useState<CoachMessage[]>(() => [
     {
@@ -106,6 +106,9 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
       chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }
   }, [messages, isOpen]);
+
+  // The lock follows the coach's context: only boards that show the live game are locked.
+  const locked = gameLocked && coachContextLocked(isOpen ? getBoard() : null);
 
   useEffect(() => {
     if (!isOpen || locked) cancelCoachSearch();

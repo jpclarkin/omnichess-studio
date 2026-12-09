@@ -916,6 +916,7 @@ export function App() {
             live: snapshotOf(game),
             review: snapshotOf(viewGame),
             isFlipped,
+            gameOver: !!gameOverReason,
             published: coachBoards.snapshot(),
             openingFor: (sans) => {
               const o = detectOpening(sans);
