@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { shouldWarnBeforeLeaving, isTimedGameLive, leaveWarningMessage } from "./leaveGameWarning";
+import { shouldWarnBeforeLeaving, isTimedGameLive, leaveWarningMessage, isLiveGameInProgress, shouldConfirmReplacingGame } from "./leaveGameWarning";
 import type { LeaveGameState } from "./leaveGameWarning";
 
 const base: LeaveGameState = {
@@ -28,8 +28,7 @@ describe("shouldWarnBeforeLeaving", () => {
     expect(shouldWarnBeforeLeaving({ ...base, mode: "analysis", nextMode: "vs-computer" })).toBe(false);
     expect(shouldWarnBeforeLeaving({ ...base, nextMode: "pass-play" })).toBe(false);
   });
-  it("does not warn for untimed, finished, or not-yet-started games", () => {
-    expect(shouldWarnBeforeLeaving({ ...base, timeControl: { category: "unlimited" } })).toBe(false);
+  it("does not warn for finished or never-set-up games", () => {
     expect(shouldWarnBeforeLeaving({ ...base, gameOver: true })).toBe(false);
     expect(shouldWarnBeforeLeaving({ ...base, isClockActive: false })).toBe(false);
   });
@@ -56,5 +55,50 @@ describe("leaveWarningMessage", () => {
   it("is accurate for Review and other tabs", () => {
     expect(leaveWarningMessage("analysis")).toMatch(/can't move/);
     expect(leaveWarningMessage("puzzles")).toBe("Your clock keeps running while you're on another tab. Leave anyway?");
+  });
+});
+
+describe("leave warning: tab transition table", () => {
+  const T = (mode: LeaveGameState["mode"], nextMode: LeaveGameState["mode"], over: Partial<LeaveGameState> = {}) =>
+    shouldWarnBeforeLeaving({ ...base, mode, nextMode, ...over });
+  const rows: Array<[string, LeaveGameState["mode"], LeaveGameState["mode"], boolean]> = [
+    ["Play to Tactics", "vs-computer", "puzzles", true],
+    ["Play to Openings", "vs-computer", "openings", true],
+    ["Play to Review (clock ticking)", "vs-computer", "analysis", true],
+    ["Review to Tactics", "analysis", "puzzles", true],
+    ["Review to Play", "analysis", "vs-computer", false],
+    ["Play to Pass and play", "vs-computer", "pass-play", false],
+    ["Tactics to Openings", "puzzles", "openings", false],
+    ["Openings to Review", "openings", "analysis", false],
+    ["Tactics to Play", "puzzles", "vs-computer", false],
+  ];
+  for (const [name, from, to, expected] of rows) {
+    it(`${name}: ${expected ? "warns" : "no warning"}`, () => expect(T(from, to)).toBe(expected));
+  }
+  it("Play to Review without a running clock does not warn", () => {
+    expect(T("vs-computer", "analysis", { isClockActive: false, gameSetUp: true })).toBe(false);
+    expect(T("vs-computer", "analysis", { timeControl: { category: "unlimited" }, moveCount: 4 })).toBe(false);
+  });
+});
+
+describe("a game runs from the moment it is set up", () => {
+  const fresh: LeaveGameState = { ...base, isClockActive: false, moveCount: 0 };
+  it("warns leaving a Retry/new game before the first move", () => {
+    expect(shouldWarnBeforeLeaving({ ...fresh, gameSetUp: true })).toBe(true);
+    expect(shouldWarnBeforeLeaving({ ...fresh, gameSetUp: true, timeControl: { category: "unlimited" } })).toBe(true);
+  });
+  it("does not warn on the untouched default board", () => {
+    expect(shouldWarnBeforeLeaving({ ...fresh, gameSetUp: false })).toBe(false);
+  });
+  it("isLiveGameInProgress / shouldConfirmReplacingGame", () => {
+    const s = { liveMode: "vs-computer" as const, gameOver: false, moveCount: 0 };
+    expect(isLiveGameInProgress(s)).toBe(false);
+    expect(shouldConfirmReplacingGame({ ...s, gameSetUp: true })).toBe(true);
+    expect(shouldConfirmReplacingGame({ ...s, moveCount: 2 })).toBe(true);
+    expect(shouldConfirmReplacingGame({ ...s, gameSetUp: true, gameOver: true })).toBe(false);
+    expect(shouldConfirmReplacingGame({ ...s, gameSetUp: true, liveMode: null })).toBe(false);
+  });
+  it("message is accurate for untimed games", () => {
+    expect(leaveWarningMessage("puzzles", false)).toMatch(/game is still running/);
   });
 });
