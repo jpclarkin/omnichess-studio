@@ -10,8 +10,10 @@ import {
 import { describeCoachContext, type CoachContext } from "../services/coachContext";
 import { CoachMarkdown } from "./CoachMarkdown";
 import { COACH_PANEL_POSITION } from "./coachLayout";
+import { COACH_LOCKED_MESSAGE } from "../engine/engineHelpLock";
 import {
   Bot,
+  Lock,
   X,
   Send,
   Settings,
@@ -25,6 +27,8 @@ interface AiCoachDrawerProps {
   getBoard: () => CoachContext | null;
   /** Per-question extras (review move info, weaknesses). */
   getExtras: () => CoachExtras;
+  /** A live game is in progress: the coach could name engine moves, so it stays closed (same rule as engine help). */
+  locked?: boolean;
 }
 
 let messageCounter = 0;
@@ -43,6 +47,7 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
   onClose,
   getBoard,
   getExtras,
+  locked = false,
 }) => {
   const [messages, setMessages] = useState<CoachMessage[]>(() => [
     {
@@ -103,8 +108,8 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
   }, [messages, isOpen]);
 
   useEffect(() => {
-    if (!isOpen) cancelCoachSearch();
-  }, [isOpen]);
+    if (!isOpen || locked) cancelCoachSearch();
+  }, [isOpen, locked]);
 
   if (!isOpen) return null;
 
@@ -113,7 +118,7 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
 
   const handleSendMessage = async (queryToSend?: string) => {
     const text = (queryToSend || inputQuery).trim();
-    if (!text || isThinking) return;
+    if (!text || isThinking || locked) return;
 
     const userMsg = makeMessage("user", { text });
 
@@ -347,6 +352,14 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
           </div>
         </div>
 
+        {locked ? (
+          <div className="flex-1 flex flex-col items-center justify-center gap-2 p-6 text-center" role="status">
+            <Lock className="w-6 h-6 text-amber-300" />
+            <p className="text-sm font-semibold text-slate-200">The coach is locked during your game</p>
+            <p className="text-xs text-slate-400 leading-relaxed max-w-xs">{COACH_LOCKED_MESSAGE}</p>
+          </div>
+        ) : (
+          <>
         {/* Message Thread */}
         <div className="flex-1 overflow-y-auto p-4 space-y-3.5">
           {messages.map((msg) => (
@@ -431,6 +444,8 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
             <Send className="w-4 h-4" />
           </button>
         </div>
+          </>
+        )}
       </div>
     </aside>
   );

@@ -28,3 +28,6 @@ export function engineHelpLocked(state: EngineHelpState): boolean {
   if (state.gameOver || state.openedForReview) return false;
   return state.liveMode === "vs-computer" || state.liveMode === "pass-play";
 }
+
+export const COACH_LOCKED_MESSAGE =
+  "The AI Coach can name engine moves, so it follows the same lock as engine help. It unlocks when the game ends, or you can resign or start a new game.";
