@@ -8,6 +8,7 @@ import { REVIEW_LINES_KEY, legalMoveCount, linesShortfallNotice, needsLiveLines 
 import { estimatePerformance, applyRatingOffset, type PerformanceEstimate } from "../engine/performanceModel";
 import { queryTablebase, countPiecesOnBoard, type TablebaseEvaluation } from "../services/tablebaseService";
 import { ENGINE_HELP_LOCKED_MESSAGE } from "../engine/engineHelpLock";
+import { formatWhiteEval, resolveEngineBest, explanationForDisplay } from "../engine/reviewDisplay";
 import { WdlLegend } from "./WdlLegend";
 import { reviewKeyStep } from "../services/reviewKeys";
 import { queryLiveOpening, isBookMove, type BookResult } from "../services/cloudOpeningService";
@@ -280,20 +281,17 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
     ];
   }, [selectedMove, wantsLive, liveMatch]);
 
+  const engineBest = selectedMove
+    ? resolveEngineBest(selectedMove.bestMoveSan, candidateLines, wantsLive && !!liveMatch?.ok)
+    : null;
+
   const linesNotice = liveSearching
     ? `Searching for ${maxLines} lines…`
     : liveUnavailable
     ? "Stockfish is unavailable, so only the saved lines are shown."
     : linesShortfallNotice(candidateLines.slice(0, maxLines).length, maxLines, legalMoves);
 
-  const formatEval = (score: number, isMate?: boolean, mateIn?: number) => {
-    if (isMate || Math.abs(score) >= 9000) {
-      const n = mateIn || Math.max(1, Math.round((10000 - Math.abs(score)) / 10));
-      return score >= 0 ? `+M${n}` : `-M${n}`;
-    }
-    const val = score / 100;
-    return val > 0 ? `+${val.toFixed(2)}` : val.toFixed(2);
-  };
+  const formatEval = formatWhiteEval;
 
   const formatPvText = (pv: string[] | undefined, moveNum: number, color: "w" | "b") => {
     if (!pv || pv.length === 0) return "";
@@ -554,7 +552,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
             </div>
 
             <div className="text-right font-mono">
-              <span className="text-[10px] text-slate-400 block uppercase">Eval</span>
+              <span className="text-[10px] text-slate-400 block uppercase" title="After the move, from White's point of view">Eval (White)</span>
               <span className="text-xs font-bold text-slate-200">
                 {locked ? "locked" : formatEval(selectedMove.evalAfter)}
               </span>
@@ -579,13 +577,19 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                 <ArrowRight className="w-3.5 h-3.5 text-slate-500" />
                 <span className="text-slate-400">Engine Best:</span>
                 <strong className="font-mono text-emerald-400 font-bold bg-[#11131a] px-2 py-0.5 rounded border border-emerald-500/40 text-sm">
-                  {selectedMove.bestMoveSan} ★
+                  {engineBest?.san ?? selectedMove.bestMoveSan} ★
                 </strong>
               </div>
             </div>
+            {engineBest?.savedSan && (
+              <p className="text-[10px] text-slate-400 -mt-1">
+                The saved review analysis preferred <strong className="font-mono text-slate-300">{engineBest.savedSan}</strong>;
+                this list is a fresh {maxLines}-line search, and the move grade comes from the saved analysis.
+              </p>
+            )}
 
             <p className="text-xs text-slate-300 leading-relaxed text-[11px] pt-1 border-t border-[#232733]">
-              {selectedMove.explanation}
+              {explanationForDisplay(selectedMove)}
             </p>
 
             {/* Top Engine Candidate Recommendations (Multi-PV Lines) */}
@@ -711,7 +715,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                   <span>
                     Played <strong className="text-white font-mono">{selectedMove.san}</strong> (
                     {formatEval(selectedMove.evalAfter)}), engine recommends{" "}
-                    <strong className="text-emerald-400 font-mono">{selectedMove.bestMoveSan}</strong> (
+                    <strong className="text-emerald-400 font-mono">{engineBest?.san ?? selectedMove.bestMoveSan}</strong> (
                     {formatEval(
                       candidateLines[0]?.score ?? selectedMove.evalBefore,
                       candidateLines[0]?.isMate,
