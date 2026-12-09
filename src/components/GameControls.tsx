@@ -1,7 +1,9 @@
-import React from "react";
+import React, { useState } from "react";
 import { RotateCw, Flag, Handshake, Undo2, Volume2, VolumeX, BarChart2, PlusCircle, Cpu, User } from "lucide-react";
 import type { BotProfile } from "../types/chess";
 import { cardSides } from "../services/clock";
+import { LeaveGameDialog } from "./LeaveGameDialog";
+import { resignConfirmCopy } from "./resignConfirm";
 
 interface GameControlsProps {
   whiteTime: number;
@@ -40,6 +42,9 @@ export const GameControls: React.FC<GameControlsProps> = ({
   canTakeback,
   isGameOver,
 }) => {
+  const [confirmingResign, setConfirmingResign] = useState(false);
+  const resignCopy = resignConfirmCopy(playerColor);
+
   const formatTime = (seconds: number) => {
     if (seconds <= 0) return "0:00";
     const mins = Math.floor(seconds / 60);
@@ -121,7 +126,7 @@ export const GameControls: React.FC<GameControlsProps> = ({
           <span className="text-[10px] font-medium">Draw</span>
         </button>
         <button
-          onClick={onResign}
+          onClick={() => setConfirmingResign(true)}
           disabled={isGameOver}
           title="Resign Current Game"
           className="flex flex-col items-center justify-center p-2 rounded hover:bg-red-950/40 text-red-400 hover:text-red-300 transition cursor-pointer"
@@ -184,6 +189,19 @@ export const GameControls: React.FC<GameControlsProps> = ({
           Game Review
         </button>
       </div>
+      {confirmingResign && !isGameOver && (
+        <LeaveGameDialog
+          title={resignCopy.title}
+          message={resignCopy.message}
+          stayLabel="Keep playing"
+          leaveLabel="Resign"
+          onStay={() => setConfirmingResign(false)}
+          onLeave={() => {
+            setConfirmingResign(false);
+            onResign();
+          }}
+        />
+      )}
     </div>
   );
 };
