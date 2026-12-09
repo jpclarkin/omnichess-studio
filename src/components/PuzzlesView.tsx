@@ -301,7 +301,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 w-full max-w-6xl mx-auto items-start">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 w-full max-w-6xl mx-auto items-start overflow-x-clip">
       {/* Chessboard Column */}
       <div className="lg:col-span-7 flex flex-col items-center">
         <Chessboard
@@ -536,12 +536,12 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
           )}
 
           {/* Actions */}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap sm:flex-nowrap gap-2">
             {!isSolved && !isRevealed && (
               <button
                 onClick={handleSolveForMe}
                 title="Play out the solution for me (no rating change)"
-                className="flex-1 py-1.5 px-3 bg-[#222736] hover:bg-[#2c3245] text-slate-300 hover:text-white text-xs font-medium rounded-lg border border-[#333a4d] flex items-center justify-center gap-1.5 transition cursor-pointer"
+                className="flex-1 min-w-[calc(50%-0.25rem)] sm:min-w-0 py-1.5 px-3 bg-[#222736] hover:bg-[#2c3245] text-slate-300 hover:text-white text-xs font-medium rounded-lg border border-[#333a4d] flex items-center justify-center gap-1.5 transition cursor-pointer"
               >
                 <Wand2 className="w-3.5 h-3.5 text-amber-400" />
                 <span>Solve for me</span>
@@ -551,7 +551,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
             {hintTier < 3 && !isSolved && !isRevealed && (
               <button
                 onClick={handleHint}
-                className="flex-1 py-1.5 px-3 bg-[#222736] hover:bg-[#2c3245] text-slate-300 hover:text-white text-xs font-medium rounded-lg border border-[#333a4d] flex items-center justify-center gap-1.5 transition cursor-pointer"
+                className="flex-1 min-w-[calc(50%-0.25rem)] sm:min-w-0 py-1.5 px-3 bg-[#222736] hover:bg-[#2c3245] text-slate-300 hover:text-white text-xs font-medium rounded-lg border border-[#333a4d] flex items-center justify-center gap-1.5 transition cursor-pointer"
               >
                 <HelpCircle className="w-3.5 h-3.5 text-slate-400" />
                 <span>{hintTier === 0 ? "Show Hint" : "Next Hint"}</span>
@@ -561,7 +561,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
             {(isSolved || isFailed || isRevealed) && (
               <button
                 onClick={handleRetry}
-                className="flex-1 py-1.5 px-3 bg-[#222736] hover:bg-[#2c3245] text-slate-300 hover:text-white text-xs font-medium rounded-lg border border-[#333a4d] flex items-center justify-center gap-1.5 transition cursor-pointer"
+                className="flex-1 min-w-[calc(50%-0.25rem)] sm:min-w-0 py-1.5 px-3 bg-[#222736] hover:bg-[#2c3245] text-slate-300 hover:text-white text-xs font-medium rounded-lg border border-[#333a4d] flex items-center justify-center gap-1.5 transition cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Reset</span>
@@ -571,7 +571,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
             <button
               onClick={handleNextPuzzle}
               disabled={isLoadingNext}
-              className="flex-1 py-1.5 px-3 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-60 disabled:cursor-wait text-white text-xs font-semibold rounded-lg shadow flex items-center justify-center gap-1.5 transition cursor-pointer"
+              className="flex-1 min-w-[calc(50%-0.25rem)] sm:min-w-0 py-1.5 px-3 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-60 disabled:cursor-wait text-white text-xs font-semibold rounded-lg shadow flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
               <span>{isLoadingNext ? "Loading…" : "Next Puzzle"}</span>
               <ChevronRight className="w-3.5 h-3.5" />

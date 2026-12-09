@@ -83,7 +83,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
         pendingCount={games.filter((g) => !g.analysis && !g.analysisError).length}
       />
 
-      <div className="flex gap-1 bg-[#11131a] border border-[#232733] rounded-xl p-1 w-fit">
+      <div className="flex gap-1 bg-[#11131a] border border-[#232733] rounded-xl p-1 w-fit max-w-full flex-wrap">
         {tabs.map((t) => (
           <button
             key={t.id}
