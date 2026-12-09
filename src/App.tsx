@@ -909,6 +909,7 @@ export function App() {
       {/* AI Coach Drawer */}
       <AiCoachDrawer
         isOpen={isAiCoachOpen}
+        locked={helpLocked}
         onClose={() => setIsAiCoachOpen(false)}
         getBoard={() =>
           selectCoachContext(mode, {
