@@ -3,15 +3,25 @@ import { ExternalLink, Loader2, RotateCcw } from "lucide-react";
 import type { GameRecord } from "../../services/gameStore";
 import { syncService } from "../../services/syncService";
 import { fmtDate } from "./hooks";
+import { AccountGames } from "./AccountGames";
 
 const PAGE = 25;
 
 export function GamesTab({ games, onOpenGame }: { games: GameRecord[]; onOpenGame: (id: string) => void }) {
   const [shown, setShown] = useState(PAGE);
+  // Rendered in both cases so its "deleted N games" note survives when the last games are removed.
+  const manage = <AccountGames games={games} />;
   if (!games.length) {
-    return <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-6 text-sm text-slate-300">No games yet. Add an account above and press Sync now.</div>;
+    return (
+      <>
+        {manage}
+        <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-6 text-sm text-slate-300">No games yet. Add an account above and press Sync now.</div>
+      </>
+    );
   }
   return (
+    <>
+    {manage}
     <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-4 overflow-x-auto">
       <table className="w-full text-xs">
         <thead className="text-slate-500">
@@ -66,5 +76,6 @@ export function GamesTab({ games, onOpenGame }: { games: GameRecord[]; onOpenGam
         <button onClick={() => setShown((n) => n + PAGE)} className="mt-3 text-xs text-sky-300 cursor-pointer">Show more ({games.length - shown} more)</button>
       )}
     </div>
+    </>
   );
 }

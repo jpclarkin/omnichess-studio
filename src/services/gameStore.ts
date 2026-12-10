@@ -83,6 +83,13 @@ export const gameStore = {
     await tx("readwrite", (s) => s.delete(id));
     emit({ ids: [id] });
   },
+  async removeMany(ids: string[]): Promise<void> {
+    if (!ids.length) return;
+    await tx("readwrite", (s) => {
+      ids.forEach((id) => s.delete(id));
+    });
+    emit({ ids });
+  },
   async clear(): Promise<void> {
     await tx("readwrite", (s) => s.clear());
     emit({ all: true });

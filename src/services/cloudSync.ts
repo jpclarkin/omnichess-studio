@@ -291,6 +291,25 @@ class CloudSync {
     return { added, updated };
   }
 
+  /**
+   * Delete games from the cloud copy, and stop any queued upload of them so they are not sent back.
+   * Throws if the cloud delete fails, so the caller can leave the local copies alone; nothing is half-done
+   * that a retry cannot finish. Does nothing in the cloud when cloud sync is not set up or signed in.
+   */
+  async deleteGames(ids: string[]): Promise<void> {
+    if (!ids.length) return;
+    for (const id of ids) {
+      this.pending.delete(id);
+      this.queuedVersion.delete(id);
+    }
+    this.savePending();
+    if (!(await this.active())) return;
+    for (let i = 0; i < ids.length; i += 100) {
+      const { error } = await this.client!.from("games").delete().in("id", ids.slice(i, i + 100));
+      if (error) throw new Error(error.message);
+    }
+  }
+
   /** Queue every local game for upload (after signing in, so the cloud gets the existing archive and analysis). */
   async pushAll(): Promise<void> {
     if (!(await this.active())) return;
