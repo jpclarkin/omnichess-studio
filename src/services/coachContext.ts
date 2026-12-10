@@ -25,6 +25,8 @@ export interface CoachContext {
   gameOver?: boolean;
   /** Puzzle or drill title for the header, e.g. "Endgame · Short". */
   label?: string;
+  /** Stable id for the coach thread (e.g. the puzzle id), so a label that changes on reveal does not split the thread. */
+  threadId?: string;
 }
 
 /** What a tab publishes about its own board. */
@@ -34,6 +36,8 @@ export interface PublishedBoard {
   orientation: "w" | "b";
   /** Short label for the header, e.g. a drill or puzzle title. */
   label?: string;
+  /** Stable id for the coach thread; see CoachContext.threadId. */
+  threadId?: string;
 }
 
 export interface BoardSnapshot {
@@ -94,7 +98,7 @@ export function selectCoachContext(tab: GameMode, inputs: CoachContextInputs): C
     case "training": {
       const b = inputs.published[tab];
       if (!b) return null;
-      return { tab, fen: b.fen, movesSan: b.movesSan, orientation: b.orientation, source: tab === "puzzles" ? "puzzle" : "drill", ...(b.label ? { label: b.label } : {}) };
+      return { tab, fen: b.fen, movesSan: b.movesSan, orientation: b.orientation, source: tab === "puzzles" ? "puzzle" : "drill", ...(b.label ? { label: b.label } : {}), ...(b.threadId ? { threadId: b.threadId } : {}) };
     }
   }
 }
@@ -117,18 +121,34 @@ export function coachContextLocked(ctx: CoachContext | null, helpLocked = true):
   return ctx.source === "live-game" || ctx.source === "game-review";
 }
 
+const START_PLACEMENT = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
+
+/**
+ * Fallback name for a board with no opening or explicit label. "Starting position" only when the board
+ * really is the standard start; a position set up from a stored game (Retry, no move list) is named by its
+ * move number from the FEN instead.
+ */
+export function fallbackPositionName(ctx: Pick<CoachContext, "fen" | "movesSan">): string {
+  if (ctx.movesSan.length > 0) return "current position";
+  const [placement, turn, , , , full] = ctx.fen.split(" ");
+  const move = Number.parseInt(full ?? "", 10);
+  const isStart = placement === START_PLACEMENT && turn !== "b" && (!Number.isFinite(move) || move <= 1);
+  if (isStart) return "starting position";
+  return Number.isFinite(move) && move >= 1 ? `position at move ${move}` : "current position";
+}
+
 /** Header text for the drawer. */
 export function describeCoachContext(ctx: CoachContext | null, label?: string): string {
   if (!ctx) return "No board on this tab. General questions only.";
   const side = ctx.fen.split(" ")[1] === "b" ? "Black" : "White";
-  const name = label ?? ctx.label ?? ctx.openingName ?? (ctx.movesSan.length === 0 ? "starting position" : "current position");
+  const name = label ?? ctx.label ?? ctx.openingName ?? fallbackPositionName(ctx);
   return `${ctx.source === "live-game" && ctx.gameOver ? "Finished game" : SOURCE_LABEL[ctx.source]}: ${name} (${side} to move)`;
 }
 
 /** Stable id of a coach context, so each tab/board source (and puzzle or drill) gets its own thread. */
 export function coachThreadKey(ctx: CoachContext | null): string {
   if (!ctx) return "none";
-  return `${ctx.tab}:${ctx.source}${ctx.source === "live-game" && ctx.gameOver ? ":over" : ""}${ctx.label ? `:${ctx.label}` : ""}`;
+  return `${ctx.tab}:${ctx.source}${ctx.source === "live-game" && ctx.gameOver ? ":over" : ""}${ctx.threadId ? `:${ctx.threadId}` : ctx.label ? `:${ctx.label}` : ""}`;
 }
 
 /** Short divider title for a thread (the header without the side to move). */

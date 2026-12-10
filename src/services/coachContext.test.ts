@@ -6,6 +6,7 @@ import {
   describeReviewMove,
   describeCoachContext,
   selectCoachContext,
+  type CoachContext,
   type CoachContextInputs,
   type PublishedBoard,
 } from "./coachContext";
@@ -88,5 +89,40 @@ describe("puzzle labels and threads", () => {
     expect(coachThreadTitle(p)).toBe("Puzzle: Endgame · Short");
     expect(coachThreadTitle(g)).toBe("Finished game");
     expect(coachThreadKey(null)).toBe("none");
+  });
+});
+
+describe("describeCoachContext fallback name", () => {
+  const ctxFor = (fen: string, movesSan: string[] = []) => ({ tab: "vs-computer", fen, movesSan, orientation: "w", source: "live-game", gameOver: true }) as unknown as Parameters<typeof describeCoachContext>[0];
+
+  it("keeps 'starting position' for the real start", () => {
+    expect(describeCoachContext(ctxFor(START))).toBe("Finished game: starting position (White to move)");
+  });
+  it("names a retried mid-game position by move number", () => {
+    const fen = "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 9";
+    expect(describeCoachContext(ctxFor(fen))).toBe("Finished game: position at move 9 (White to move)");
+  });
+  it("uses move number for black to move too", () => {
+    expect(describeCoachContext(ctxFor("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"))).toBe("Finished game: position at move 1 (Black to move)");
+  });
+  it("falls back to current position with moves, or without a move number", () => {
+    expect(describeCoachContext(ctxFor(START, ["e4"]))).toContain("current position");
+    expect(describeCoachContext(ctxFor("8/8/8/8/8/8/8/K6k w - -"))).toContain("current position");
+  });
+  it("prefers explicit labels and opening names", () => {
+    expect(describeCoachContext(ctxFor("8/8/8/8/8/8/8/K6k w - - 0 9"), "Retry")).toContain("Retry");
+  });
+});
+
+describe("coachThreadKey with a thread id", () => {
+  const base: CoachContext = { tab: "puzzles", fen: "8/8/8/8/8/8/8/K6k w - - 0 1", movesSan: [], orientation: "w", source: "puzzle" };
+  it("keeps one thread when the label changes but the id stays", () => {
+    expect(coachThreadKey({ ...base, label: "Endgame", threadId: "p1" })).toBe(coachThreadKey({ ...base, label: "Endgame · Fork", threadId: "p1" }));
+  });
+  it("starts a new thread for a different puzzle", () => {
+    expect(coachThreadKey({ ...base, label: "Endgame", threadId: "p1" })).not.toBe(coachThreadKey({ ...base, label: "Endgame", threadId: "p2" }));
+  });
+  it("falls back to the label without an id", () => {
+    expect(coachThreadKey({ ...base, label: "A" })).not.toBe(coachThreadKey({ ...base, label: "B" }));
   });
 });

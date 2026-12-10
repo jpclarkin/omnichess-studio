@@ -4,6 +4,7 @@ import confetti from "canvas-confetti";
 import { Chessboard } from "./Chessboard";
 import { puzzleService, ENRICHED_PUZZLE_DATABASE, formatSuccessRate, puzzleDisplayDescription, puzzleGameLabel, type PuzzleStats, type PuzzleSource } from "../services/puzzleService";
 import { hintHighlights, hintMoveFor, nextHintTier, solveCountsForRating, type HintTier } from "../services/puzzleHints";
+import { puzzleCoachLabel, puzzleThemeLabel, puzzleTitleLabel, puzzleDescriptionLabel } from "../services/puzzleReveal";
 import { describeRefutation } from "../services/puzzleFeedback";
 import { stockfishService } from "../engine/stockfishService";
 import { PUZZLE_THEMES } from "../data/puzzleThemes";
@@ -74,9 +75,13 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
   // Tell the AI Coach which position this tab is showing (cleared when the tab unmounts).
   const coachFen = game.fen();
   const coachFlipped = currentPuzzle?.turn === "b";
-  const coachLabel = currentPuzzle ? `${currentPuzzle.theme} · ${currentPuzzle.title}` : undefined;
+  // Solution-revealing themes (mate patterns, tactic names) stay hidden until the puzzle is solved or revealed.
+  // The Themes filter the user picked is already known to them, so it is not a spoiler.
+  const themeRevealed = isSolved || isRevealed;
+  const chosenTheme = mode === "themes" ? selectedTheme : undefined;
+  const coachLabel = currentPuzzle ? puzzleCoachLabel(currentPuzzle, themeRevealed, chosenTheme) : undefined;
   useEffect(
-    () => (currentPuzzle ? coachBoards.publish("puzzles", { fen: coachFen, movesSan: [], orientation: coachFlipped ? "b" : "w", label: coachLabel }) : undefined),
+    () => (currentPuzzle ? coachBoards.publish("puzzles", { fen: coachFen, movesSan: [], orientation: coachFlipped ? "b" : "w", label: coachLabel, threadId: currentPuzzle.id }) : undefined),
     [currentPuzzle, coachFen, coachFlipped, coachLabel]
   );
 
@@ -467,7 +472,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
           <div className="bg-[#11131a] p-3 rounded-lg border border-[#232733] mb-3">
             <div className="flex items-center justify-between mb-1.5">
               <span className="text-[10px] font-mono font-medium text-slate-300 bg-[#222736] px-2 py-0.5 rounded border border-[#333a4d]">
-                {currentPuzzle.theme}
+                {puzzleThemeLabel(currentPuzzle, themeRevealed, chosenTheme)}
               </span>
               <span className="text-xs text-slate-300 font-semibold">
                 {currentPuzzle.turn === "w" ? "White to move" : "Black to move"}{" "}
@@ -476,8 +481,8 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
                 </span>
               </span>
             </div>
-            <h4 className="text-white font-semibold text-xs mb-1">{currentPuzzle.title}</h4>
-            <p className="text-xs text-slate-300 leading-relaxed">{puzzleDisplayDescription(currentPuzzle)}</p>
+            <h4 className="text-white font-semibold text-xs mb-1">{puzzleTitleLabel(currentPuzzle, themeRevealed, chosenTheme)}</h4>
+            <p className="text-xs text-slate-300 leading-relaxed">{puzzleDescriptionLabel(currentPuzzle, puzzleDisplayDescription(currentPuzzle), themeRevealed, chosenTheme)}</p>
           </div>
 
           {/* Solution Status */}
