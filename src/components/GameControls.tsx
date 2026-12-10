@@ -238,7 +238,7 @@ export const BoardClock: React.FC<BoardClockProps> = ({
   const sub = labels ? labels[color].sub : position === "top" && bot ? bot.level : color === "w" ? "White" : "Black";
   const text = formatClock(time);
   return (
-    <div className="lg:hidden w-full max-w-[var(--board-size)] flex items-center justify-between bg-[#11131a] px-3 py-1 rounded-lg border border-[#232733] my-1">
+    <div className={`${hideClock && labels ? "" : "lg:hidden"} w-full max-w-[var(--board-size)] flex items-center justify-between bg-[#11131a] px-3 py-1 rounded-lg border border-[#232733] my-1`}>
       <div className="flex items-center gap-2 min-w-0 text-xs">
         {position === "top" && bot ? (
           <Cpu className="w-3.5 h-3.5 text-sky-400 shrink-0" />
