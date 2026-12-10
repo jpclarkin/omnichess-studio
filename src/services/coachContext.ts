@@ -117,11 +117,27 @@ export function coachContextLocked(ctx: CoachContext | null, helpLocked = true):
   return ctx.source === "live-game" || ctx.source === "game-review";
 }
 
+const START_PLACEMENT = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
+
+/**
+ * Fallback name for a board with no opening or explicit label. "Starting position" only when the board
+ * really is the standard start; a position set up from a stored game (Retry, no move list) is named by its
+ * move number from the FEN instead.
+ */
+export function fallbackPositionName(ctx: Pick<CoachContext, "fen" | "movesSan">): string {
+  if (ctx.movesSan.length > 0) return "current position";
+  const [placement, turn, , , , full] = ctx.fen.split(" ");
+  const move = Number.parseInt(full ?? "", 10);
+  const isStart = placement === START_PLACEMENT && turn !== "b" && (!Number.isFinite(move) || move <= 1);
+  if (isStart) return "starting position";
+  return Number.isFinite(move) && move >= 1 ? `position at move ${move}` : "current position";
+}
+
 /** Header text for the drawer. */
 export function describeCoachContext(ctx: CoachContext | null, label?: string): string {
   if (!ctx) return "No board on this tab. General questions only.";
   const side = ctx.fen.split(" ")[1] === "b" ? "Black" : "White";
-  const name = label ?? ctx.label ?? ctx.openingName ?? (ctx.movesSan.length === 0 ? "starting position" : "current position");
+  const name = label ?? ctx.label ?? ctx.openingName ?? fallbackPositionName(ctx);
   return `${ctx.source === "live-game" && ctx.gameOver ? "Finished game" : SOURCE_LABEL[ctx.source]}: ${name} (${side} to move)`;
 }
 
