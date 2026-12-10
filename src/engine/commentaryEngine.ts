@@ -41,6 +41,26 @@ export function describeEval(cp: number, _color?: "w" | "b"): string {
   return `${p > 0 ? "+" : ""}${p.toFixed(1)}`;
 }
 
+/** Compact White-relative eval for swings: "+1.4", "-0.3", "+M3", "-M2". */
+function shortEval(cp: number): string {
+  if (Math.abs(cp) >= 9000) {
+    const n = Math.max(1, Math.round((10000 - Math.abs(cp)) / 10));
+    return `${cp > 0 ? "+" : "-"}M${n}`;
+  }
+  const p = cp / 100;
+  return `${p > 0 ? "+" : ""}${p.toFixed(1)}`;
+}
+
+/**
+ * "before → after" for commentary. Mate scores carry their own sign (+M3 = White mates, -M3 = Black
+ * mates), so the "for White" suffix is only added when both sides are plain centipawn values.
+ */
+export function describeSwing(before: number, after: number): string {
+  const anyMate = Math.abs(before) >= 9000 || Math.abs(after) >= 9000;
+  const text = `${shortEval(before)} → ${shortEval(after)}`;
+  return anyMate ? text : `${text} for White`;
+}
+
 export function generateCoachExplanation(params: MoveCommentaryParams): string {
   const { grade, san, piece, captured, bestMoveSan, color } = params;
   const before = params.evalBefore ?? 0;
@@ -48,7 +68,7 @@ export function generateCoachExplanation(params: MoveCommentaryParams): string {
   const pieceName = PIECE_NAMES[piece] ?? "piece";
   const mover = color === "w" ? "White" : "Black";
   const alt = bestMoveSan && bestMoveSan !== san ? bestMoveSan : null;
-  const swing = `${describeEval(before)} → ${describeEval(after)} for White`;
+  const swing = describeSwing(before, after);
 
   if (san.endsWith("#")) return `${san} is checkmate.`;
 

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { formatWhiteEval, resolveEngineBest, explanationForDisplay } from "../engine/reviewDisplay";
-import { describeEval } from "../engine/commentaryEngine";
+import { describeEval, describeSwing } from "../engine/commentaryEngine";
 import type { AnalyzedMove } from "../types/chess";
 
 describe("formatWhiteEval", () => {
@@ -51,5 +51,18 @@ describe("explanationForDisplay", () => {
   });
   it("falls back to stored text on an unparsable move", () => {
     expect(explanationForDisplay(mk({ san: "Zz9" }))).toBe("stored");
+  });
+});
+
+describe("describeSwing", () => {
+  it("keeps 'for White' for centipawn swings", () => {
+    expect(describeSwing(140, -30)).toBe("+1.4 → -0.3 for White");
+  });
+  it("reads mate to mate cleanly", () => {
+    expect(describeSwing(-9970, -9980)).toBe("-M3 → -M2");
+  });
+  it("handles mate/cp and cp/mate", () => {
+    expect(describeSwing(9970, 150)).toBe("+M3 → +1.5");
+    expect(describeSwing(-30, -9980)).toBe("-0.3 → -M2");
   });
 });
