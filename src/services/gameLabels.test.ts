@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { terminationText, storedGameBanner, reviewSideLabel, formatPlayer } from "./gameLabels";
+import { terminationText, storedGameBanner, reviewSideLabel, formatPlayer, storedResultLine } from "./gameLabels";
 
 describe("terminationText", () => {
   it("maps Chess.com and Lichess values", () => {
@@ -44,5 +44,14 @@ describe("reviewSideLabel", () => {
   it("labels the engine as Stockfish", () => {
     expect(reviewSideLabel("b", { players: null, engine: { level: "Club" }, playerColor: "w" })).toEqual({ name: "Stockfish", sub: "Club" });
     expect(reviewSideLabel("w", { players: null, engine: { level: "Club" }, playerColor: "w" }).name).toBe("You");
+  });
+});
+
+describe("storedResultLine", () => {
+  it("phrases wins, losses, draws and aborts", () => {
+    expect(storedResultLine({ outcome: "win", termination: "timeout" })).toBe("You won on time");
+    expect(storedResultLine({ outcome: "loss", termination: "resigned" })).toBe("You lost by resignation");
+    expect(storedResultLine({ outcome: "draw", termination: "repetition" })).toBe("Game drawn by repetition");
+    expect(storedResultLine({ outcome: "draw", termination: "aborted" })).toBe("Game aborted");
   });
 });

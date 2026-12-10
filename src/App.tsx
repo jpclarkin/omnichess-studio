@@ -31,7 +31,7 @@ import { canTakeBack, cloneWithHistory, takeBack, takebackPlies } from "./engine
 import { detectOpening } from "./data/openings";
 import { useEcoTableReady } from "./data/useEcoTableReady";
 import { coachBoards, selectCoachContext, snapshotOf } from "./services/coachContext";
-import { storedGameBanner, reviewSideLabel, type PlayersByColor } from "./services/gameLabels";
+import { storedGameBanner, storedResultLine, reviewSideLabel, type PlayersByColor } from "./services/gameLabels";
 import { flagMessage, chargeElapsed, recordMoveClocks, restoreClocksAfterTakeback, type ClockSnapshots } from "./services/clock";
 import { BOT_PROFILES, TIME_CONTROLS } from "./data/bots";
 import { statusText } from "./services/statusText";
@@ -88,6 +88,7 @@ export function App() {
   /** Set when Game Review shows a game from "My games" (so it isn't saved twice). */
   const [storedGameId, setStoredGameId] = useState<string | null>(null);
   const [storedPlayers, setStoredPlayers] = useState<PlayersByColor | null>(null);
+  const [storedResult, setStoredResult] = useState<string | null>(null);
   const [analysisReport, setAnalysisReport] = useState<GameAnalysisReport | null>(null);
   /** Time control of the game under review (known for synced games), for the performance estimate. */
   const [reviewTimeClass, setReviewTimeClass] = useState<string | null>(null);
@@ -455,6 +456,7 @@ export function App() {
     if (!g) return;
     setStoredGameId(rec.id);
     setStoredPlayers({ w: rec.white, b: rec.black });
+    setStoredResult(storedResultLine(rec));
     setLiveMode(null);
     setReviewTimeClass(rec.timeClass);
     setReviewOffset(null);
@@ -831,6 +833,12 @@ export function App() {
                   </span>
                 </div>
               </div>
+
+              {mode === "analysis" && storedGameId && storedResult && (
+                <p role="status" className="mt-2 w-full max-w-[var(--board-size)] text-xs text-slate-300 text-center">
+                  {storedResult}
+                </p>
+              )}
 
               {/* Game concluded: docked under the board's status bar (never over the player bar) */}
               {showGameOverBanner && (

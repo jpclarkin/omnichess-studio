@@ -78,6 +78,13 @@ export function storedGameBanner(
   return `${formatPlayer(rec.white)} vs ${formatPlayer(rec.black)} • You ${terminationText(rec.termination, rec.outcome)}`;
 }
 
+/** Short result line for a stored game, e.g. "You won on time". */
+export function storedResultLine(rec: { outcome: "win" | "loss" | "draw"; termination: string }): string {
+  const t = terminationText(rec.termination, rec.outcome);
+  if (t === "game aborted") return "Game aborted";
+  return rec.outcome === "draw" ? `Game ${t}` : `You ${t}`;
+}
+
 export interface SideLabel {
   name: string;
   sub: string;

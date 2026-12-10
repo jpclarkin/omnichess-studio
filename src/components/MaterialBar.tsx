@@ -17,13 +17,13 @@ export const MaterialBar: React.FC<MaterialBarProps> = ({ game, isFlipped = fals
 
   const side = (label: string, captured: CapturablePiece[], capturedColor: "w" | "b", lead: number) => (
     <div
-      className="flex items-center gap-1.5 min-w-0"
+      className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0"
       title={`${label} has captured ${captured.length} piece${captured.length === 1 ? "" : "s"}`}
     >
       <span className="text-[11px] text-slate-500 font-medium shrink-0">{label}</span>
-      <div className="flex items-center -space-x-1.5 min-w-0 h-5">
+      <div className="flex flex-wrap items-center min-w-0 min-h-5 pr-1.5">
         {captured.map((t, i) => (
-          <ChessPiece key={i} type={t} color={capturedColor} className="w-5 h-5 shrink-0 select-none pointer-events-none" />
+          <ChessPiece key={i} type={t} color={capturedColor} className="w-5 h-5 shrink-0 -mr-1.5 select-none pointer-events-none" />
         ))}
       </div>
       {lead > 0 && (
@@ -39,7 +39,7 @@ export const MaterialBar: React.FC<MaterialBarProps> = ({ game, isFlipped = fals
 
   return (
     <div
-      className={`flex items-center justify-between gap-3 bg-[#11131a] px-3 py-1 rounded-lg border border-[#232733] min-h-[30px] ${className}`}
+      className={`grid grid-cols-2 items-start gap-3 bg-[#11131a] px-3 py-1 rounded-lg border border-[#232733] min-h-[30px] [&>*:last-child]:justify-self-end ${className}`}
     >
       {isFlipped ? black : white}
       {isFlipped ? white : black}
