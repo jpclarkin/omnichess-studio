@@ -68,14 +68,33 @@ function mapChessCom(g: ChessComGame, username: string): GameRecord | null {
   };
 }
 
+/** Text for an HTTP 404 on a username lookup. Only a 404 means "not found"; network failures say so separately. */
+export function accountNotFoundMessage(site: "Chess.com" | "Lichess", username: string): string {
+  return `${site} has no account named "${username.trim()}". Check the spelling, or whether the account was renamed or closed.`;
+}
+
+/** True for messages made by accountNotFoundMessage (used to offer a "fix username" button). */
+export function isAccountNotFoundMessage(msg: string): boolean {
+  return / has no account named ".*"\. Check the spelling/.test(msg);
+}
+
+/** fetch() that reports a network failure (offline, blocked, DNS) as such instead of a raw "Failed to fetch". */
+async function fetchSite(site: string, url: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch {
+    throw new Error(`Couldn't reach ${site}. Check your connection and try again.`);
+  }
+}
+
 /**
  * Games that ended after `sinceMs`. With no `sinceMs`, backfills the most
  * recent `initialMax` games (walking back up to 12 monthly archives).
  */
 export async function fetchChessComGames(username: string, sinceMs: number | null, initialMax = 60): Promise<GameRecord[]> {
   const user = username.trim().toLowerCase();
-  const res = await fetch(`https://api.chess.com/pub/player/${encodeURIComponent(user)}/games/archives`);
-  if (res.status === 404) throw new Error(`Chess.com user "${username}" not found.`);
+  const res = await fetchSite("Chess.com", `https://api.chess.com/pub/player/${encodeURIComponent(user)}/games/archives`);
+  if (res.status === 404) throw new Error(accountNotFoundMessage("Chess.com", username));
   if (!res.ok) throw new Error(`Chess.com archives request failed (HTTP ${res.status}).`);
   const archives: string[] = (await res.json()).archives ?? [];
 
@@ -165,10 +184,10 @@ export async function fetchLichessGames(
   const params = new URLSearchParams({ pgnInJson: "true", opening: "true", clocks: "true", perfType: "ultraBullet,bullet,blitz,rapid,classical,correspondence" });
   if (sinceMs) params.set("since", String(sinceMs - DAY_MS));
   else params.set("max", String(initialMax));
-  const res = await fetch(`https://lichess.org/api/games/user/${encodeURIComponent(user)}?${params}`, {
+  const res = await fetchSite("Lichess", `https://lichess.org/api/games/user/${encodeURIComponent(user)}?${params}`, {
     headers: { Accept: "application/x-ndjson", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
   });
-  if (res.status === 404) throw new Error(`Lichess user "${username}" not found.`);
+  if (res.status === 404) throw new Error(accountNotFoundMessage("Lichess", username));
   if (res.status === 429) throw new Error("Lichess rate limit hit; try again in a minute.");
   if (!res.ok) throw new Error(`Lichess games request failed (HTTP ${res.status}).`);
   const text = await res.text();

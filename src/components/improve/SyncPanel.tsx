@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { RefreshCw, Settings2, Loader2, AlertTriangle, CheckCircle2, Pause, Play } from "lucide-react";
 import { syncService, estimateSecondsLeft } from "../../services/syncService";
+import { accountsRequest } from "../../services/accountsRequest";
+import { isAccountNotFoundMessage } from "../../services/platforms";
 import { cloudSync } from "../../services/cloudSync";
 import { CloudSettings } from "./CloudSettings";
 import { useSyncStatus } from "./hooks";
@@ -35,6 +37,18 @@ export function SyncPanel({
   const status = useSyncStatus();
   const [editing, setEditing] = useState(!syncService.hasAccounts());
   const [form, setForm] = useState(() => syncService.getSettings());
+
+  // "Fix username" links elsewhere in the app ask for the Accounts form to open.
+  useEffect(() => {
+    const open = () => {
+      if (accountsRequest.consume()) {
+        setForm(syncService.getSettings());
+        setEditing(true);
+      }
+    };
+    open();
+    return accountsRequest.subscribe(open);
+  }, []);
 
   const hasAccounts = syncService.hasAccounts();
   const busy = status.phase === "fetching" || status.phase === "analyzing";
@@ -131,6 +145,11 @@ export function SyncPanel({
                       (secLeft != null ? ` · about ${fmtEta(secLeft)} left` : "")
                     : status.message}
                 </span>
+                {!busy && status.phase === "error" && status.errors.some(isAccountNotFoundMessage) && (
+                  <button onClick={() => accountsRequest.request()} className={`${smallBtn} shrink-0`}>
+                    <Settings2 className="w-3 h-3" /> Fix username
+                  </button>
+                )}
                 {analyzing && (
                   <button onClick={() => syncService.pauseAnalysis()} className={`${smallBtn} ml-auto shrink-0`}>
                     <Pause className="w-3 h-3" /> Pause

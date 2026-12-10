@@ -193,33 +193,33 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
     >
       <div className="flex flex-col h-full min-h-0">
         {/* Header */}
-        <div className="p-3 sm:p-4 border-b border-[#252a37] bg-[#10121a] flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-white shadow-md">
+        <div className="p-3 sm:p-4 border-b border-[#252a37] bg-[#10121a] flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 shrink-0 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-white shadow-md">
               <Bot className="w-5 h-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold text-white tracking-wide">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <h3 className="text-sm font-bold text-white tracking-wide shrink-0">
                   AI Coach
                 </h3>
                 {aiCoachService.hasLanguageModel() ? (
-                  <span className="text-[10px] font-mono text-emerald-300 border border-emerald-500/50 px-1.5 py-0.5 rounded bg-emerald-950/60 font-semibold">
+                  <span className="text-[10px] font-mono text-emerald-300 max-w-full truncate border border-emerald-500/50 px-1.5 py-0.5 rounded bg-emerald-950/60 font-semibold">
                     {modelLabels[settings.selectedModel]}
                   </span>
                 ) : (
-                  <span className="text-[10px] font-mono text-amber-300 border border-amber-500/50 px-1.5 py-0.5 rounded bg-amber-950/40 font-semibold">
+                  <span className="text-[10px] font-mono text-amber-300 max-w-full truncate border border-amber-500/50 px-1.5 py-0.5 rounded bg-amber-950/40 font-semibold">
                     Template mode: no language model
                   </span>
                 )}
               </div>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] text-slate-400 truncate">
                 Technical back-and-forth guidance & position clarifications
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={() => setShowSettings(!showSettings)}
               className="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-[#1f2432] transition cursor-pointer"
