@@ -9,6 +9,7 @@ import {
   DEFAULT_CLAUDE_MODEL,
 } from "../services/aiCoachService";
 import { coachContextLocked, coachThreadKey, coachThreadTitle, describeCoachContext, describeReviewMove, type CoachContext } from "../services/coachContext";
+import { claudeModelOptions } from "../services/claudeMessages";
 import { CoachMarkdown } from "./CoachMarkdown";
 import { COACH_PANEL_POSITION } from "./coachLayout";
 import { COACH_LOCKED_MESSAGE } from "../engine/engineHelpLock";
@@ -358,16 +359,18 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
                 </div>
                 <div>
                   <label className="text-slate-300 block mb-0.5" htmlFor="claude-model">Model</label>
-                  <input
+                  <select
                     id="claude-model"
-                    type="text"
                     value={claudeModel}
                     onChange={(e) => setClaudeModel(e.target.value)}
-                    placeholder={DEFAULT_CLAUDE_MODEL}
-                    className="w-full bg-[#10121a] text-slate-200 border border-[#2d3446] rounded-lg p-1.5 font-mono text-xs"
-                  />
+                    className="w-full bg-[#10121a] text-slate-200 border border-[#2d3446] rounded-lg p-1.5 font-mono text-xs cursor-pointer"
+                  >
+                    {claudeModelOptions(claudeModel).map((m) => (
+                      <option key={m.id} value={m.id}>{m.label}</option>
+                    ))}
+                  </select>
                   <p className="text-[10px] text-slate-400 mt-1">
-                    Default {DEFAULT_CLAUDE_MODEL}. Try claude-sonnet-5-5 or claude-haiku-5-5 for faster, cheaper answers.
+                    Haiku is the default: it answers quickly at a fraction of the cost. Prices are per million tokens, input / output.
                   </p>
                 </div>
               </div>
