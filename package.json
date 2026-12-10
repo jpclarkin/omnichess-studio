@@ -14,6 +14,7 @@
     "validate:puzzles": "node scripts/validate-puzzles.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0",
     "@supabase/supabase-js": "^2.49.0",
     "canvas-confetti": "^1.9.4",
     "chess.js": "^1.4.0",

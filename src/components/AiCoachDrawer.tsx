@@ -6,6 +6,7 @@ import {
   type CoachMessage,
   type OpenSourceModelId,
   DEFAULT_GROQ_MODEL,
+  DEFAULT_CLAUDE_MODEL,
 } from "../services/aiCoachService";
 import { coachContextLocked, coachThreadKey, coachThreadTitle, describeCoachContext, describeReviewMove, type CoachContext } from "../services/coachContext";
 import { CoachMarkdown } from "./CoachMarkdown";
@@ -53,7 +54,7 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
     {
       id: "welcome-1",
       sender: "coach",
-      text: "Hi! Ask me about the board on the tab you came from. Without a connected language model I answer with fixed templates plus a real Stockfish analysis; add a Groq key or Ollama in settings for a language model.",
+      text: "Hi! Ask me about the board on the tab you came from. Without a connected language model I answer with fixed templates plus a real Stockfish analysis; add a Claude or Groq key, or Ollama, in settings for a language model.",
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     },
   ]);
@@ -67,6 +68,8 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
   const [ollamaEndpoint, setOllamaEndpoint] = useState(settings.ollamaEndpoint || "http://localhost:11434");
   const [ollamaModel, setOllamaModel] = useState(settings.ollamaModel || "llama3.3");
   const [groqModel, setGroqModel] = useState(settings.groqModel || DEFAULT_GROQ_MODEL);
+  const [claudeKeyInput, setClaudeKeyInput] = useState(settings.claudeApiKey || "");
+  const [claudeModel, setClaudeModel] = useState(settings.claudeModel || DEFAULT_CLAUDE_MODEL);
   const [groqModels, setGroqModels] = useState<string[]>([]);
   const [groqModelsError, setGroqModelsError] = useState<string | null>(null);
 
@@ -163,6 +166,8 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
       groqModel: groqModel.trim() || DEFAULT_GROQ_MODEL,
       ollamaEndpoint: ollamaEndpoint.trim(),
       ollamaModel: ollamaModel.trim(),
+      claudeApiKey: claudeKeyInput.trim(),
+      claudeModel: claudeModel.trim() || DEFAULT_CLAUDE_MODEL,
       selectedModel: settings.selectedModel,
     });
     setSettings(aiCoachService.getSettings());
@@ -180,6 +185,7 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
     "builtin-gm": "Built-in coach (offline, rule-based)",
     groq: `Groq • ${settings.groqModel || DEFAULT_GROQ_MODEL}`,
     "ollama-local": `Ollama • ${settings.ollamaModel || "llama3.3"}`,
+    claude: `Claude • ${settings.claudeModel || DEFAULT_CLAUDE_MODEL}`,
   };
 
   return (
@@ -264,6 +270,7 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
                 <option value="builtin-gm">Built-in coach (offline, rule-based templates)</option>
                 <option value="groq">Groq-hosted open model (needs a free API key)</option>
                 <option value="ollama-local">Local Ollama (runs on your computer)</option>
+                <option value="claude">Claude (needs an Anthropic API key)</option>
               </select>
             </div>
 
@@ -328,6 +335,40 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
                     />
                   )}
                   {groqModelsError && <p className="text-[10px] text-amber-300 mt-1">Couldn't load models: {groqModelsError}</p>}
+                </div>
+              </div>
+            ) : settings.selectedModel === "claude" ? (
+              <div className="flex flex-col gap-2">
+                <div>
+                  <label className="text-slate-300 block mb-0.5" htmlFor="claude-api-key">Anthropic API key</label>
+                  <input
+                    id="claude-api-key"
+                    type="password"
+                    autoComplete="off"
+                    value={claudeKeyInput}
+                    onChange={(e) => setClaudeKeyInput(e.target.value)}
+                    placeholder="sk-ant-..."
+                    className="w-full bg-[#10121a] text-slate-200 border border-[#2d3446] rounded-lg p-1.5 font-mono text-xs"
+                  />
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    Create one at console.anthropic.com. It is separate from a Claude subscription and billed per use, so set a
+                    spend limit on it. It's saved unencrypted in this browser only and sent only to Anthropic. Your questions and
+                    the board position go to Anthropic too. If a request fails, the reply says so and the built-in coach answers instead.
+                  </p>
+                </div>
+                <div>
+                  <label className="text-slate-300 block mb-0.5" htmlFor="claude-model">Model</label>
+                  <input
+                    id="claude-model"
+                    type="text"
+                    value={claudeModel}
+                    onChange={(e) => setClaudeModel(e.target.value)}
+                    placeholder={DEFAULT_CLAUDE_MODEL}
+                    className="w-full bg-[#10121a] text-slate-200 border border-[#2d3446] rounded-lg p-1.5 font-mono text-xs"
+                  />
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    Default {DEFAULT_CLAUDE_MODEL}. Try claude-sonnet-5-5 or claude-haiku-5-5 for faster, cheaper answers.
+                  </p>
                 </div>
               </div>
             ) : null}
