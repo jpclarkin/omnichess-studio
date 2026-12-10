@@ -20,7 +20,7 @@ import { analyzeGame, scoreToDisplayCp } from "./engine/gameAnalysis";
 import { EngineCancelled, stockfishService } from "./engine/stockfishService";
 import { engineHelpLocked } from "./engine/engineHelpLock";
 import { shouldWarnBeforeLeaving, isTimedGameLive, leaveWarningMessage, shouldConfirmReplacingGame, REPLACE_GAME_MESSAGE } from "./engine/leaveGameWarning";
-import { playModeSwitch, playModeSwitchMessage, shouldStartFreshPassPlay, newGameInitialMode } from "./engine/playModeSwitch";
+import { playModeSwitch, playModeSwitchMessage, shouldStartFreshPassPlay, newGameInitialMode, engineGameHeldOnPassPlay } from "./engine/playModeSwitch";
 import { LeaveGameDialog } from "./components/LeaveGameDialog";
 import { gameStore, type GameRecord } from "./services/gameStore";
 import { cloudSync } from "./services/cloudSync";
@@ -377,6 +377,8 @@ export function App() {
     }
     return true;
   };
+  // Pass & Play tab while an engine game owns the board: show a start prompt, keep that game intact.
+  const passPlayHeld = engineGameHeldOnPassPlay({ tab: mode, liveMode, moveCount: game.history().length, gameSetUp });
   const reviewLabels =
     mode === "analysis" && (storedGameId || liveMode === "vs-computer")
       ? {
@@ -626,6 +628,7 @@ export function App() {
       moveCount: game.history().length,
       turn: game.turn(),
       playerColor,
+      gameSetUp,
     });
     const go = () => {
       if (shouldStartFreshPassPlay(liveMode, m)) {
@@ -718,6 +721,27 @@ export function App() {
               <OpeningExplorer theme={theme} onOpenAccounts={() => setMode("training")} />
             )}
           </Suspense>
+        ) : passPlayHeld ? (
+          <div className="max-w-md mx-auto mt-10 bg-[#141824] border border-[#232733] rounded-xl p-6 text-center flex flex-col items-center gap-3">
+            <h2 className="text-base font-semibold text-slate-100">Pass &amp; Play</h2>
+            <p className="text-sm text-slate-300">
+              Two players, one device. Your game against the engine is still on the Play tab; starting a Pass &amp; Play game replaces it.
+            </p>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setIsNewGameModalOpen(true)}
+                className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold rounded-lg border border-emerald-500/50 shadow cursor-pointer"
+              >
+                Start Pass &amp; Play
+              </button>
+              <button
+                onClick={() => switchTab("vs-computer")}
+                className="px-3 py-1.5 bg-[#212634] hover:bg-[#2b3245] text-slate-200 text-xs font-semibold rounded-lg border border-[#30384c] cursor-pointer"
+              >
+                Back to my game
+              </button>
+            </div>
+          </div>
         ) : (
           /* Play / Analysis View */
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -930,7 +954,11 @@ export function App() {
       <NewGameModal
         isOpen={isNewGameModalOpen}
         onClose={() => setIsNewGameModalOpen(false)}
-        onStartGame={handleStartGame}
+        onStartGame={(config) => {
+          // A Pass & Play game replaces a running engine game: ask first, like opening a stored game.
+          if (config.mode === "pass-play" && liveMode === "vs-computer") confirmReplacingLiveGame(() => handleStartGame(config));
+          else handleStartGame(config);
+        }}
         initialMode={newGameInitialMode(mode, liveMode)}
       />
 
