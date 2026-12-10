@@ -10,6 +10,7 @@ import { stockfishService } from "../../engine/stockfishService";
 import { winProbFor } from "../../engine/grading";
 import { soundManager } from "../../audio/soundManager";
 import { fmtDate } from "./hooks";
+import { hintHighlights, hintMoveFor, nextHintTier, hintText, type HintTier } from "../../services/puzzleHints";
 
 type State =
   | { kind: "solving" }
@@ -31,7 +32,9 @@ export function DrillTrainer({ drill, progress, theme, onNext, onProgress, onOpe
   const [game, setGame] = useState(() => new Chess(drill.fen));
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
   const [state, setState] = useState<State>({ kind: "solving" });
-  const [showHint, setShowHint] = useState(false);
+  // Tiered like Tactics: 1 piece, 2 piece and square, 3 the move. Any hint makes the solve not first-try-correct.
+  const [hintTier, setHintTier] = useState<HintTier>(0);
+  const showHint = hintTier > 0;
   const [revealed, setRevealed] = useState(false);
   // Only the first result of a visit is scored (see `record`); this counts every move tried this visit.
   const [recorded, setRecorded] = useState(false);
@@ -45,15 +48,11 @@ export function DrillTrainer({ drill, progress, theme, onNext, onProgress, onOpe
   );
 
   const bestLine = useMemo(() => drill.bestLineSan.slice(0, 6).join(" "), [drill]);
-  const hintPiece = useMemo(() => {
-    try {
-      const m = new Chess(drill.fen).move(drill.bestSan);
-      const names: Record<string, string> = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
-      return `Look at your ${names[m.piece]} on ${m.from}.`;
-    } catch {
-      return "Look for checks, captures and threats first.";
-    }
-  }, [drill]);
+  const hintMove = useMemo(() => hintMoveFor(drill.fen, drill.bestSan), [drill]);
+  const hintSquares = hintHighlights(hintMove, hintTier);
+  const hintStyles: Record<string, string> = {};
+  if (hintSquares.from) hintStyles[hintSquares.from] = "ring-4 ring-inset ring-amber-400 bg-amber-400/40";
+  if (hintSquares.to) hintStyles[hintSquares.to] = "ring-4 ring-inset ring-sky-400 bg-sky-400/40";
 
   const record = (correct: boolean) => {
     if (recorded) return;
@@ -130,6 +129,7 @@ export function DrillTrainer({ drill, progress, theme, onNext, onProgress, onOpe
           theme={theme}
           lastMove={lastMove}
           interactive={state.kind === "solving"}
+          customSquareStyles={hintStyles}
         />
       </div>
       <div className="lg:col-span-5 flex flex-col gap-3">
@@ -165,7 +165,7 @@ export function DrillTrainer({ drill, progress, theme, onNext, onProgress, onOpe
           </div>
         )}
 
-        {showHint && !solved && <div className="text-xs text-amber-200 bg-amber-950/30 border border-amber-800/40 rounded-lg p-3">{hintPiece}</div>}
+        {showHint && !solved && !revealed && <div className="text-xs text-amber-200 bg-amber-950/30 border border-amber-800/40 rounded-lg p-3">{hintText(hintMove, hintTier)}</div>}
         {(revealed || solved) && (
           <div className="text-xs text-slate-300 bg-[#11131a] border border-[#232733] rounded-lg p-3">
             <span className="text-slate-500">Engine line: </span>
@@ -179,9 +179,9 @@ export function DrillTrainer({ drill, progress, theme, onNext, onProgress, onOpe
               Try again
             </button>
           )}
-          {!solved && !showHint && (
-            <button onClick={() => setShowHint(true)} className="px-3 py-1.5 bg-[#212634] text-slate-200 text-xs rounded-lg border border-[#30384c] flex items-center gap-1.5 cursor-pointer">
-              <Lightbulb className="w-3.5 h-3.5" /> Hint
+          {!solved && !revealed && hintTier < 3 && (
+            <button onClick={() => setHintTier((t) => nextHintTier(t))} className="px-3 py-1.5 bg-[#212634] text-slate-200 text-xs rounded-lg border border-[#30384c] flex items-center gap-1.5 cursor-pointer">
+              <Lightbulb className="w-3.5 h-3.5" /> {hintTier === 0 ? "Hint" : "Next hint"}
             </button>
           )}
           {!solved && !revealed && (

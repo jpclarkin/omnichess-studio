@@ -38,10 +38,15 @@ import { statusText } from "./services/statusText";
 import type { GameMode, BoardTheme, BotProfile, TimeControl, GameAnalysisReport, AnalyzedMove } from "./types/chess";
 import { BarChart2, BookOpen, Flag, RefreshCw, Loader2, AlertTriangle, X } from "lucide-react";
 import { shouldShowGameOverBanner } from "./engine/gameOverBanner";
+import { readLastTab, saveLastTab } from "./services/lastTab";
+import { accountsRequest } from "./services/accountsRequest";
+
+// Read once: the tab to reopen on reload (see lastTab.ts). Never Review, never a tab that needs a game.
+const initialTab = readLastTab();
 
 export function App() {
   const [game, setGame] = useState<Chess>(() => new Chess());
-  const [mode, setMode] = useState<GameMode>("vs-computer");
+  const [mode, setMode] = useState<GameMode>(initialTab);
   const [theme, setTheme] = useState<BoardTheme>("emerald");
   const [isMuted, setIsMuted] = useState(false);
 
@@ -104,7 +109,7 @@ export function App() {
    * "analysis" in Review, so this remembers whether a live game is still underway.
    * Null once a PGN or stored game is opened for review.
    */
-  const [liveMode, setLiveMode] = useState<GameMode | null>("vs-computer");
+  const [liveMode, setLiveMode] = useState<GameMode | null>(initialTab === "pass-play" ? "pass-play" : "vs-computer");
   /** A new game or Retry position was set up: it counts as a running game before its first move. */
   const [gameSetUp, setGameSetUp] = useState(false);
   const viewGame = inReview && reviewView ? reviewView.game : game;
@@ -154,6 +159,7 @@ export function App() {
 
   // Each tab opens at the top, not at the previous tab's scroll position. Keyed on `mode` only:
   // stepping plies, opening the coach, etc. don't change it, so they never jump the page.
+  useEffect(() => saveLastTab(mode), [mode]);
   const prevModeRef = useRef(mode);
   useEffect(() => {
     if (prevModeRef.current === mode) return;
@@ -715,7 +721,10 @@ export function App() {
             ) : mode === "puzzles" ? (
               <PuzzlesView theme={theme} />
             ) : (
-              <OpeningExplorer theme={theme} onOpenAccounts={() => setMode("training")} />
+              <OpeningExplorer theme={theme} onOpenAccounts={() => {
+                accountsRequest.request();
+                setMode("training");
+              }} />
             )}
           </Suspense>
         ) : (
