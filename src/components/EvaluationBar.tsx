@@ -49,7 +49,7 @@ export const EvaluationBar: React.FC<EvaluationBarProps> = ({
         }}
       >
         <span
-          className={`text-[10px] md:text-xs font-bold px-1 py-0.5 rounded shadow ${
+          className={`inline-block whitespace-nowrap text-[10px] md:text-xs font-bold px-0.5 py-0.5 rounded shadow ${
             whitePercent >= 50
               ? "bg-[#0f172a] text-white border border-[#334155]"
               : "bg-white text-slate-900 border border-slate-300"

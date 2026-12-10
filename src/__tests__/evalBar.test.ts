@@ -1,6 +1,14 @@
 import { describe, it, expect } from "vitest";
 import { evalBarLayout } from "../engine/evalBar";
 
+describe("evalBarLayout mate labels", () => {
+  it("negative and positive mates are single whitespace-free tokens", () => {
+    expect(evalBarLayout(-9980, { mate: -2 }).label).toBe("-M2");
+    expect(evalBarLayout(9990, { mate: 1 }).label).toBe("+M1");
+    expect(evalBarLayout(-9980, { mate: -2 }).label).not.toMatch(/\s/);
+  });
+});
+
 describe("evalBarLayout", () => {
   it("not flipped: Black on top, White fills the bottom", () => {
     const l = evalBarLayout(300);
