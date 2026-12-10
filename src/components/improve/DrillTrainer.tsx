@@ -5,7 +5,7 @@ import { Lightbulb, Eye, ChevronRight, ExternalLink, Loader2, CheckCircle2, XCir
 import { Chessboard } from "../Chessboard";
 import type { BoardTheme } from "../../types/chess";
 import { MISTAKE_LABELS, type MistakeExample } from "../../services/insights";
-import { recordDrillAttempt, type DrillProgress } from "../../services/coachPlan";
+import { recordDrillAttempt, recordDrillSolved, type DrillProgress } from "../../services/coachPlan";
 import { stockfishService } from "../../engine/stockfishService";
 import { winProbFor } from "../../engine/grading";
 import { soundManager } from "../../audio/soundManager";
@@ -61,6 +61,9 @@ export function DrillTrainer({ drill, progress, theme, onNext, onProgress, onOpe
     onProgress(recordDrillAttempt(drill.id, correct));
   };
 
+  // Called once the drill is solved. The weekly plan counts it even if the first try was wrong or a hint was used.
+  const markSolved = () => onProgress(recordDrillSolved(drill.id));
+
   const reset = () => {
     setGame(new Chess(drill.fen));
     setLastMove(null);
@@ -84,6 +87,7 @@ export function DrillTrainer({ drill, progress, theme, onNext, onProgress, onOpe
       soundManager.playSuccess();
       setState({ kind: "correct", note: `${played.san} is the engine's top move.` });
       record(!showHint && !revealed);
+      markSolved();
       return;
     }
     if (played.san === drill.playedSan) {
@@ -106,6 +110,7 @@ export function DrillTrainer({ drill, progress, theme, onNext, onProgress, onOpe
       soundManager.playSuccess();
       setState({ kind: "correct", note: `${played.san} also works — the engine rates it about as well as ${drill.bestSan}.` });
       record(!showHint && !revealed);
+      markSolved();
     } else {
       soundManager.playBlunder();
       setState({ kind: "wrong", note: `${played.san} is better than the game move, but not good enough. Try again.` });

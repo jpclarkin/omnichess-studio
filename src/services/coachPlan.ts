@@ -258,6 +258,12 @@ export interface DrillProgress {
   /** Leitner box 0..4; next review after 1, 2, 4, 8, 16 days. */
   box: number;
   dueAt: number;
+  /**
+   * Last time the drill was solved at all this visit, even after a wrong try or a hint. The review
+   * schedule above only learns from the first result of a visit, so this is what the weekly plan counts.
+   * Missing on data saved by older builds.
+   */
+  lastSolvedAt?: number;
 }
 
 export function loadDrillProgress(): Record<string, DrillProgress> {
@@ -285,10 +291,24 @@ export function recordDrillAttempt(id: string, correct: boolean): Record<string,
   return all;
 }
 
-/** Drills solved correctly since the start of the given week. */
+/**
+ * Note that a drill was solved (possibly after a wrong try or a hint). Does not touch the review
+ * schedule, which only learns from the first result of a visit (see recordDrillAttempt).
+ */
+export function recordDrillSolved(id: string, now = Date.now()): Record<string, DrillProgress> {
+  const all = loadDrillProgress();
+  const p = all[id] ?? { attempts: 0, solved: 0, lastAt: 0, lastCorrect: false, box: 0, dueAt: 0 };
+  all[id] = { ...p, lastSolvedAt: now };
+  localStorage.setItem(DRILL_KEY, JSON.stringify(all));
+  return all;
+}
+
+/** Drills solved since the start of the given week: any solve counts, with or without a retry or hint. */
 export function solvedThisWeek(progress: Record<string, DrillProgress>, ids: Set<string>, weekStartKey: string): number {
   const start = new Date(weekStartKey + "T00:00:00").getTime();
-  return Object.entries(progress).filter(([id, p]) => ids.has(id) && p.lastCorrect && p.lastAt >= start).length;
+  return Object.entries(progress).filter(
+    ([id, p]) => ids.has(id) && ((p.lastSolvedAt ?? 0) >= start || (p.lastCorrect && p.lastAt >= start))
+  ).length;
 }
 
 /** Order drills: due/new ones first, then by how costly the mistake was. */
