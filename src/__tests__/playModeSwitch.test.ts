@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { playModeSwitch } from "../engine/playModeSwitch";
+import { engineGameHeldOnPassPlay, playModeSwitch } from "../engine/playModeSwitch";
 
 const base = {
   liveMode: "vs-computer" as const,
@@ -11,8 +11,7 @@ const base = {
 };
 
 describe("playModeSwitch", () => {
-  it("syncs liveMode without asking when the human is to move in both modes", () => {
-    expect(playModeSwitch(base)).toEqual({ syncLiveMode: true, confirm: false });
+  it("syncs liveMode without asking when the human is to move (Pass & Play to engine)", () => {
     expect(playModeSwitch({ ...base, liveMode: "pass-play", nextMode: "vs-computer" })).toEqual({
       syncLiveMode: true,
       confirm: false,
@@ -20,7 +19,6 @@ describe("playModeSwitch", () => {
   });
 
   it("asks when the switch changes who moves next (engine's turn in progress)", () => {
-    expect(playModeSwitch({ ...base, turn: "b" }).confirm).toBe(true);
     expect(playModeSwitch({ ...base, liveMode: "pass-play", nextMode: "vs-computer", turn: "b" })).toEqual({
       syncLiveMode: true,
       confirm: true,
@@ -29,7 +27,7 @@ describe("playModeSwitch", () => {
 
   it("just syncs when there are no moves yet or the game is over", () => {
     expect(playModeSwitch({ ...base, turn: "b", moveCount: 0 })).toEqual({ syncLiveMode: true, confirm: false });
-    expect(playModeSwitch({ ...base, turn: "b", gameOver: true })).toEqual({ syncLiveMode: true, confirm: false });
+    expect(playModeSwitch({ ...base, liveMode: "pass-play", nextMode: "vs-computer", turn: "b", gameOver: true })).toEqual({ syncLiveMode: true, confirm: false });
   });
 
   it("does nothing for the same mode, a loaded game, or non-play tabs", () => {
@@ -60,5 +58,30 @@ describe("newGameInitialMode", () => {
   it("falls back to the live game's mode from other tabs", () => {
     expect(newGameInitialMode("analysis", "pass-play")).toBe("pass-play");
     expect(newGameInitialMode("analysis", null)).toBe("vs-computer");
+  });
+});
+
+describe("an engine game is never adopted by Pass & Play", () => {
+  const held = { syncLiveMode: false, confirm: false };
+  it("leaves state alone when the engine game has moves, was set up, or is over", () => {
+    expect(playModeSwitch(base)).toEqual(held);
+    expect(playModeSwitch({ ...base, turn: "b" })).toEqual(held);
+    expect(playModeSwitch({ ...base, moveCount: 0, gameSetUp: true })).toEqual(held);
+    expect(playModeSwitch({ ...base, gameOver: true })).toEqual(held);
+  });
+});
+
+describe("engineGameHeldOnPassPlay", () => {
+  const h = { tab: "pass-play" as const, liveMode: "vs-computer" as const, moveCount: 2 };
+  it("holds on the Pass & Play tab while an engine game has moves or was set up", () => {
+    expect(engineGameHeldOnPassPlay(h)).toBe(true);
+    expect(engineGameHeldOnPassPlay({ ...h, moveCount: 0, gameSetUp: true })).toBe(true);
+  });
+  it("does not hold elsewhere or without an engine game", () => {
+    expect(engineGameHeldOnPassPlay({ ...h, tab: "vs-computer" })).toBe(false);
+    expect(engineGameHeldOnPassPlay({ ...h, tab: "analysis" })).toBe(false);
+    expect(engineGameHeldOnPassPlay({ ...h, liveMode: "pass-play" })).toBe(false);
+    expect(engineGameHeldOnPassPlay({ ...h, liveMode: null })).toBe(false);
+    expect(engineGameHeldOnPassPlay({ ...h, moveCount: 0 })).toBe(false);
   });
 });

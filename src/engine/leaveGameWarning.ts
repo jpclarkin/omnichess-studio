@@ -62,8 +62,7 @@ export function isLiveGameInProgress(s: ReplaceGameState): boolean {
  *    where a running game (and its clock, if timed) is left behind. We warn once, on that exit.
  *    Moving between Play tabs, from Review back to Play, or between tabs that are already outside the
  *    game's screens (Tactics to Openings, Openings to Review) never warns.
- *  - Play to Review is a special exit: you cannot move in Review, so it warns only when a clock is
- *    actually ticking.
+ *  - Play and Review are both game screens, so moving between them (either way) never warns.
  */
 export function shouldWarnBeforeLeaving(s: LeaveGameState): boolean {
   const running = isLiveGameInProgress({
@@ -75,14 +74,10 @@ export function shouldWarnBeforeLeaving(s: LeaveGameState): boolean {
   if (!running) return false;
   if (s.mode === s.nextMode) return false;
   if (!GAME_SCREENS.includes(s.mode)) return false;
-  if (s.nextMode === "analysis") return s.mode !== "analysis" && isTimedGameLive(s);
   return !GAME_SCREENS.includes(s.nextMode);
 }
 
-export function leaveWarningMessage(nextMode: GameMode, clockRunning = true): string {
-  if (nextMode === "analysis") {
-    return "Your clock keeps running in Game Review, and you can't move there. Open Review anyway?";
-  }
+export function leaveWarningMessage(_nextMode: GameMode, clockRunning = true): string {
   return clockRunning
     ? "Your clock keeps running while you're on another tab. Leave anyway?"
     : "Your game is still running. Leave anyway?";

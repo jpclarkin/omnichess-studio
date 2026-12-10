@@ -20,11 +20,12 @@ describe("shouldWarnBeforeLeaving", () => {
   it("warns for pass and play", () => {
     expect(shouldWarnBeforeLeaving({ ...base, mode: "pass-play", liveMode: "pass-play" })).toBe(true);
   });
-  it("warns going Play to Review and Review to another tab", () => {
-    expect(shouldWarnBeforeLeaving({ ...base, nextMode: "analysis" })).toBe(true);
+  it("warns going Review to another tab", () => {
     expect(shouldWarnBeforeLeaving({ ...base, mode: "analysis" })).toBe(true);
   });
-  it("does not warn returning from Review to Play, or between Play tabs", () => {
+  it("does not warn between Play and Review, or between Play tabs", () => {
+    expect(shouldWarnBeforeLeaving({ ...base, nextMode: "analysis" })).toBe(false);
+    expect(shouldWarnBeforeLeaving({ ...base, mode: "pass-play", liveMode: "pass-play", nextMode: "analysis" })).toBe(false);
     expect(shouldWarnBeforeLeaving({ ...base, mode: "analysis", nextMode: "vs-computer" })).toBe(false);
     expect(shouldWarnBeforeLeaving({ ...base, nextMode: "pass-play" })).toBe(false);
   });
@@ -52,8 +53,7 @@ describe("isTimedGameLive", () => {
 });
 
 describe("leaveWarningMessage", () => {
-  it("is accurate for Review and other tabs", () => {
-    expect(leaveWarningMessage("analysis")).toMatch(/can't move/);
+  it("is accurate for other tabs", () => {
     expect(leaveWarningMessage("puzzles")).toBe("Your clock keeps running while you're on another tab. Leave anyway?");
   });
 });
@@ -64,7 +64,7 @@ describe("leave warning: tab transition table", () => {
   const rows: Array<[string, LeaveGameState["mode"], LeaveGameState["mode"], boolean]> = [
     ["Play to Tactics", "vs-computer", "puzzles", true],
     ["Play to Openings", "vs-computer", "openings", true],
-    ["Play to Review (clock ticking)", "vs-computer", "analysis", true],
+    ["Play to Review (clock ticking)", "vs-computer", "analysis", false],
     ["Review to Tactics", "analysis", "puzzles", true],
     ["Review to Play", "analysis", "vs-computer", false],
     ["Play to Pass and play", "vs-computer", "pass-play", false],
@@ -75,7 +75,7 @@ describe("leave warning: tab transition table", () => {
   for (const [name, from, to, expected] of rows) {
     it(`${name}: ${expected ? "warns" : "no warning"}`, () => expect(T(from, to)).toBe(expected));
   }
-  it("Play to Review without a running clock does not warn", () => {
+  it("Play to Review never warns, whatever the clock", () => {
     expect(T("vs-computer", "analysis", { isClockActive: false, gameSetUp: true })).toBe(false);
     expect(T("vs-computer", "analysis", { timeControl: { category: "unlimited" }, moveCount: 4 })).toBe(false);
   });

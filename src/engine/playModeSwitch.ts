@@ -12,6 +12,8 @@ export interface PlayModeSwitchState {
   turn: "w" | "b";
   /** The human's color in a game vs the engine. */
   playerColor: "w" | "b";
+  /** A new game or Retry position was set up (counts as a game before the first move). */
+  gameSetUp?: boolean;
 }
 
 export interface PlayModeSwitch {
@@ -23,6 +25,23 @@ export interface PlayModeSwitch {
 
 const isPlayMode = (m: GameMode | null): m is "vs-computer" | "pass-play" => m === "vs-computer" || m === "pass-play";
 
+const hasEngineGame = (s: { moveCount: number; gameSetUp?: boolean }) => s.moveCount > 0 || !!s.gameSetUp;
+
+/**
+ * True while the Pass & Play tab is open but the board still belongs to an engine game (one that
+ * was set up or has moves, finished or not). The tab then shows a start prompt instead of that
+ * game, and the engine game's state is left untouched so Play restores it. Starting a Pass & Play
+ * game replaces it, which goes through the usual replace confirmation.
+ */
+export function engineGameHeldOnPassPlay(s: {
+  tab: GameMode;
+  liveMode: GameMode | null;
+  moveCount: number;
+  gameSetUp?: boolean;
+}): boolean {
+  return s.tab === "pass-play" && s.liveMode === "vs-computer" && hasEngineGame(s);
+}
+
 /**
  * Header switch between Play vs Engine and Pass & Play. It starts nothing new (clocks, moves and
  * playerColor are untouched) but must keep `liveMode` equal to the mode being played. Only when a
@@ -32,6 +51,10 @@ const isPlayMode = (m: GameMode | null): m is "vs-computer" | "pass-play" => m =
  * and non-play tabs are left alone.
  */
 export function playModeSwitch(s: PlayModeSwitchState): PlayModeSwitch {
+  // An engine game is on the board: Pass & Play must not adopt it (see engineGameHeldOnPassPlay).
+  if (s.liveMode === "vs-computer" && s.nextMode === "pass-play" && hasEngineGame(s)) {
+    return { syncLiveMode: false, confirm: false };
+  }
   if (!isPlayMode(s.liveMode) || !isPlayMode(s.nextMode) || s.liveMode === s.nextMode) {
     return { syncLiveMode: false, confirm: false };
   }
