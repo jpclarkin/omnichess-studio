@@ -6,6 +6,7 @@ import {
   describeReviewMove,
   describeCoachContext,
   selectCoachContext,
+  type CoachContext,
   type CoachContextInputs,
   type PublishedBoard,
 } from "./coachContext";
@@ -110,5 +111,18 @@ describe("describeCoachContext fallback name", () => {
   });
   it("prefers explicit labels and opening names", () => {
     expect(describeCoachContext(ctxFor("8/8/8/8/8/8/8/K6k w - - 0 9"), "Retry")).toContain("Retry");
+  });
+});
+
+describe("coachThreadKey with a thread id", () => {
+  const base: CoachContext = { tab: "puzzles", fen: "8/8/8/8/8/8/8/K6k w - - 0 1", movesSan: [], orientation: "w", source: "puzzle" };
+  it("keeps one thread when the label changes but the id stays", () => {
+    expect(coachThreadKey({ ...base, label: "Endgame", threadId: "p1" })).toBe(coachThreadKey({ ...base, label: "Endgame · Fork", threadId: "p1" }));
+  });
+  it("starts a new thread for a different puzzle", () => {
+    expect(coachThreadKey({ ...base, label: "Endgame", threadId: "p1" })).not.toBe(coachThreadKey({ ...base, label: "Endgame", threadId: "p2" }));
+  });
+  it("falls back to the label without an id", () => {
+    expect(coachThreadKey({ ...base, label: "A" })).not.toBe(coachThreadKey({ ...base, label: "B" }));
   });
 });

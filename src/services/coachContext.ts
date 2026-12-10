@@ -25,6 +25,8 @@ export interface CoachContext {
   gameOver?: boolean;
   /** Puzzle or drill title for the header, e.g. "Endgame · Short". */
   label?: string;
+  /** Stable id for the coach thread (e.g. the puzzle id), so a label that changes on reveal does not split the thread. */
+  threadId?: string;
 }
 
 /** What a tab publishes about its own board. */
@@ -34,6 +36,8 @@ export interface PublishedBoard {
   orientation: "w" | "b";
   /** Short label for the header, e.g. a drill or puzzle title. */
   label?: string;
+  /** Stable id for the coach thread; see CoachContext.threadId. */
+  threadId?: string;
 }
 
 export interface BoardSnapshot {
@@ -94,7 +98,7 @@ export function selectCoachContext(tab: GameMode, inputs: CoachContextInputs): C
     case "training": {
       const b = inputs.published[tab];
       if (!b) return null;
-      return { tab, fen: b.fen, movesSan: b.movesSan, orientation: b.orientation, source: tab === "puzzles" ? "puzzle" : "drill", ...(b.label ? { label: b.label } : {}) };
+      return { tab, fen: b.fen, movesSan: b.movesSan, orientation: b.orientation, source: tab === "puzzles" ? "puzzle" : "drill", ...(b.label ? { label: b.label } : {}), ...(b.threadId ? { threadId: b.threadId } : {}) };
     }
   }
 }
@@ -144,7 +148,7 @@ export function describeCoachContext(ctx: CoachContext | null, label?: string): 
 /** Stable id of a coach context, so each tab/board source (and puzzle or drill) gets its own thread. */
 export function coachThreadKey(ctx: CoachContext | null): string {
   if (!ctx) return "none";
-  return `${ctx.tab}:${ctx.source}${ctx.source === "live-game" && ctx.gameOver ? ":over" : ""}${ctx.label ? `:${ctx.label}` : ""}`;
+  return `${ctx.tab}:${ctx.source}${ctx.source === "live-game" && ctx.gameOver ? ":over" : ""}${ctx.threadId ? `:${ctx.threadId}` : ctx.label ? `:${ctx.label}` : ""}`;
 }
 
 /** Short divider title for a thread (the header without the side to move). */
