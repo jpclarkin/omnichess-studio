@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildClaudeTurns, claudeErrorMessage, DEFAULT_CLAUDE_MODEL } from "../services/claudeMessages";
+import { buildClaudeTurns, CLAUDE_MODELS, claudeErrorMessage, claudeModelOptions, DEFAULT_CLAUDE_MODEL } from "../services/claudeMessages";
 
 const user = (text: string) => ({ sender: "user" as const, text });
 const coach = (text: string) => ({ sender: "coach" as const, text });
@@ -39,7 +39,21 @@ describe("claudeErrorMessage", () => {
     expect(claudeErrorMessage(undefined)).toMatch(/could not be sent/);
   });
 
-  it("defaults to a current Claude model", () => {
-    expect(DEFAULT_CLAUDE_MODEL).toBe("claude-opus-5-5");
+  it("defaults to Haiku 5.5, which is in the list", () => {
+    expect(DEFAULT_CLAUDE_MODEL).toBe("claude-haiku-5-5");
+    expect(CLAUDE_MODELS.some((m) => m.id === DEFAULT_CLAUDE_MODEL)).toBe(true);
+  });
+});
+
+describe("claudeModelOptions", () => {
+  it("offers the fixed list for a listed model or no model", () => {
+    expect(claudeModelOptions()).toEqual(CLAUDE_MODELS);
+    expect(claudeModelOptions("claude-opus-5-5")).toEqual(CLAUDE_MODELS);
+  });
+
+  it("keeps a model saved earlier selectable instead of replacing it", () => {
+    const options = claudeModelOptions("claude-sonnet-5");
+    expect(options).toHaveLength(CLAUDE_MODELS.length + 1);
+    expect(options.at(-1)?.id).toBe("claude-sonnet-5");
   });
 });

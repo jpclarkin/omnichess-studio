@@ -7,8 +7,26 @@ export interface ClaudeTurn {
   content: string;
 }
 
-/** Model used when the user has not chosen one. Editable in the coach settings. */
-export const DEFAULT_CLAUDE_MODEL = "claude-opus-5-5";
+/** Model used when the user has not chosen one: the fastest and cheapest, which suits short coaching answers. */
+export const DEFAULT_CLAUDE_MODEL = "claude-haiku-5-5";
+
+/** The models offered in the coach settings, cheapest first. Prices are per million tokens (input / output). */
+export const CLAUDE_MODELS: { id: string; label: string }[] = [
+  { id: "claude-haiku-5-5", label: "Haiku 5.5 — fastest and cheapest ($0.10 / $0.50)" },
+  { id: "claude-sonnet-5-5", label: "Sonnet 5.5 — balanced ($2 / $10)" },
+  { id: "claude-opus-5-5", label: "Opus 5.5 — more thorough ($4 / $20)" },
+  { id: "claude-fable-5-2", label: "Fable 5.2 — most capable ($8 / $40)" },
+];
+
+/**
+ * The dropdown's options. A model saved earlier that is not in the list (for example typed in by hand before
+ * this was a dropdown) stays selectable, so choosing it is never silently changed.
+ */
+export function claudeModelOptions(current?: string): { id: string; label: string }[] {
+  const id = current?.trim();
+  if (!id || CLAUDE_MODELS.some((m) => m.id === id)) return CLAUDE_MODELS;
+  return [...CLAUDE_MODELS, { id, label: `${id} — saved earlier` }];
+}
 
 /** How many earlier chat turns are sent along with a question. */
 const HISTORY_TURNS = 6;
