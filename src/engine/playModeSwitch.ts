@@ -77,6 +77,14 @@ export function shouldStartFreshPassPlay(liveMode: GameMode | null, nextMode: Ga
   return nextMode === "pass-play" && liveMode === null;
 }
 
+/**
+ * Switching to Play vs Engine while a PGN or stored game is on the board (`liveMode` null) must not
+ * show that game as an engine game: the Play tab starts its own fresh board instead.
+ */
+export function shouldStartFreshEnginePlay(liveMode: GameMode | null, nextMode: GameMode): boolean {
+  return nextMode === "vs-computer" && liveMode === null;
+}
+
 /** Mode the New Game dialog opens in: the play tab being viewed, else the live game's mode. */
 export function newGameInitialMode(tab: GameMode, liveMode: GameMode | null): "vs-computer" | "pass-play" {
   if (tab === "pass-play" || tab === "vs-computer") return tab;

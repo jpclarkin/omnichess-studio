@@ -39,7 +39,7 @@ describe("playModeSwitch", () => {
   });
 });
 
-import { newGameInitialMode, shouldStartFreshPassPlay } from "../engine/playModeSwitch";
+import { newGameInitialMode, shouldStartFreshPassPlay, shouldStartFreshEnginePlay } from "../engine/playModeSwitch";
 
 describe("shouldStartFreshPassPlay", () => {
   it("starts a fresh board only when a loaded game (liveMode null) is on screen", () => {
@@ -83,5 +83,17 @@ describe("engineGameHeldOnPassPlay", () => {
     expect(engineGameHeldOnPassPlay({ ...h, liveMode: "pass-play" })).toBe(false);
     expect(engineGameHeldOnPassPlay({ ...h, liveMode: null })).toBe(false);
     expect(engineGameHeldOnPassPlay({ ...h, moveCount: 0 })).toBe(false);
+  });
+});
+
+describe("shouldStartFreshEnginePlay", () => {
+  it("starts a fresh engine board when a stored/PGN game is on the board", () => {
+    expect(shouldStartFreshEnginePlay(null, "vs-computer")).toBe(true);
+  });
+  it("leaves live games and other tabs alone", () => {
+    expect(shouldStartFreshEnginePlay("vs-computer", "vs-computer")).toBe(false);
+    expect(shouldStartFreshEnginePlay("pass-play", "vs-computer")).toBe(false);
+    expect(shouldStartFreshEnginePlay(null, "pass-play")).toBe(false);
+    expect(shouldStartFreshEnginePlay(null, "analysis")).toBe(false);
   });
 });
