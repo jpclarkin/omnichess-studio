@@ -1,7 +1,8 @@
 /**
- * Rolling average of the per-game performance estimate (the same number Game Review shows,
- * including the learned Chess.com offset) next to the rating you actually had, per platform
- * and time control. Pure functions of the stored games; display/aggregation only.
+ * Rolling average of the per-game performance estimate (the raw Lichess-scale number Game Review
+ * shows before any learned rating offset) next to the rating you actually had, per platform and
+ * time control. The offset is deliberately not applied by default: it is learned from your own
+ * actual-minus-estimate residuals, so applying it would force the gap to zero. Pure functions of the stored games; display/aggregation only.
  */
 import { estimatePerformance, applyRatingOffset } from "../engine/performanceModel";
 import { offsetKey, type RatingOffset } from "./ratingOffset";
@@ -66,6 +67,7 @@ export function rollingMean(xs: number[], window: number): number[] {
 
 export function computePerformanceTrends(
   games: GameRecord[],
+  /** Optional per-platform offsets; none by default (see file comment). */
   offsets: Map<string, RatingOffset> = new Map(),
   window = PERF_WINDOW,
 ): PerfTrends {

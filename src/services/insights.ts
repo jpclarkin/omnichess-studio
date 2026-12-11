@@ -8,7 +8,6 @@ import type { AnalyzedMove, GamePhase } from "../types/chess";
 import { materialBalance } from "../engine/grading";
 import { uciLineFens } from "../engine/stockfishService";
 import type { GameRecord, Outcome, Platform, TimeClass } from "./gameStore";
-import { computeRatingOffsets } from "./ratingOffset";
 import { computePerformanceTrends, type PerfTrends } from "./performanceTrend";
 
 export type MistakeType =
@@ -368,7 +367,7 @@ export function computeInsights(games: GameRecord[], window = 100): Insights {
     recent: periodStats(analyzed.slice(0, 20)),
     previous: periodStats(analyzed.slice(20, 40)),
     ratings: ratingSeries(sorted),
-    perfTrends: computePerformanceTrends(sorted, computeRatingOffsets(sorted)),
+    perfTrends: computePerformanceTrends(sorted),
     byTimeClass: [...tcMap.entries()].map(([timeClass, gs]) => ({
       timeClass,
       games: gs.length,

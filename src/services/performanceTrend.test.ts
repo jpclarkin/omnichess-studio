@@ -69,7 +69,11 @@ describe("computePerformanceTrends", () => {
     expect(r.trends).toHaveLength(0);
     expect(r.insufficient[0]).toMatchObject({ timeClass: "bullet", estimated: 0, analyzed: 8 });
   });
-  it("applies the platform offset", () => {
+  it("uses the raw estimate unless offsets are passed explicitly", () => {
+    const gs = Array.from({ length: 6 }, (_, i) => game(i));
+    expect(computePerformanceTrends(gs).trends[0].offset).toBe(0);
+  });
+  it("applies an explicitly passed platform offset", () => {
     const gs = Array.from({ length: 6 }, (_, i) => game(i));
     const base = computePerformanceTrends(gs).trends[0].points[0].perf;
     const shifted = computePerformanceTrends(gs, new Map([["lichess|blitz", { offset: 100, n: 40 }]])).trends[0].points[0].perf;

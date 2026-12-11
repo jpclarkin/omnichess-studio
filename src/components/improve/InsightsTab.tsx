@@ -60,7 +60,7 @@ function PerformanceTrendCard({ data }: { data: PerfTrends }) {
       <h3 className="text-white font-bold text-sm mb-1">Playing level vs your rating</h3>
       <p className="text-xs text-slate-500 mb-3">
         Rolling average of the performance estimate Game Review shows (last {PERF_WINDOW} analyzed games), against the rating you had in each game.
-        Single-game estimates are noisy and use the Lichess scale{data.trends.some((t) => t.offset) ? ", shifted for Chess.com where your own history allows" : ""}, so watch the trend, not one point.
+        Single-game estimates are noisy and always use the Lichess scale (no adjustment to your own rating), so watch the trend, not one point.
       </p>
       {data.trends.length === 0 ? (
         <div className="text-xs text-slate-400">
@@ -73,6 +73,9 @@ function PerformanceTrendCard({ data }: { data: PerfTrends }) {
             <div key={t.platform + t.timeClass} className="bg-[#11131a] border border-[#232733] rounded-lg px-3 py-2">
               <div className="text-xs text-slate-400">{name(t.platform)} · {t.timeClass} · {t.games} estimated games</div>
               <div className="text-sm text-slate-100 my-1">{t.summary}</div>
+              {t.platform === "chess.com" && (
+                <div className="text-[11px] text-amber-300/80 mb-1">Chess.com ratings run lower than the Lichess scale, so expect the performance line to sit above your rating.</div>
+              )}
               <PerfChart t={t} />
               <div className="flex gap-4 text-[11px] text-slate-400">
                 <span><span className="text-sky-400">&#9472;</span> Your rating</span>
