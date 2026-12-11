@@ -5,6 +5,9 @@ import { EngineCancelled, stockfishService } from "../engine/stockfishService";
 import type { Score } from "../engine/grading";
 import type { CoachContext } from "./coachContext";
 import { whyMovePrompt } from "./coachPrompts";
+import { isGameReviewRequest } from "./coachGameSummary";
+
+export const GAME_REVIEW_PROMPT = "Review this game with me";
 
 /** What Stockfish said about the coached position (or why we have nothing). */
 export type EngineFacts =
@@ -33,6 +36,10 @@ export interface CoachPromptContext {
     san: string;
     eval: number;
   };
+  /** Which colour the student plays, when known ("w" or "b"). Safe to send while engine help is locked. */
+  studentColor?: "w" | "b";
+  /** Whole-game summary from summarizeGameForCoach. Only set in Game Review when engine help is not locked. */
+  gameSummary?: string;
   playerRating?: number;
   weaknesses?: string[];
   strengths?: string[];
@@ -128,6 +135,29 @@ export function describeBoardFacts(ctx: CoachPromptContext): string {
     lines.push(e.text);
   }
   return lines.join("\n\n");
+}
+
+/** Structured whole-game review built only from the game summary text (no language model). */
+export function buildTemplateGameReview(summary: string): string {
+  const lines = summary.split("\n");
+  const find = (prefix: string) => lines.find((l) => l.startsWith(prefix))?.slice(prefix.length).trim();
+  const momentStart = lines.findIndex((l) => /^(Key moments|.+'s key errors)/.test(l));
+  const moments = lines.filter((l) => l.startsWith("- ") && !l.startsWith("- opponent "));
+  const opp = lines.filter((l) => l.startsWith("- opponent "));
+  const out: string[] = ["### Game review"];
+  out.push(`**Who**: ${find("Student:") ?? "unknown"}`);
+  const opening = find("Opening:");
+  out.push(`**Opening**: ${opening ?? "not identified."}`);
+  const result = find("Result:");
+  if (result) out.push(`**Result**: ${result}`);
+  const acc = find("Accuracy:");
+  if (acc) out.push(`**Accuracy**: ${acc}`);
+  for (const l of lines.filter((x) => /moves: /.test(x))) out.push(`**${l.replace(/\.$/, "").replace(": ", "**: ")}`);
+  out.push("**Key moments**:");
+  out.push(moments.length ? moments.join("\n") : momentStart >= 0 ? lines[momentStart] : "No major mistakes were found.");
+  if (opp.length) out.push("**Opponent's biggest errors**:\n" + opp.join("\n"));
+  out.push("Ask about any move above (for example \"Why was it a mistake?\") and step to it in the review for a deeper look. For a full written walkthrough, connect a language model in the settings.");
+  return out.join("\n\n");
 }
 
 export interface CoachMessage {
@@ -250,6 +280,15 @@ class AiCoachService {
       parts.push(`Known Student Deficits: ${context.weaknesses.join("; ")}`);
     }
 
+    if (context.studentColor) {
+      parts.push(
+        `The student played ${context.studentColor === "w" ? "White" : "Black"}. Say "you/your" for the student's moves and name the other side's moves as the opponent's.`
+      );
+    }
+    if (context.gameSummary) {
+      parts.push(`Game summary (engine-graded):\n${context.gameSummary}`);
+    }
+
     const b = context.board;
     if (b) {
       const side = b.fen.split(" ")[1] === "b" ? "Black" : "White";
@@ -291,6 +330,12 @@ class AiCoachService {
       "- Relate concepts back to their diagnosed development goals whenever relevant.",
       "- Keep explanations structured, concise, and master-level. You may use simple markdown (headings, bold, lists)."
     );
+    if (context.gameSummary) {
+      parts.push(
+        "- If the student asks you to review the whole game (for example \"review this game\" or \"go over my game\"), walk through the game in order using the game summary: a short overall verdict, then the opening, then each key moment of the student's with the move played versus the better move and why, ending with 2-3 takeaways. Do not just analyse the position currently on the board.",
+        "- If the student asks about a specific move or position, answer that one instead of reviewing the whole game."
+      );
+    }
 
     return parts.filter(Boolean).join("\n");
   }
@@ -446,7 +491,7 @@ class AiCoachService {
         model: apiModel,
         messages,
         temperature: 0.3,
-        max_tokens: 850,
+        max_tokens: 1500,
       }),
     });
 
@@ -469,6 +514,11 @@ class AiCoachService {
     const engine = context.engineMove;
     const facts = describeBoardFacts(context);
     const side = context.board?.fen.split(" ")[1] === "b" ? "Black" : "White";
+
+    // 0. Whole-game review from the summary
+    if (context.gameSummary && isGameReviewRequest(userMessage)) {
+      return buildTemplateGameReview(context.gameSummary);
+    }
 
     // 1. Clarification regarding played blunder or mistake
     if (lower.includes("blunder") || lower.includes("mistake") || lower.includes("why was") || lower.includes("why is")) {
@@ -530,9 +580,11 @@ class AiCoachService {
     return `### Position assessment\n\n${facts}\n\nAsk about a specific candidate move, a plan, or why a move was a mistake for more detail. For deeper explanations, connect a language model in the settings.`;
   }
 
-  public getSuggestedPrompts(context: { board: CoachContext | null; playedMove?: CoachPromptContext["playedMove"]; engineMove?: CoachPromptContext["engineMove"] }): string[] {
+  public getSuggestedPrompts(context: { board: CoachContext | null; hasGameSummary?: boolean; playedMove?: CoachPromptContext["playedMove"]; engineMove?: CoachPromptContext["engineMove"] }): string[] {
     const prompts: string[] = [];
     if (!context.board) return ["How do I build a training plan?", "What are common opening principles?"];
+
+    if (context.hasGameSummary) prompts.push(GAME_REVIEW_PROMPT);
 
     if (context.playedMove && context.engineMove) {
       prompts.push(whyMovePrompt(context.playedMove.san, context.playedMove.grade));
