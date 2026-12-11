@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ExternalLink, Loader2, RotateCcw } from "lucide-react";
 import type { GameRecord } from "../../services/gameStore";
 import { syncService } from "../../services/syncService";
+import { gameResultLabel } from "../../services/gameLabels";
 import { fmtDate } from "./hooks";
 import { AccountGames } from "./AccountGames";
 
@@ -45,7 +46,7 @@ export function GamesTab({ games, onOpenGame }: { games: GameRecord[]; onOpenGam
                   {g.playerColor === "w" ? "⚪" : "⚫"} {opp.name} {opp.rating ? <span className="text-slate-500">({opp.rating})</span> : null}
                 </td>
                 <td className={g.outcome === "win" ? "text-emerald-400" : g.outcome === "loss" ? "text-rose-400" : "text-slate-300"}>
-                  {g.outcome} <span className="text-slate-500">({g.termination})</span>
+                  {gameResultLabel(g)}
                 </td>
                 <td className="text-slate-400">{g.platform === "chess.com" ? "Chess.com" : g.platform === "lichess" ? "Lichess" : "Local"} {g.timeClass}</td>
                 <td className="max-w-[220px] truncate text-slate-400">{g.openingName ?? g.eco ?? "—"}</td>

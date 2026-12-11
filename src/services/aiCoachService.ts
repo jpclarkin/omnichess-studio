@@ -4,6 +4,7 @@ import type { MoveGrade } from "../types/chess";
 import { EngineCancelled, stockfishService } from "../engine/stockfishService";
 import type { Score } from "../engine/grading";
 import type { CoachContext } from "./coachContext";
+import { whyMovePrompt } from "./coachPrompts";
 
 /** What Stockfish said about the coached position (or why we have nothing). */
 export type EngineFacts =
@@ -534,7 +535,7 @@ class AiCoachService {
     if (!context.board) return ["How do I build a training plan?", "What are common opening principles?"];
 
     if (context.playedMove && context.engineMove) {
-      prompts.push(`Why was ${context.playedMove.san} a ${context.playedMove.grade}?`);
+      prompts.push(whyMovePrompt(context.playedMove.san, context.playedMove.grade));
       prompts.push(`Explain Stockfish's continuation ${context.engineMove.san}`);
     }
 
