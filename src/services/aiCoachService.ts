@@ -152,6 +152,8 @@ export function buildTemplateGameReview(summary: string): string {
   if (result) out.push(`**Result**: ${result}`);
   const acc = find("Accuracy:");
   if (acc) out.push(`**Accuracy**: ${acc}`);
+  const byPhase = find("Accuracy by phase:");
+  if (byPhase) out.push(`**Accuracy by phase**: ${byPhase}`);
   for (const l of lines.filter((x) => /moves: /.test(x))) out.push(`**${l.replace(/\.$/, "").replace(": ", "**: ")}`);
   out.push("**Key moments**:");
   out.push(moments.length ? moments.join("\n") : momentStart >= 0 ? lines[momentStart] : "No major mistakes were found.");
@@ -333,6 +335,7 @@ class AiCoachService {
     if (context.gameSummary) {
       parts.push(
         "- If the student asks you to review the whole game (for example \"review this game\" or \"go over my game\"), walk through the game in order using the game summary: a short overall verdict, then the opening, then each key moment of the student's with the move played versus the better move and why, ending with 2-3 takeaways. Do not just analyse the position currently on the board.",
+        "- The game summary includes an engine evaluation and grade for EVERY move in its move-by-move table. You HAVE these evaluations: use them (for example to say which opening moves were most accurate, where the eval swung, or how a move compares with the engine's preference). Never say you lack engine evaluations for any move in the table; only say so for a move that is not in it.",
         "- If the student asks about a specific move or position, answer that one instead of reviewing the whole game."
       );
     }

@@ -28,6 +28,80 @@ const GRADE_LABEL: Record<MoveGrade, string> = {
 
 export const MAX_KEY_MOMENTS = 8;
 export const MAX_OPPONENT_ERRORS = 3;
+/** Up to this many plies are listed in full; longer games are trimmed to head + non-good moves + tail. */
+export const MAX_TABLE_PLIES = 150;
+export const TABLE_HEAD_PLIES = 40;
+export const TABLE_TAIL_PLIES = 20;
+
+const PERFECT_GRADES: ReadonlySet<MoveGrade> = new Set(["brilliant", "great", "best"]);
+const PHASES = ["opening", "middlegame", "endgame"] as const;
+
+/** Eval after the move in pawns from White's view with explicit sign; mates as M3 / -M3. Null when unknown. */
+export function formatEval(m: AnalyzedMove): string | null {
+  const s = m.scoreAfter;
+  if (s) {
+    if (s.mate != null) return s.mate < 0 ? `-M${Math.abs(s.mate)}` : `M${s.mate}`;
+    if (Number.isFinite(s.cp)) return signedPawns(s.cp);
+  }
+  return Number.isFinite(m.evalAfter) ? signedPawns(m.evalAfter) : null;
+}
+
+function signedPawns(cp: number): string {
+  const p = Math.round(cp) / 100;
+  return `${p >= 0 ? "+" : "-"}${Math.abs(p).toFixed(1)}`;
+}
+
+function tableLine(m: AnalyzedMove, studentColor: Side | undefined): string {
+  const ev = formatEval(m);
+  const pref = !PERFECT_GRADES.has(m.grade) && m.bestMoveSan && m.bestMoveSan !== m.san ? `; engine preferred ${m.bestMoveSan}` : "";
+  const mark = studentColor && m.color === studentColor ? " *" : "";
+  return `${moveLabel(m)}${mark} (${gradeText(m.grade)}${ev ? `, ${ev}` : ""}${pref})`;
+}
+
+/** Per-side average accuracy by phase, e.g. "Accuracy by phase: opening You 94 / Opponent 88, ...". Null without phase+accuracy data. */
+export function phaseAccuracyLine(moves: AnalyzedMove[], studentColor?: Side): string | null {
+  const sides: Side[] = studentColor ? [studentColor, studentColor === "w" ? "b" : "w"] : ["w", "b"];
+  const name = (c: Side) => (studentColor ? (c === studentColor ? "You" : "Opponent") : c === "w" ? "White" : "Black");
+  const parts: string[] = [];
+  for (const ph of PHASES) {
+    const bits: string[] = [];
+    for (const c of sides) {
+      const accs = moves.filter((m) => m.color === c && m.phase === ph && typeof m.accuracy === "number").map((m) => m.accuracy as number);
+      if (accs.length) bits.push(`${name(c)} ${Math.round(accs.reduce((a, b) => a + b, 0) / accs.length)}`);
+    }
+    if (bits.length) parts.push(`${ph} ${bits.join(" / ")}`);
+  }
+  return parts.length ? `Accuracy by phase: ${parts.join(", ")}.` : null;
+}
+
+function evalTable(moves: AnalyzedMove[], studentColor: Side | undefined): string[] {
+  if (!moves.length) return [];
+  const ordered = [...moves].sort((a, b) => a.ply - b.ply);
+  const legend = studentColor
+    ? "Evals are in pawns from White's point of view (M3 = White mates in 3, -M3 = Black mates in 3); * marks the student's moves."
+    : "Evals are in pawns from White's point of view (M3 = White mates in 3, -M3 = Black mates in 3).";
+  const out: string[] = [];
+  if (ordered.length <= MAX_TABLE_PLIES) {
+    out.push(`Move-by-move evaluations (every ply, engine-graded; eval is after the move). ${legend}`);
+    out.push(...ordered.map((m) => tableLine(m, studentColor)));
+    return out;
+  }
+  const keep = new Set<number>();
+  ordered.forEach((m, i) => {
+    if (i < TABLE_HEAD_PLIES || i >= ordered.length - TABLE_TAIL_PLIES || m.grade !== "good" && !PERFECT_GRADES.has(m.grade)) keep.add(i);
+  });
+  out.push(
+    `Move-by-move evaluations (trimmed: this game has ${ordered.length} plies, so only the first ${TABLE_HEAD_PLIES}, every inaccuracy/mistake/blunder/missed win, and the last ${TABLE_TAIL_PLIES} are listed; "..." marks omitted good or best moves). ${legend}`
+  );
+  let prev = -1;
+  ordered.forEach((m, i) => {
+    if (!keep.has(i)) return;
+    if (prev >= 0 && i !== prev + 1) out.push("...");
+    out.push(tableLine(m, studentColor));
+    prev = i;
+  });
+  return out;
+}
 
 /** "12." for White, "12..." for Black, then the SAN. */
 export function moveLabel(m: Pick<AnalyzedMove, "moveNumber" | "color" | "san">): string {
@@ -120,6 +194,9 @@ export function summarizeGameForCoach(input: GameSummaryInput): string {
       if (errs.length) lines.push(`${colorName(c)}'s key errors:`, ...errs.map((m) => momentLine(m, "")));
     }
   }
+  const phases = phaseAccuracyLine(moves, studentColor);
+  if (phases) lines.push(phases);
+  lines.push(...evalTable(moves, studentColor));
   return lines.join("\n");
 }
 

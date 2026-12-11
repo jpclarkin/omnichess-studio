@@ -42,7 +42,7 @@ describe("summarizeGameForCoach", () => {
     const t = summarizeGameForCoach({ report: report(many), studentColor: "w" });
     const listed = t.split("\n").filter((l) => l.startsWith("- ") && /M\d/.test(l));
     expect(listed).toHaveLength(8);
-    expect(t).not.toContain("M0 ");
+    expect(listed.some((l) => l.includes("M0 "))).toBe(false);
     expect(listed[0]).toContain("M4");
     expect(listed[7]).toContain("M11");
   });
@@ -94,5 +94,72 @@ describe("coach with a game summary", () => {
     const board = { fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", movesSan: [], orientation: "w", source: "review" } as never;
     expect(aiCoachService.getSuggestedPrompts({ board, hasGameSummary: true })[0]).toBe("Review this game with me");
     expect(aiCoachService.getSuggestedPrompts({ board })).not.toContain("Review this game with me");
+  });
+});
+
+describe("move-by-move evaluation table", () => {
+  const withEval = (m: AnalyzedMove, cp: number, extra: Partial<AnalyzedMove> = {}): AnalyzedMove => ({ ...m, scoreAfter: { cp, mate: null }, ...extra });
+  const opening = [
+    withEval(mv(1, "e4", "best", 0, "e4"), 30),
+    withEval(mv(2, "c5", "good", 0.01, "e5"), 20),
+    withEval(mv(3, "Nf3", "best", 0, "Nf3"), 30),
+    withEval(mv(4, "d6", "inaccuracy", 0.05, "e6"), 90),
+  ];
+  it("lists every ply with grade, signed eval and engine preference only for non-best moves", () => {
+    const t = summarizeGameForCoach({ report: report(opening), studentColor: "w" });
+    expect(t).toContain("1. e4 * (best, +0.3)");
+    expect(t).toContain("1... c5 (good, +0.2; engine preferred e5)");
+    expect(t).toContain("2. Nf3 * (best, +0.3)");
+    expect(t).toContain("2... d6 (inaccuracy, +0.9; engine preferred e6)");
+    expect(t).not.toContain("e4 * (best, +0.3; engine");
+  });
+  it("formats negative evals and mates from White's point of view", () => {
+    const ms = [withEval(mv(1, "e4", "best", 0, "e4"), -150), withEval(mv(2, "Qh4", "best", 0, "Qh4"), 0, { scoreAfter: { cp: 0, mate: 3 } }), withEval(mv(3, "Nc3", "best", 0, "Nc3"), 0, { scoreAfter: { cp: 0, mate: -2 } })];
+    const t = summarizeGameForCoach({ report: report(ms), studentColor: "w" });
+    expect(t).toContain("(best, -1.5)");
+    expect(t).toContain("(best, M3)");
+    expect(t).toContain("(best, -M2)");
+  });
+  it("marks only the student's moves, and none when the side is unknown", () => {
+    const b = summarizeGameForCoach({ report: report(opening), studentColor: "b" });
+    expect(b).toContain("1... c5 * (");
+    expect(b).not.toContain("1. e4 *");
+    expect(summarizeGameForCoach({ report: report(opening) })).not.toContain(" * (");
+  });
+  it("averages accuracy by phase per side", () => {
+    const ms = [
+      { ...mv(1, "e4", "best", 0), phase: "opening" as const, accuracy: 100 },
+      { ...mv(2, "e5", "good", 0), phase: "opening" as const, accuracy: 80 },
+      { ...mv(3, "Nf3", "good", 0), phase: "opening" as const, accuracy: 90 },
+      { ...mv(5, "Qh5", "blunder", 0.3), phase: "middlegame" as const, accuracy: 20 },
+    ];
+    const t = summarizeGameForCoach({ report: report(ms), studentColor: "w" });
+    expect(t).toContain("Accuracy by phase: opening You 95 / Opponent 80, middlegame You 20.");
+    expect(buildTemplateGameReview(t)).toContain("**Accuracy by phase**: opening You 95");
+  });
+  it("lists a 150-ply game in full but trims longer ones to head, non-good moves and tail", () => {
+    const mk = (n: number) => Array.from({ length: n }, (_, i) => withEval(mv(i + 1, `X${i + 1}`, i === 99 ? "blunder" : "good", 0), 10));
+    const full = summarizeGameForCoach({ report: report(mk(150)), studentColor: "w" });
+    expect(full).toContain("X150 ");
+    expect(full).not.toContain("trimmed");
+    const t = summarizeGameForCoach({ report: report(mk(200)), studentColor: "w" });
+    expect(t).toContain("trimmed");
+    expect(t).toContain("X40 ");
+    expect(t).not.toContain("X41 ");
+    expect(t).toContain("X100 ");
+    expect(t).not.toContain("X101 ");
+    expect(t).toContain("X181 ");
+    expect(t).toContain("X200 ");
+    expect(t.split("\n").filter((l) => l === "...")).toHaveLength(2);
+  });
+  it("tells the model it has evaluations for every move", () => {
+    const p = aiCoachService.generateSystemPrompt({ board: null, engine: { status: "no-board" }, studentColor: "w", gameSummary: summarizeGameForCoach({ report: report(opening), studentColor: "w" }) });
+    expect(p).toContain("HAVE these evaluations");
+  });
+  it("is about 25 tokens a ply for a 40-move game", () => {
+    const ms = Array.from({ length: 80 }, (_, i) => withEval(mv(i + 1, "Nf3", "good", 0, "Nc3"), 25));
+    const t = summarizeGameForCoach({ report: report(ms), studentColor: "w" });
+    console.log("40-move summary chars:", t.length, "approx tokens:", Math.round(t.length / 3.5));
+    expect(t.length).toBeLessThan(8000);
   });
 });
