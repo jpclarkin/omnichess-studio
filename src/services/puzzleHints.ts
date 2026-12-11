@@ -43,6 +43,6 @@ const PIECE_NAMES: Record<string, string> = { p: "pawn", n: "knight", b: "bishop
 export function hintText(move: (HintMove & { piece?: string }) | null, tier: HintTier): string {
   if (!move) return "Look for checks, captures and threats first.";
   if (tier <= 1) return `Look at your ${PIECE_NAMES[move.piece ?? ""] ?? "piece"} on ${move.from}.`;
-  if (tier === 2) return `Move the piece on ${move.from} to ${move.to}.`;
+  if (tier === 2) return `Look at what can happen on ${move.to}.`;
   return `Play ${move.san}.`;
 }

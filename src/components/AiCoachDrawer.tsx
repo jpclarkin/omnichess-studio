@@ -62,9 +62,17 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
   const [inputQuery, setInputQuery] = useState("");
   const [isThinking, setIsThinking] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  // Settings always start collapsed when the coach (re)opens: reset during render, not in an effect.
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
+    if (isOpen) setShowSettings(false);
+  }
 
   // Settings State
   const [settings, setSettings] = useState(() => aiCoachService.getSettings());
+  // The engine picked in the dropdown but not yet applied; badges keep showing settings.selectedModel.
+  const [draftModel, setDraftModel] = useState<OpenSourceModelId>(settings.selectedModel);
   const [apiKeyInput, setApiKeyInput] = useState(settings.apiKey || "");
   const [ollamaEndpoint, setOllamaEndpoint] = useState(settings.ollamaEndpoint || "http://localhost:11434");
   const [ollamaModel, setOllamaModel] = useState(settings.ollamaModel || "llama3.3");
@@ -169,15 +177,14 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
       ollamaModel: ollamaModel.trim(),
       claudeApiKey: claudeKeyInput.trim(),
       claudeModel: claudeModel.trim() || DEFAULT_CLAUDE_MODEL,
-      selectedModel: settings.selectedModel,
+      selectedModel: draftModel,
     });
     setSettings(aiCoachService.getSettings());
     setShowSettings(false);
   };
 
   const handleModelChange = (modelId: OpenSourceModelId) => {
-    aiCoachService.saveSettings({ selectedModel: modelId });
-    setSettings((prev) => ({ ...prev, selectedModel: modelId }));
+    setDraftModel(modelId);
   };
 
   const suggestedPrompts = aiCoachService.getSuggestedPrompts({ board, playedMove: extras.playedMove, engineMove: extras.engineMove });
@@ -228,9 +235,12 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
 
           <div className="flex items-center gap-2 shrink-0">
             <button
-              onClick={() => setShowSettings(!showSettings)}
+              onClick={() => {
+                if (!showSettings) setDraftModel(settings.selectedModel);
+                setShowSettings(!showSettings);
+              }}
               className="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-[#1f2432] transition cursor-pointer"
-              title="Open-Source Model Settings"
+              title="Coach model settings"
             >
               <Settings className="w-4 h-4" />
             </button>
@@ -251,7 +261,7 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
             <div className="flex items-center justify-between">
               <h4 className="font-bold text-white flex items-center gap-2">
                 <Cpu className="w-4 h-4 text-emerald-400" />
-                Open-Source Model Configuration
+                Coach model
               </h4>
               <button
                 onClick={() => setShowSettings(false)}
@@ -264,7 +274,7 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
             <div>
               <label className="text-slate-300 font-semibold block mb-1">Select Inference Engine</label>
               <select
-                value={settings.selectedModel}
+                value={draftModel}
                 onChange={(e) => handleModelChange(e.target.value as OpenSourceModelId)}
                 className="w-full bg-[#10121a] text-slate-200 border border-[#2d3446] rounded-lg p-2 font-mono text-xs focus:outline-none focus:border-emerald-500 cursor-pointer"
               >
@@ -275,7 +285,7 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
               </select>
             </div>
 
-            {settings.selectedModel === "ollama-local" ? (
+            {draftModel === "ollama-local" ? (
               <div className="flex flex-col gap-2">
                 <div>
                   <label className="text-slate-300 block mb-0.5">Ollama Endpoint URL</label>
@@ -298,7 +308,7 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
                   />
                 </div>
               </div>
-            ) : settings.selectedModel === "groq" ? (
+            ) : draftModel === "groq" ? (
               <div className="flex flex-col gap-2">
                 <div>
                   <label className="text-slate-300 block mb-0.5">Groq API key</label>
@@ -338,7 +348,7 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
                   {groqModelsError && <p className="text-[10px] text-amber-300 mt-1">Couldn't load models: {groqModelsError}</p>}
                 </div>
               </div>
-            ) : settings.selectedModel === "claude" ? (
+            ) : draftModel === "claude" ? (
               <div className="flex flex-col gap-2">
                 <div>
                   <label className="text-slate-300 block mb-0.5" htmlFor="claude-api-key">Anthropic API key</label>

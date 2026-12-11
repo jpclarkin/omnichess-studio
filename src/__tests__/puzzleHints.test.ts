@@ -32,8 +32,13 @@ describe("hintText", () => {
   const move = hintMoveFor("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", "Nf3");
   it("goes piece, then square, then the move", () => {
     expect(hintText(move, 1)).toBe("Look at your knight on g1.");
-    expect(hintText(move, 2)).toBe("Move the piece on g1 to f3.");
+    expect(hintText(move, 2)).toBe("Look at what can happen on f3.");
     expect(hintText(move, 3)).toBe("Play Nf3.");
+  });
+  it("step 2 does not name the full move", () => {
+    const t = hintText(move, 2);
+    expect(t).not.toContain("g1");
+    expect(t).not.toMatch(/Nf3|move the piece/i);
   });
   it("falls back when the move is unknown", () => {
     expect(hintText(null, 1)).toMatch(/checks, captures/);
