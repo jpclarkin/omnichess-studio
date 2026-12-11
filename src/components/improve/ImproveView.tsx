@@ -126,6 +126,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
           onRebuild={() => updatePlan(buildWeeklyPlan(ins, plan))}
           onStartDrills={(id) => {
             setFilter({ kind: "focus", id });
+            setGrade("all"); // a remembered grade could leave the focus area's drills looking empty
             setDrillId(null);
             setTab("drills");
           }}
