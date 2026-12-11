@@ -40,6 +40,7 @@ import { statusText } from "./services/statusText";
 import type { GameMode, BoardTheme, BotProfile, TimeControl, GameAnalysisReport, AnalyzedMove } from "./types/chess";
 import { BarChart2, BookOpen, Flag, RefreshCw, Loader2, AlertTriangle, X } from "lucide-react";
 import { shouldShowGameOverBanner } from "./engine/gameOverBanner";
+import { resignBanner, resigningSide } from "./components/resignConfirm";
 import { retrySide } from "./engine/retryEligibility";
 import { readLastTab, saveLastTab } from "./services/lastTab";
 import { accountsRequest } from "./services/accountsRequest";
@@ -396,7 +397,7 @@ export function App() {
           b: reviewSideLabel("b", { players: storedGameId ? storedPlayers : null, engine: !storedGameId && liveMode === "vs-computer" ? bot : null, playerColor }),
         }
       : null;
-  const boardClockProps = { whiteTime, blackTime, turn: game.turn(), isClockActive, bot: mode === "vs-computer" ? bot : null, playerColor, isGameOver: !!gameOverReason, labels: reviewLabels, hideClock: mode === "analysis" && !!storedGameId };
+  const boardClockProps = { whiteTime, blackTime, turn: game.turn(), isClockActive, bot: mode === "vs-computer" ? bot : null, playerColor, isGameOver: !!gameOverReason, labels: reviewLabels, hideClock: mode === "analysis" && !!storedGameId, untimed: timeControl.category === "unlimited" };
   const timedGameLive = isTimedGameLive({ liveMode, timeControl, isClockActive, gameOver: !!gameOverReason });
   // Closing or reloading the browser tab also leaves the running clock behind.
   useEffect(() => {
@@ -540,8 +541,11 @@ export function App() {
     setLastMove(null);
     setPlayerColor(blunder.color);
     setIsFlipped(blunder.color === "b");
-    setWhiteTime(timeControl.minutes * 60);
-    setBlackTime(timeControl.minutes * 60);
+    // Retry is always an untimed game against the engine.
+    const untimedTc = TIME_CONTROLS.find((t) => t.category === "unlimited") ?? timeControl;
+    setTimeControl(untimedTc);
+    setWhiteTime(untimedTc.minutes * 60);
+    setBlackTime(untimedTc.minutes * 60);
     setIsClockActive(false);
   };
 
@@ -929,6 +933,8 @@ export function App() {
                     isClockActive={isClockActive}
                     bot={mode === "vs-computer" ? bot : null}
                     playerColor={playerColor}
+                    passPlay={mode === "pass-play"}
+                    untimed={timeControl.category === "unlimited"}
                     isMuted={isMuted}
                     onToggleMute={() => {
                       const muted = soundManager.toggleMute();
@@ -936,8 +942,8 @@ export function App() {
                     }}
                     onFlipBoard={() => setIsFlipped((f) => !f)}
                     onResign={() => {
-                      const winner = playerColor === "w" ? "Black" : "White";
-                      setGameOverReason(`Player resigned. ${winner} wins.`);
+                      const pp = mode === "pass-play";
+                      setGameOverReason(resignBanner(resigningSide(mode, game.turn(), playerColor), pp));
                       soundManager.playBlunder();
                     }}
                     onDraw={() => {

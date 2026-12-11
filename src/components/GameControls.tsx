@@ -1,9 +1,9 @@
 import React, { useState } from "react";
 import { RotateCw, Flag, Handshake, Undo2, Volume2, VolumeX, BarChart2, PlusCircle, Cpu, User } from "lucide-react";
 import type { BotProfile } from "../types/chess";
-import { cardSides, formatClock } from "../services/clock";
+import { cardSides, clockText, isLowTime } from "../services/clock";
 import { LeaveGameDialog } from "./LeaveGameDialog";
-import { resignConfirmCopy } from "./resignConfirm";
+import { resignConfirmCopy, resigningSide } from "./resignConfirm";
 
 interface GameControlsProps {
   whiteTime: number;
@@ -22,6 +22,10 @@ interface GameControlsProps {
   onAnalyzeGame: () => void;
   canTakeback: boolean;
   isGameOver: boolean;
+  /** Pass & Play: the side to move resigns, and the dialog names it. */
+  passPlay?: boolean;
+  /** Untimed game: no clock numbers, no low-time styling. */
+  untimed?: boolean;
 }
 
 export const GameControls: React.FC<GameControlsProps> = ({
@@ -41,11 +45,13 @@ export const GameControls: React.FC<GameControlsProps> = ({
   onAnalyzeGame,
   canTakeback,
   isGameOver,
+  passPlay = false,
+  untimed = false,
 }) => {
   const [confirmingResign, setConfirmingResign] = useState(false);
-  const resignCopy = resignConfirmCopy(playerColor);
+  const resignCopy = resignConfirmCopy(resigningSide(passPlay ? "pass-play" : "vs-computer", turn, playerColor), passPlay);
 
-  const formatTime = formatClock;
+  const formatTime = (t: number) => clockText(t, untimed);
 
   // Cards are bound to a color: top = opponent, bottom = player.
   const sides = cardSides(playerColor);
@@ -82,7 +88,7 @@ export const GameControls: React.FC<GameControlsProps> = ({
         <div
           className={`px-3 py-1.5 rounded-lg font-mono font-bold text-base border transition-all ${
             isTopActive
-              ? topTime < 30
+              ? isLowTime(topTime, untimed)
                 ? "bg-red-950/80 text-red-300 border-red-500 animate-pulse ring-1 ring-red-500/50"
                 : "bg-emerald-950/80 text-emerald-300 border-emerald-500/80 shadow"
               : "bg-[#1c202c] text-slate-400 border-[#2a3040]"
@@ -157,7 +163,7 @@ export const GameControls: React.FC<GameControlsProps> = ({
         <div
           className={`px-3 py-1.5 rounded-lg font-mono font-bold text-base border transition-all ${
             isBottomActive
-              ? bottomTime < 30
+              ? isLowTime(bottomTime, untimed)
                 ? "bg-red-950/80 text-red-300 border-red-500 animate-pulse ring-1 ring-red-500/50"
                 : "bg-emerald-950/80 text-emerald-300 border-emerald-500/80 shadow"
               : "bg-[#1c202c] text-slate-400 border-[#2a3040]"
@@ -214,6 +220,7 @@ interface BoardClockProps {
   labels?: { w: { name: string; sub: string }; b: { name: string; sub: string } } | null;
   /** Review of a stored game: no clock to show. */
   hideClock?: boolean;
+  untimed?: boolean;
 }
 
 /** Compact name + clock strip shown directly above (opponent) / below (player) the board on narrow
@@ -229,6 +236,7 @@ export const BoardClock: React.FC<BoardClockProps> = ({
   isGameOver,
   labels,
   hideClock,
+  untimed = false,
 }) => {
   const sides = cardSides(playerColor);
   const color = position === "top" ? sides.top : sides.bottom;
@@ -236,7 +244,7 @@ export const BoardClock: React.FC<BoardClockProps> = ({
   const active = turn === color && isClockActive && !isGameOver;
   const name = labels ? labels[color].name : position === "top" ? (bot ? bot.name : "Player 2") : "Player";
   const sub = labels ? labels[color].sub : position === "top" && bot ? bot.level : color === "w" ? "White" : "Black";
-  const text = formatClock(time);
+  const text = clockText(time, untimed);
   return (
     <div className={`${hideClock && labels ? "" : "lg:hidden"} w-full max-w-[var(--board-size)] flex items-center justify-between bg-[#11131a] px-3 py-1 rounded-lg border border-[#232733] my-1`}>
       <div className="flex items-center gap-2 min-w-0 text-xs">
@@ -252,7 +260,7 @@ export const BoardClock: React.FC<BoardClockProps> = ({
       <div
         className={`px-2.5 py-0.5 rounded-lg font-mono font-bold text-sm border transition-all ${
           active
-            ? time < 30
+            ? isLowTime(time, untimed)
               ? "bg-red-950/80 text-red-300 border-red-500 animate-pulse ring-1 ring-red-500/50"
               : "bg-emerald-950/80 text-emerald-300 border-emerald-500/80 shadow"
             : "bg-[#1c202c] text-slate-400 border-[#2a3040]"

@@ -122,3 +122,20 @@ describe("sub-second engine time", () => {
     expect(restoreClocksAfterTakeback(snaps, 2).clocks?.b).toBeCloseTo(601.6);
   });
 });
+
+import { clockText, isLowTime } from "../services/clock";
+import { TIME_CONTROLS } from "../data/bots";
+
+describe("untimed clock display", () => {
+  it("shows a dash and no low-time warning for the Untimed control", () => {
+    const untimed = TIME_CONTROLS.find((t) => t.id === "unlimited")!;
+    const secs = untimed.minutes * 60;
+    expect(clockText(secs, untimed.category === "unlimited")).toBe("—");
+    expect(isLowTime(secs, untimed.category === "unlimited")).toBe(false);
+  });
+  it("keeps normal display and low-time warning for timed games", () => {
+    expect(clockText(125, false)).toBe("2:05");
+    expect(isLowTime(10, false)).toBe(true);
+    expect(isLowTime(100, false)).toBe(false);
+  });
+});
