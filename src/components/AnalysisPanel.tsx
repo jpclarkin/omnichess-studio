@@ -81,9 +81,10 @@ const PerformanceLine: React.FC<{ est: PerformanceEstimate | null; adj?: Adj }> 
       ) : (
         <>
           <div className="text-lg font-bold font-mono text-slate-100">~{est.mid}</div>
-          <div className="text-[10px] text-slate-500 font-mono">
-            likely {est.low}–{est.high} · {est.basis === "all" ? "any time control" : est.basis}
+          <div className="text-xs text-slate-300 font-mono">
+            (likely {est.low}–{est.high})
           </div>
+          <div className="text-[10px] text-slate-500 font-mono">{est.basis === "all" ? "any time control" : est.basis}</div>
         </>
       )}
     </div>
@@ -1121,6 +1122,9 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
               <PerformanceLine est={perf.b} adj={ratingOffset} />
             </div>
           </div>
+          <p className="text-[11px] text-slate-500 -mt-1 leading-snug">
+            Estimated from how many centipawns each side lost, not from the accuracy percentage. One game is a rough guide.
+          </p>
 
           {/* SVG Advantage Evaluation Timeline */}
           <div className="bg-[#11131a] p-3 rounded-xl border border-[#232733]">
