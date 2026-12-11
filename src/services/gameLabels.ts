@@ -63,7 +63,12 @@ export function terminationText(termination: string, outcome: "win" | "loss" | "
       return "game aborted";
     case "variantend":
       return `${verb} (variant ending)`;
+    case "bughousepartnerlose":
+      return `${verb} (partner lost)`;
+    case "timevalue":
+      return outcome === "draw" ? "drawn (time ran out, insufficient material)" : `${verb} on time`;
     case "unknownfinish":
+    case "unknown":
     case "":
       return verb;
     default:
@@ -102,4 +107,10 @@ export function reviewSideLabel(
   }
   if (opts.engine && color !== opts.playerColor) return { name: "Stockfish", sub: opts.engine.level };
   return { name: color === opts.playerColor ? "You" : "Opponent", sub };
+}
+
+/** Capitalised result for the Games table, e.g. "Lost on time", "Won by resignation", "Drawn by repetition". */
+export function gameResultLabel(rec: { outcome: "win" | "loss" | "draw"; termination: string }): string {
+  const t = terminationText(rec.termination, rec.outcome);
+  return t.charAt(0).toUpperCase() + t.slice(1);
 }

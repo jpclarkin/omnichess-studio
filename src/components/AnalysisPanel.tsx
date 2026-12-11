@@ -672,9 +672,9 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                           )}
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 shrink-0">
                           {/* Evaluation score */}
-                          <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-[#10121a] text-slate-200 border border-[#272e3d]">
+                          <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-[#10121a] text-slate-200 border border-[#272e3d] whitespace-nowrap shrink-0">
                             {formatEval(line.score, line.isMate, line.mateIn)}
                           </span>
 

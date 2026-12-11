@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { terminationText, storedGameBanner, reviewSideLabel, formatPlayer, storedResultLine } from "./gameLabels";
+import { terminationText, storedGameBanner, reviewSideLabel, formatPlayer, storedResultLine, gameResultLabel } from "./gameLabels";
 
 describe("terminationText", () => {
   it("maps Chess.com and Lichess values", () => {
@@ -53,5 +53,20 @@ describe("storedResultLine", () => {
     expect(storedResultLine({ outcome: "loss", termination: "resigned" })).toBe("You lost by resignation");
     expect(storedResultLine({ outcome: "draw", termination: "repetition" })).toBe("Game drawn by repetition");
     expect(storedResultLine({ outcome: "draw", termination: "aborted" })).toBe("Game aborted");
+  });
+});
+
+describe("gameResultLabel", () => {
+  it("reads naturally for the Games table", () => {
+    expect(gameResultLabel({ outcome: "loss", termination: "outoftime" })).toBe("Lost on time");
+    expect(gameResultLabel({ outcome: "win", termination: "resign" })).toBe("Won by resignation");
+    expect(gameResultLabel({ outcome: "win", termination: "mate" })).toBe("Won by checkmate");
+    expect(gameResultLabel({ outcome: "draw", termination: "stalemate" })).toBe("Drawn by stalemate");
+    expect(gameResultLabel({ outcome: "draw", termination: "repetition" })).toBe("Drawn by repetition");
+    expect(gameResultLabel({ outcome: "draw", termination: "agreed" })).toBe("Drawn by agreement");
+    expect(gameResultLabel({ outcome: "draw", termination: "insufficient" })).toBe("Drawn by insufficient material");
+    expect(gameResultLabel({ outcome: "draw", termination: "timevsinsufficient" })).toBe("Drawn (time ran out, insufficient material)");
+    expect(gameResultLabel({ outcome: "draw", termination: "timevalue" })).toBe("Drawn (time ran out, insufficient material)");
+    expect(gameResultLabel({ outcome: "draw", termination: "50move" })).toBe("Drawn by the 50-move rule");
   });
 });
