@@ -20,13 +20,32 @@ export interface DrillFilterSpec {
 
 type Source = Pick<Insights, "mistakes" | "inaccuracies">;
 
-/** Counts per grade option. `all` is the default mistake/blunder/missed-win set (no inaccuracies). */
-export function gradeCounts(ins: Source): Record<GradeFilter, number> {
-  const c: Record<GradeFilter, number> = { all: ins.mistakes.length, inaccuracy: ins.inaccuracies.length, mistake: 0, blunder: 0, missed_win: 0 };
-  for (const m of ins.mistakes) {
+/**
+ * Counts per grade option, narrowed by the current Show selection (type / focus area).
+ * `all` is the default mistake/blunder/missed-win set (no inaccuracies). With no scope these
+ * are the unfiltered totals (All = the tab badge).
+ */
+export function gradeCounts(ins: Source, scope: Omit<DrillFilterSpec, "grade"> = {}): Record<GradeFilter, number> {
+  const c: Record<GradeFilter, number> = { all: 0, inaccuracy: 0, mistake: 0, blunder: 0, missed_win: 0 };
+  const base = filterDrills(ins, { ...scope, grade: "all" });
+  c.all = base.length;
+  c.inaccuracy = filterDrills(ins, { ...scope, grade: "inaccuracy" }).length;
+  for (const m of base) {
     if (m.grade === "mistake" || m.grade === "blunder" || m.grade === "missed_win") c[m.grade]++;
   }
   return c;
+}
+
+/** Counts per mistake type for the current grade selection. */
+export function typeCounts(ins: Source, grade: GradeFilter): Record<MistakeType, number> {
+  const c = {} as Record<MistakeType, number>;
+  for (const m of filterDrills(ins, { grade })) c[m.type] = (c[m.type] ?? 0) + 1;
+  return c;
+}
+
+/** Number of drills in a focus area for the current grade selection. */
+export function focusCount(ins: Source, grade: GradeFilter, area: FocusArea): number {
+  return filterDrills(ins, { grade, area }).length;
 }
 
 /** Pure drill filtering: grade first, then the existing type / focus filter. Order is preserved. */

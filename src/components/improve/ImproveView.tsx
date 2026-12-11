@@ -7,15 +7,15 @@ import { InsightsTab } from "./InsightsTab";
 import { GamesTab } from "./GamesTab";
 import { DrillTrainer } from "./DrillTrainer";
 import { useGames, useInsights } from "./hooks";
-import { filterDrills, gradeCounts, GRADE_FILTER_LABELS, type GradeFilter } from "../../services/drillFilter";
+import { filterDrills, focusCount, gradeCounts, typeCounts, GRADE_FILTER_LABELS, type GradeFilter } from "../../services/drillFilter";
+import { readImproveState, resolveShowFilter, saveImproveState, type ImproveTab, type ShowFilter } from "../../services/improveState";
 import { MISTAKE_LABELS, type MistakeType } from "../../services/insights";
 import {
   buildWeeklyPlan, currentDrill, drillsFor, loadDrillProgress, loadPlan, nextDrillId, refreshEvidence, orderDrills, savePlan, solvedThisWeek, weekKey,
   type DrillProgress, type FocusId, type WeeklyPlan,
 } from "../../services/coachPlan";
 
-type Tab = "plan" | "drills" | "insights" | "games";
-type DrillFilter = { kind: "focus"; id: FocusId } | { kind: "type"; id: MistakeType } | { kind: "all" };
+type Tab = ImproveTab;
 
 interface Props {
   theme: BoardTheme;
@@ -25,11 +25,11 @@ interface Props {
 export function ImproveView({ theme, onOpenGame }: Props) {
   const { games, loading } = useGames();
   const ins = useInsights(games);
-  const [tab, setTab] = useState<Tab>("plan");
+  const [tab, setTab] = useState<Tab>(() => readImproveState().tab);
   const [savedPlan, setSavedPlan] = useState<WeeklyPlan | null>(() => loadPlan());
   const [progress, setProgress] = useState<Record<string, DrillProgress>>(() => loadDrillProgress());
-  const [filter, setFilter] = useState<DrillFilter>({ kind: "all" });
-  const [grade, setGrade] = useState<GradeFilter>("all");
+  const [rawFilter, setFilter] = useState<ShowFilter>(() => readImproveState().filter);
+  const [grade, setGrade] = useState<GradeFilter>(() => readImproveState().grade);
   // The drill on screen is pinned by id so a re-sorted list (new analysis landing) can't swap it out.
   const [drillId, setDrillId] = useState<string | null>(null);
 
@@ -50,6 +50,17 @@ export function ImproveView({ theme, onOpenGame }: Props) {
     setSavedPlan(p);
   };
 
+  // A remembered focus / type may no longer exist (plan rebuilt, data changed): fall back to All.
+  const filter = useMemo(
+    () => (loading ? rawFilter : resolveShowFilter(rawFilter, plan.focus.map((f) => f.id), ins.mistakeCounts)),
+    [loading, rawFilter, plan.focus, ins.mistakeCounts],
+  );
+
+  // Remember the sub-tab and filters for this browser session.
+  useEffect(() => {
+    saveImproveState({ tab, filter, grade });
+  }, [tab, filter, grade]);
+
   const drills = useMemo(() => {
     const list = filterDrills(ins, {
       grade,
@@ -61,7 +72,14 @@ export function ImproveView({ theme, onOpenGame }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ins, grade, filter, plan.focus]);
 
-  const counts = useMemo(() => gradeCounts(ins), [ins]);
+  const counts = useMemo(
+    () => gradeCounts(ins, {
+      type: filter.kind === "type" ? filter.id : undefined,
+      area: filter.kind === "focus" ? plan.focus.find((f) => f.id === filter.id) : undefined,
+    }),
+    [ins, filter, plan.focus],
+  );
+  const byType = useMemo(() => typeCounts(ins, grade), [ins, grade]);
   const current = currentDrill(drills, drillId);
 
   const drillProgressFor = (focusId: FocusId) => {
@@ -116,8 +134,9 @@ export function ImproveView({ theme, onOpenGame }: Props) {
       ) : tab === "drills" ? (
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-slate-400">Show:</span>
+            <label htmlFor="drill-show" className="text-slate-400">Show:</label>
             <select
+              id="drill-show"
               className="bg-[#0f1118] border border-[#2b3142] rounded-lg px-2 py-1.5 text-slate-200"
               value={filter.kind === "all" ? "all" : `${filter.kind}:${filter.id}`}
               onChange={(e) => {
@@ -130,16 +149,17 @@ export function ImproveView({ theme, onOpenGame }: Props) {
                 }
               }}
             >
-              <option value="all">All my mistakes ({ins.mistakes.length})</option>
+              <option value="all">All my mistakes ({filterDrills(ins, { grade }).length})</option>
               {plan.focus.map((f) => (
-                <option key={f.id} value={`focus:${f.id}`}>Focus: {f.title}</option>
+                <option key={f.id} value={`focus:${f.id}`}>Focus: {f.title} ({focusCount(ins, grade, f)})</option>
               ))}
               {(Object.keys(MISTAKE_LABELS) as MistakeType[]).filter((t) => ins.mistakeCounts[t]).map((t) => (
-                <option key={t} value={`type:${t}`}>{MISTAKE_LABELS[t]} ({ins.mistakeCounts[t]})</option>
+                <option key={t} value={`type:${t}`}>{MISTAKE_LABELS[t]} ({byType[t] ?? 0})</option>
               ))}
             </select>
-            <span className="text-slate-400">Grade:</span>
+            <label htmlFor="drill-grade" className="text-slate-400">Grade:</label>
             <select
+              id="drill-grade"
               className="bg-[#0f1118] border border-[#2b3142] rounded-lg px-2 py-1.5 text-slate-200"
               value={grade}
               onChange={(e) => {
@@ -152,7 +172,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
                 <option key={g} value={g}>{GRADE_FILTER_LABELS[g]} ({counts[g]})</option>
               ))}
             </select>
-            <span className="text-slate-500">{drills.length} positions · due and costliest first</span>
+            <span className="text-slate-500">{drills.length} {drills.length === 1 ? "position" : "positions"} · due and costliest first</span>
           </div>
           {current ? (
             <DrillTrainer
