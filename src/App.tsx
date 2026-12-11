@@ -18,6 +18,7 @@ import { soundManager } from "./audio/soundManager";
 import { replayToPly } from "./engine/replayToPly";
 import { analyzeGame, scoreToDisplayCp } from "./engine/gameAnalysis";
 import { EngineCancelled, stockfishService } from "./engine/stockfishService";
+import { resolveBarEval } from "./engine/reviewDisplay";
 import { engineHelpLocked } from "./engine/engineHelpLock";
 import { shouldWarnBeforeLeaving, isTimedGameLive, leaveWarningMessage, shouldConfirmReplacingGame, REPLACE_GAME_MESSAGE } from "./engine/leaveGameWarning";
 import { playModeSwitch, playModeSwitchMessage, shouldStartFreshPassPlay,
@@ -193,6 +194,14 @@ export function App() {
       alive = false;
     };
   }, [fen, engineReady, skipLiveEval]);
+
+  // In Review, the bar shows the stored eval of the viewed move (same value as the panel header);
+  // live search only for positions off the saved line.
+  const barEval = resolveBarEval(
+    inReview && analysisReport && analysisPly > 0 ? analysisReport.moves[analysisPly - 1] : undefined,
+    fen,
+    { score: evalScore, mate: evalMate },
+  );
 
   // Timer Tick
   useEffect(() => {
@@ -793,8 +802,9 @@ export function App() {
                 {/* Real-time Vertical Evaluation Bar */}
                 {showEvalBar && !(inReview && helpLocked) && (
                   <EvaluationBar
-                    score={evalScore}
-                    mate={evalMate}
+                    score={barEval.score}
+                    mate={barEval.mate}
+                    live={inReview && barEval.source === "live"}
                     isFlipped={isFlipped}
                     isCheckmate={viewGame.isCheckmate()}
                     turn={viewGame.turn()}

@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef } from "react";
 import { scrollChildIntoContainerX } from "../services/scrollIntoContainer";
+import { COACH_ROOT_RESERVE } from "./coachLayout";
 import type { GameMode, BoardTheme } from "../types/chess";
 import { Cpu, Users, BarChart2, Target, BookOpen, GraduationCap, Volume2, VolumeX, Palette, Bot } from "lucide-react";
 
@@ -59,7 +60,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   ];
 
   return (
-    <header className="w-full bg-[#11131a] border-b border-[#232733] sticky top-0 z-40 px-4 py-1.5 sm:py-2.5">
+    <header className={`w-full bg-[#11131a] border-b border-[#232733] sticky top-0 z-40 px-4 py-1.5 sm:py-2.5${isCoachOpen ? "" : ` ${COACH_ROOT_RESERVE}`}`}>
       <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         {/* Brand */}
         <div className="flex items-center gap-3">
