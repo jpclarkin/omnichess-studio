@@ -117,6 +117,8 @@ export interface Insights {
   avgAccuracy: number | null;
   phase: Record<GamePhase, { accuracy: number | null; errorsPer100: number | null; moves: number }>;
   mistakes: MistakeExample[];
+  /** Inaccuracy-grade drills only; deliberately excluded from `mistakes` and every stat derived from it. */
+  inaccuracies: MistakeExample[];
   mistakeCounts: Record<MistakeType, number>;
   timeTroubleMistakes: number;
   totalMistakes: number;
@@ -251,6 +253,7 @@ export function computeInsights(games: GameRecord[], window = 100): Insights {
   const phaseAcc: Record<GamePhase, number[]> = { opening: [], middlegame: [], endgame: [] };
   const phaseErr: Record<GamePhase, number> = { opening: 0, middlegame: 0, endgame: 0 };
   const mistakes: MistakeExample[] = [];
+  const inaccuracies: MistakeExample[] = [];
   const mistakeCounts = Object.fromEntries(Object.keys(MISTAKE_LABELS).map((k) => [k, 0])) as Record<MistakeType, number>;
   let timeTroubleMistakes = 0;
   const conversion: ConversionStats = { windowGames: win.length, winningGames: 0, converted: 0, thrown: [] as string[] };
@@ -275,13 +278,16 @@ export function computeInsights(games: GameRecord[], window = 100): Insights {
     for (const m of mine) {
       const phase = m.phase ?? "middlegame";
       if (m.accuracy != null) phaseAcc[phase].push(m.accuracy);
-      if (!MISTAKE_GRADES.has(m.grade)) continue;
-      phaseErr[phase]++;
+      const isInaccuracy = m.grade === "inaccuracy";
+      if (!isInaccuracy && !MISTAKE_GRADES.has(m.grade)) continue;
       const type = classifyMistake(m);
       const tt = isTimeTrouble(m.clock, g.initialSeconds);
-      mistakeCounts[type]++;
-      if (tt) timeTroubleMistakes++;
-      mistakes.push({
+      if (!isInaccuracy) {
+        phaseErr[phase]++;
+        mistakeCounts[type]++;
+        if (tt) timeTroubleMistakes++;
+      }
+      (isInaccuracy ? inaccuracies : mistakes).push({
         id: `${g.id}#${m.ply}`,
         gameId: g.id,
         ply: m.ply,
@@ -349,6 +355,7 @@ export function computeInsights(games: GameRecord[], window = 100): Insights {
     avgAccuracy: accAll.length ? Math.round(mean(accAll)!) : null,
     phase,
     mistakes: mistakes.sort((a, b) => b.endTime - a.endTime || b.winDrop - a.winDrop),
+    inaccuracies: inaccuracies.sort((a, b) => b.endTime - a.endTime || b.winDrop - a.winDrop),
     mistakeCounts,
     timeTroubleMistakes,
     totalMistakes: mistakes.length,

@@ -7,6 +7,7 @@ import { InsightsTab } from "./InsightsTab";
 import { GamesTab } from "./GamesTab";
 import { DrillTrainer } from "./DrillTrainer";
 import { useGames, useInsights } from "./hooks";
+import { filterDrills, gradeCounts, GRADE_FILTER_LABELS, type GradeFilter } from "../../services/drillFilter";
 import { MISTAKE_LABELS, type MistakeType } from "../../services/insights";
 import {
   buildWeeklyPlan, currentDrill, drillsFor, loadDrillProgress, loadPlan, nextDrillId, refreshEvidence, orderDrills, savePlan, solvedThisWeek, weekKey,
@@ -28,6 +29,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
   const [savedPlan, setSavedPlan] = useState<WeeklyPlan | null>(() => loadPlan());
   const [progress, setProgress] = useState<Record<string, DrillProgress>>(() => loadDrillProgress());
   const [filter, setFilter] = useState<DrillFilter>({ kind: "all" });
+  const [grade, setGrade] = useState<GradeFilter>("all");
   // The drill on screen is pinned by id so a re-sorted list (new analysis landing) can't swap it out.
   const [drillId, setDrillId] = useState<string | null>(null);
 
@@ -49,17 +51,17 @@ export function ImproveView({ theme, onOpenGame }: Props) {
   };
 
   const drills = useMemo(() => {
-    let list = ins.mistakes;
-    if (filter.kind === "type") list = list.filter((m) => m.type === filter.id);
-    if (filter.kind === "focus") {
-      const area = plan.focus.find((f) => f.id === filter.id);
-      list = area ? drillsFor(area, list) : list;
-    }
+    const list = filterDrills(ins, {
+      grade,
+      type: filter.kind === "type" ? filter.id : undefined,
+      area: filter.kind === "focus" ? plan.focus.find((f) => f.id === filter.id) : undefined,
+    });
     return orderDrills(list, progress);
     // progress intentionally excluded: re-ordering mid-session would skip drills.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ins.mistakes, filter, plan.focus]);
+  }, [ins, grade, filter, plan.focus]);
 
+  const counts = useMemo(() => gradeCounts(ins), [ins]);
   const current = currentDrill(drills, drillId);
 
   const drillProgressFor = (focusId: FocusId) => {
@@ -136,6 +138,20 @@ export function ImproveView({ theme, onOpenGame }: Props) {
                 <option key={t} value={`type:${t}`}>{MISTAKE_LABELS[t]} ({ins.mistakeCounts[t]})</option>
               ))}
             </select>
+            <span className="text-slate-400">Grade:</span>
+            <select
+              className="bg-[#0f1118] border border-[#2b3142] rounded-lg px-2 py-1.5 text-slate-200"
+              value={grade}
+              onChange={(e) => {
+                setDrillId(null);
+                setGrade(e.target.value as GradeFilter);
+              }}
+            >
+              <option value="all">All ({counts.all})</option>
+              {(Object.keys(GRADE_FILTER_LABELS) as Exclude<GradeFilter, "all">[]).map((g) => (
+                <option key={g} value={g}>{GRADE_FILTER_LABELS[g]} ({counts[g]})</option>
+              ))}
+            </select>
             <span className="text-slate-500">{drills.length} positions · due and costliest first</span>
           </div>
           {current ? (
@@ -149,7 +165,11 @@ export function ImproveView({ theme, onOpenGame }: Props) {
               onOpenGame={onOpenGame}
             />
           ) : (
-            <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-6 text-sm text-slate-300">No positions here yet.</div>
+            <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-6 text-sm text-slate-300">
+              {grade !== "all" || filter.kind !== "all"
+                ? "No positions match these filters. Try a different grade or show all."
+                : "No positions here yet."}
+            </div>
           )}
         </div>
       ) : tab === "insights" ? (
