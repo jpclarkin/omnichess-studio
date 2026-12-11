@@ -202,6 +202,8 @@ class SyncService {
       const now = Date.now();
       localStorage.setItem(LAST_SYNC_KEY, JSON.stringify({ at: now }));
       this.set({
+        // Fetching is over: stop the spinner while the result is shown (analysis sets its own phase).
+        phase: "idle",
         lastSyncAt: now,
         newGames: added,
         errors,

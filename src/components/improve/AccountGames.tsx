@@ -15,7 +15,7 @@ const siteName = (p: AccountGroup["platform"]) => (p === "chess.com" ? "Chess.co
 export function AccountGames({ games }: { games: GameRecord[] }) {
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState<string | null>(null);
-  const [alsoStop, setAlsoStop] = useState(true);
+  const [alsoStop, setAlsoStop] = useState(false);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -29,7 +29,7 @@ export function AccountGames({ games }: { games: GameRecord[] }) {
 
   const startConfirm = (g: AccountGroup) => {
     setConfirming(g.key);
-    setAlsoStop(true);
+    setAlsoStop(false);
     setError(null);
     setDone(null);
   };
@@ -74,7 +74,9 @@ export function AccountGames({ games }: { games: GameRecord[] }) {
       {open && (
         <div className="px-4 pb-4 flex flex-col gap-2">
           {done && <p role="status" className="text-xs text-emerald-300">{done}</p>}
-          {busy && <p className="text-xs text-amber-300">Sync or analysis is running. Deleting is available when it finishes, so a game being analyzed isn't saved back.</p>}
+          <p className="text-xs text-amber-300 min-h-6" aria-live="polite">
+            {busy ? "Sync or analysis is running. Deleting is available when it finishes, so a game being analyzed isn't saved back." : ""}
+          </p>
           {groups.map((g) => (
             <div key={g.key} className="bg-[#0f1118] border border-[#232733] rounded-lg p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -107,7 +109,7 @@ export function AccountGames({ games }: { games: GameRecord[] }) {
                   {g.syncing && (
                     <label className="flex items-start gap-2 text-xs text-amber-200 cursor-pointer">
                       <input type="checkbox" checked={alsoStop} onChange={(e) => setAlsoStop(e.target.checked)} className="mt-0.5" />
-                      <span>This account is still set up for syncing, so its games would come back on the next sync. Stop syncing it too.</span>
+                      <span>This account is still set up for syncing, so unless you stop syncing it too, its games return on the next sync. Tick to stop syncing this account.</span>
                     </label>
                   )}
                   {cloudOn && <p className="text-[11px] text-slate-500">Other devices keep their own copies until you delete there too.</p>}
