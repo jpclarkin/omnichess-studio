@@ -32,6 +32,7 @@ import { canTakeBack, cloneWithHistory, takeBack, takebackPlies } from "./engine
 import { detectOpening } from "./data/openings";
 import { useEcoTableReady } from "./data/useEcoTableReady";
 import { coachBoards, selectCoachContext, snapshotOf } from "./services/coachContext";
+import { summarizeGameForCoach } from "./services/coachGameSummary";
 import { storedGameBanner, storedResultLine, reviewSideLabel, type PlayersByColor } from "./services/gameLabels";
 import { flagMessage, chargeElapsed, recordMoveClocks, restoreClocksAfterTakeback, type ClockSnapshots } from "./services/clock";
 import { BOT_PROFILES, TIME_CONTROLS } from "./data/bots";
@@ -1039,7 +1040,28 @@ export function App() {
           const showing = m && viewGame.fen() === m.fenAfter;
           // While a live game is in progress grades and engine data stay out of the coach's context.
           const open = showing && !helpLocked;
+          // The student's side is known for stored games and engine games (live or reviewed), not pasted or pass-and-play games.
+          const studentColor =
+            mode === "vs-computer" || (mode === "analysis" && (storedGameId || liveMode === "vs-computer")) ? playerColor : undefined;
+          const opponentColor = studentColor === "w" ? "b" : "w";
+          const opponent = storedGameId && storedPlayers ? storedPlayers[opponentColor] : liveMode === "vs-computer" ? { name: bot.name, rating: null } : null;
+          // The whole-game summary carries grades and engine data, so it needs a finished review and unlocked help.
+          const gameSummary =
+            mode === "analysis" && analysisReport && !helpLocked
+              ? summarizeGameForCoach({
+                  report: analysisReport,
+                  studentColor,
+                  opponent,
+                  resultText: storedGameId ? storedResult : gameOverReason,
+                  openingName: (() => {
+                    const o = detectOpening(analysisReport.moves.map((x) => x.san));
+                    return o ? `${o.eco} ${o.name}` : null;
+                  })(),
+                })
+              : undefined;
           return {
+            studentColor,
+            gameSummary,
             moveNumber: m ? m.moveNumber : undefined,
             reviewSan: showing ? m.san : undefined,
             playedMove: open ? { san: m.san, grade: m.grade, eval: m.evalAfter, explanation: m.explanation } : undefined,
