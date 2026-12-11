@@ -66,3 +66,15 @@ describe("describeSwing", () => {
     expect(describeSwing(-30, -9980)).toBe("-0.3 → -M2");
   });
 });
+
+import { resolveBarEval } from "../engine/reviewDisplay";
+describe("resolveBarEval", () => {
+  const sel = { fenAfter: "8/8/8/8/8/8/8/K6k w - - 3 40", evalAfter: -99, scoreAfter: { cp: -99, mate: null } } as never;
+  it("uses the stored eval when the board shows that position (clocks ignored)", () => {
+    expect(resolveBarEval(sel, "8/8/8/8/8/8/8/K6k w - - 9 41", { score: -150, mate: null })).toEqual({ score: -99, mate: null, source: "saved" });
+  });
+  it("falls back to live for other positions or no selection", () => {
+    expect(resolveBarEval(sel, "8/8/8/8/8/8/8/K5k1 w - - 0 1", { score: -150, mate: null }).source).toBe("live");
+    expect(resolveBarEval(undefined, "x", { score: 5, mate: 2 })).toEqual({ score: 5, mate: 2, source: "live" });
+  });
+});

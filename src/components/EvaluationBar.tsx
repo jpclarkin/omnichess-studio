@@ -7,6 +7,8 @@ interface EvaluationBarProps {
   isFlipped?: boolean;
   isCheckmate?: boolean;
   turn?: "w" | "b";
+  /** True when the value is a fresh engine search rather than the saved review eval. */
+  live?: boolean;
   className?: string;
 }
 
@@ -16,6 +18,7 @@ export const EvaluationBar: React.FC<EvaluationBarProps> = ({
   isFlipped = false,
   isCheckmate = false,
   turn = "w",
+  live = false,
   className = "",
 }) => {
   const { whitePercent, label, topColor, topPercent } = evalBarLayout(score, { isFlipped, isCheckmate, turn, mate });
@@ -27,7 +30,7 @@ export const EvaluationBar: React.FC<EvaluationBarProps> = ({
   return (
     <div
       className={`relative w-8 md:w-9 bg-[#1e222d] rounded-lg overflow-hidden border border-[#2d3342] shadow-inner flex flex-col justify-between select-none ${className}`}
-      title={`Engine Evaluation: ${label}`}
+      title={live ? `Live engine evaluation: ${label} (may differ slightly from the saved review value)` : `Engine Evaluation: ${label}`}
     >
       {/* Top portion: White when the board is flipped (White's pieces are at the top), else Black */}
       <div

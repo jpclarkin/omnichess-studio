@@ -76,3 +76,28 @@ export function explanationForDisplay(m: AnalyzedMove): string {
     return m.explanation;
   }
 }
+
+export interface BarEval {
+  score: number;
+  mate: number | null;
+  /** "saved": the stored analysis value (same number the panel header shows). "live": a fresh engine search. */
+  source: "saved" | "live";
+}
+
+const positionKey = (fen: string) => fen.split(" ").slice(0, 4).join(" ");
+
+/**
+ * The eval bar must agree with the panel header on the same ply. While Game Review shows exactly the
+ * position after the selected move, use that move's stored evalAfter (White's view). Any other position
+ * (an explored engine line, ply 0) falls back to the live search and is flagged as live.
+ */
+export function resolveBarEval(
+  selected: Pick<AnalyzedMove, "fenAfter" | "evalAfter" | "scoreAfter"> | undefined,
+  viewFen: string,
+  live: { score: number; mate: number | null },
+): BarEval {
+  if (selected && positionKey(selected.fenAfter) === positionKey(viewFen)) {
+    return { score: selected.evalAfter, mate: selected.scoreAfter?.mate ?? null, source: "saved" };
+  }
+  return { score: live.score, mate: live.mate, source: "live" };
+}
