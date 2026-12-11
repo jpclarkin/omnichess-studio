@@ -1,0 +1,69 @@
+import { MISTAKE_LABELS, type MistakeType } from "./insights";
+import type { FocusId } from "./coachPlan";
+import type { GradeFilter } from "./drillFilter";
+
+export type ImproveTab = "plan" | "drills" | "insights" | "games";
+export type ShowFilter = { kind: "focus"; id: FocusId } | { kind: "type"; id: MistakeType } | { kind: "all" };
+
+export interface ImproveState {
+  tab: ImproveTab;
+  filter: ShowFilter;
+  grade: GradeFilter;
+}
+
+export const IMPROVE_STATE_KEY = "omnichess_improve_state_v1";
+
+const TABS: readonly ImproveTab[] = ["plan", "drills", "insights", "games"];
+const GRADES: readonly GradeFilter[] = ["all", "inaccuracy", "mistake", "blunder", "missed_win"];
+
+export const DEFAULT_IMPROVE_STATE: ImproveState = { tab: "plan", filter: { kind: "all" }, grade: "all" };
+
+/** Parse a saved value defensively; anything unrecognised falls back to defaults. */
+export function parseImproveState(raw: string | null | undefined): ImproveState {
+  if (!raw) return DEFAULT_IMPROVE_STATE;
+  try {
+    const o = JSON.parse(raw) as Partial<ImproveState> | null;
+    const tab = TABS.includes(o?.tab as ImproveTab) ? (o!.tab as ImproveTab) : "plan";
+    const grade = GRADES.includes(o?.grade as GradeFilter) ? (o!.grade as GradeFilter) : "all";
+    const f = o?.filter as { kind?: string; id?: unknown } | undefined;
+    let filter: ShowFilter = { kind: "all" };
+    if (f && (f.kind === "focus" || f.kind === "type") && typeof f.id === "string") filter = { kind: f.kind, id: f.id } as ShowFilter;
+    return { tab, filter, grade };
+  } catch {
+    return DEFAULT_IMPROVE_STATE;
+  }
+}
+
+/**
+ * The Show filter to actually apply: a saved focus id / mistake type that no longer exists
+ * (plan rebuilt, no such mistakes any more) falls back to All.
+ */
+export function resolveShowFilter(filter: ShowFilter, focusIds: readonly string[], typeCounts: Partial<Record<MistakeType, number>>): ShowFilter {
+  if (filter.kind === "focus") return focusIds.includes(filter.id) ? filter : { kind: "all" };
+  if (filter.kind === "type") return filter.id in MISTAKE_LABELS && typeCounts[filter.id] ? filter : { kind: "all" };
+  return filter;
+}
+
+let current: ImproveState | null = null;
+
+/** Last state this browser session (module memory, backed by sessionStorage). */
+export function readImproveState(): ImproveState {
+  if (current) return current;
+  let raw: string | null = null;
+  try {
+    raw = sessionStorage.getItem(IMPROVE_STATE_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+  current = parseImproveState(raw);
+  return current;
+}
+
+export function saveImproveState(s: ImproveState): void {
+  current = s;
+  try {
+    sessionStorage.setItem(IMPROVE_STATE_KEY, JSON.stringify(s));
+  } catch {
+    /* storage unavailable */
+  }
+}
