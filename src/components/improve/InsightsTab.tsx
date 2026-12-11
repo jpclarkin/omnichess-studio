@@ -1,5 +1,7 @@
 import { TrendingUp, TrendingDown, Minus } from "lucide-react";
 import { MISTAKE_LABELS, conversionCaption, type Insights, type MistakeType, type RatingSeries } from "../../services/insights";
+import type { PerfTrend, PerfTrends } from "../../services/performanceTrend";
+import { MIN_ESTIMATED_GAMES, PERF_WINDOW } from "../../services/performanceTrend";
 import { fmtDate, fmtPawns, fmtPct } from "./hooks";
 
 function Stat({ label, value, sub, title }: { label: string; value: string; sub?: string; title?: string }) {
@@ -31,6 +33,56 @@ function Sparkline({ s }: { s: RatingSeries }) {
     <svg viewBox="0 0 160 40" className="w-40 h-10" aria-label={`Rating history from ${min} to ${max}`}>
       <path d={d} fill="none" stroke="currentColor" strokeWidth="1.5" className="text-emerald-400" />
     </svg>
+  );
+}
+
+function PerfChart({ t }: { t: PerfTrend }) {
+  const pts = t.points.slice(-60);
+  const vals = pts.flatMap((p) => [p.rating, p.perfAvg]);
+  const min = Math.min(...vals);
+  const max = Math.max(...vals);
+  const span = Math.max(1, max - min);
+  const x = (i: number) => (i / Math.max(1, pts.length - 1)) * 300;
+  const y = (v: number) => 56 - ((v - min) / span) * 52;
+  const path = (f: (p: (typeof pts)[number]) => number) => pts.map((p, i) => `${i ? "L" : "M"}${x(i)},${y(f(p))}`).join(" ");
+  return (
+    <svg viewBox="0 0 300 60" className="w-full h-20" role="img" aria-label={`${t.timeClass}: rating about ${Math.round(pts[pts.length - 1].rating)}, rolling performance estimate about ${Math.round(pts[pts.length - 1].perfAvg)}`}>
+      <path d={path((p) => p.rating)} fill="none" stroke="currentColor" strokeWidth="1.5" className="text-sky-400" />
+      <path d={path((p) => p.perfAvg)} fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="4 2" className="text-amber-400" />
+    </svg>
+  );
+}
+
+function PerformanceTrendCard({ data }: { data: PerfTrends }) {
+  const name = (p: string) => (p === "chess.com" ? "Chess.com" : "Lichess");
+  return (
+    <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-4">
+      <h3 className="text-white font-bold text-sm mb-1">Playing level vs your rating</h3>
+      <p className="text-xs text-slate-500 mb-3">
+        Rolling average of the performance estimate Game Review shows (last {PERF_WINDOW} analyzed games), against the rating you had in each game.
+        Single-game estimates are noisy and use the Lichess scale{data.trends.some((t) => t.offset) ? ", shifted for Chess.com where your own history allows" : ""}, so watch the trend, not one point.
+      </p>
+      {data.trends.length === 0 ? (
+        <div className="text-xs text-slate-400">
+          Not enough analyzed games yet: this needs at least {MIN_ESTIMATED_GAMES} rated games with an estimate in one time control
+          {data.insufficient.length > 0 && <> ({data.insufficient.slice(0, 3).map((i) => `${name(i.platform)} ${i.timeClass}: ${i.estimated}`).join(", ")}; bullet has no estimate)</>}.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {data.trends.map((t) => (
+            <div key={t.platform + t.timeClass} className="bg-[#11131a] border border-[#232733] rounded-lg px-3 py-2">
+              <div className="text-xs text-slate-400">{name(t.platform)} · {t.timeClass} · {t.games} estimated games</div>
+              <div className="text-sm text-slate-100 my-1">{t.summary}</div>
+              <PerfChart t={t} />
+              <div className="flex gap-4 text-[11px] text-slate-400">
+                <span><span className="text-sky-400">&#9472;</span> Your rating</span>
+                <span><span className="text-amber-400">- -</span> Performance (rolling {t.window})</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -80,6 +132,8 @@ export function InsightsTab({ ins, onOpenGame }: { ins: Insights; onOpenGame: (i
           </div>
         </div>
       )}
+
+      <PerformanceTrendCard data={ins.perfTrends} />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-4">

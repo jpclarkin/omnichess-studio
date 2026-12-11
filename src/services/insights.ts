@@ -8,6 +8,8 @@ import type { AnalyzedMove, GamePhase } from "../types/chess";
 import { materialBalance } from "../engine/grading";
 import { uciLineFens } from "../engine/stockfishService";
 import type { GameRecord, Outcome, Platform, TimeClass } from "./gameStore";
+import { computeRatingOffsets } from "./ratingOffset";
+import { computePerformanceTrends, type PerfTrends } from "./performanceTrend";
 
 export type MistakeType =
   | "hung_material"
@@ -127,6 +129,8 @@ export interface Insights {
   recent: PeriodStats;
   previous: PeriodStats;
   ratings: RatingSeries[];
+  /** Rolling performance estimate vs actual rating, from the full archive (not the stats window). */
+  perfTrends: PerfTrends;
   byTimeClass: { timeClass: TimeClass; games: number; score: number; accuracy: number | null }[];
 }
 
@@ -364,6 +368,7 @@ export function computeInsights(games: GameRecord[], window = 100): Insights {
     recent: periodStats(analyzed.slice(0, 20)),
     previous: periodStats(analyzed.slice(20, 40)),
     ratings: ratingSeries(sorted),
+    perfTrends: computePerformanceTrends(sorted, computeRatingOffsets(sorted)),
     byTimeClass: [...tcMap.entries()].map(([timeClass, gs]) => ({
       timeClass,
       games: gs.length,
