@@ -969,7 +969,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                     title="Retry this position against the engine"
                   >
                     <RotateCcw className="w-3 h-3 text-amber-400" />
-                    <span>Retry</span>
+                    <span>Retry against the engine</span>
                   </button>
                 )}
 

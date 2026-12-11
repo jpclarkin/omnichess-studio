@@ -99,3 +99,13 @@ export function restoreClocksAfterTakeback(
   for (const [k, v] of Object.entries(snaps)) if (Number(k) <= plyAfter) kept[Number(k)] = v;
   return { clocks: kept[plyAfter] ?? null, snaps: kept };
 }
+
+/** Clock text for a card: an em dash for untimed games, never "0:00". */
+export function clockText(seconds: number, untimed: boolean): string {
+  return untimed ? "\u2014" : formatClock(seconds);
+}
+
+/** Low-time warning styling applies only to timed games. */
+export function isLowTime(seconds: number, untimed: boolean): boolean {
+  return !untimed && seconds < 30;
+}
