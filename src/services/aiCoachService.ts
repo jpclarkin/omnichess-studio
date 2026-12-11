@@ -6,6 +6,7 @@ import type { Score } from "../engine/grading";
 import type { CoachContext } from "./coachContext";
 import { whyMovePrompt } from "./coachPrompts";
 import { isGameReviewRequest } from "./coachGameSummary";
+import { buildCoachSkill } from "./coachSkill";
 
 export const GAME_REVIEW_PROMPT = "Review this game with me";
 
@@ -40,7 +41,10 @@ export interface CoachPromptContext {
   studentColor?: "w" | "b";
   /** Whole-game summary from summarizeGameForCoach. Only set in Game Review when engine help is not locked. */
   gameSummary?: string;
+  /** Student's rating in the current game's time control when known, else their latest. */
   playerRating?: number;
+  /** Compact player profile text from formatPlayerProfile (past games only). */
+  playerProfile?: string;
   weaknesses?: string[];
   strengths?: string[];
   competenciesSummary?: string;
@@ -250,29 +254,16 @@ class AiCoachService {
   public generateSystemPrompt(context: CoachPromptContext): string {
     const parts: string[] = [];
 
+    const hasEngineData = context.engine.status === "ok" || !!context.playedMove || !!context.gameSummary;
     parts.push(
-      "You are an experienced, plain-spoken chess coach inside OmniChess Studio. Base every claim on the engine data provided; if you are unsure, say so.",
-      "Your tone is dignified, articulate, encouraging, and technically rigorous. Never use internet memes or casual slang.",
-      "Always reference standard algebraic notation (e.g. 14... Nxd4, 15. Qh5+) when explaining moves.",
-      "Your student is an aspiring player dedicated to deliberate improvement."
+      buildCoachSkill({
+        mode: context.board?.source ?? "none",
+        hasGameSummary: !!context.gameSummary,
+        hasProfile: !!context.playerProfile,
+        rating: context.playerRating,
+        hasEngineData,
+      })
     );
-
-    if (context.playerRating) {
-      parts.push(`Student's Estimated Rating: ~${context.playerRating} Elo.`);
-      if (context.playerRating < 1200) {
-        parts.push(
-          "Pedagogical Instruction for Novice/Intermediate (~1000 Elo): Keep tactical advice concrete, accessible, and intuitive. Prioritize piece safety (not leaving pieces undefended), basic checks/captures/threats, king safety, and simple 1-2 move combinations rather than overly obscure positional theories."
-        );
-      } else if (context.playerRating < 1600) {
-        parts.push(
-          "Pedagogical Instruction for Club/Intermediate (~1200-1600 Elo): Emphasize active piece development, pawn structure integrity, coordination, and recognizing 2-3 move tactical motifs (forks, pins, skewers, deflection)."
-        );
-      } else {
-        parts.push(
-          "Pedagogical Instruction for Advanced/Master (1600+ Elo): Delve deeply into positional nuances, dynamic compensation, piece outposts, prophylaxis, and precise endgame conversion."
-        );
-      }
-    }
 
     if (context.competenciesSummary) {
       parts.push(`Student's Diagnosed Skill Profile: ${context.competenciesSummary}`);
@@ -325,20 +316,7 @@ class AiCoachService {
       );
     }
 
-    parts.push(
-      "Instructions for your response:",
-      "- Answer the student's question directly with clear positional and tactical rationale.",
-      "- If asked for clarification or why a move was bad, explain both the immediate tactical threat and the resulting positional damage.",
-      "- Relate concepts back to their diagnosed development goals whenever relevant.",
-      "- Keep explanations structured, concise, and master-level. You may use simple markdown (headings, bold, lists)."
-    );
-    if (context.gameSummary) {
-      parts.push(
-        "- If the student asks you to review the whole game (for example \"review this game\" or \"go over my game\"), walk through the game in order using the game summary: a short overall verdict, then the opening, then each key moment of the student's with the move played versus the better move and why, ending with 2-3 takeaways. Do not just analyse the position currently on the board.",
-        "- The game summary includes an engine evaluation and grade for EVERY move in its move-by-move table. You HAVE these evaluations: use them (for example to say which opening moves were most accurate, where the eval swung, or how a move compares with the engine's preference). Never say you lack engine evaluations for any move in the table; only say so for a move that is not in it.",
-        "- If the student asks about a specific move or position, answer that one instead of reviewing the whole game."
-      );
-    }
+    if (context.playerProfile) parts.push(`Player profile (past games only; sample sizes shown):\n${context.playerProfile}`);
 
     return parts.filter(Boolean).join("\n");
   }
