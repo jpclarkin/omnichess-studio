@@ -20,7 +20,8 @@ import { analyzeGame, scoreToDisplayCp } from "./engine/gameAnalysis";
 import { EngineCancelled, stockfishService } from "./engine/stockfishService";
 import { engineHelpLocked } from "./engine/engineHelpLock";
 import { shouldWarnBeforeLeaving, isTimedGameLive, leaveWarningMessage, shouldConfirmReplacingGame, REPLACE_GAME_MESSAGE } from "./engine/leaveGameWarning";
-import { playModeSwitch, playModeSwitchMessage, shouldStartFreshPassPlay, newGameInitialMode, engineGameHeldOnPassPlay } from "./engine/playModeSwitch";
+import { playModeSwitch, playModeSwitchMessage, shouldStartFreshPassPlay,
+  shouldStartFreshEnginePlay, newGameInitialMode, engineGameHeldOnPassPlay } from "./engine/playModeSwitch";
 import { LeaveGameDialog } from "./components/LeaveGameDialog";
 import { gameStore, type GameRecord } from "./services/gameStore";
 import { cloudSync } from "./services/cloudSync";
@@ -38,6 +39,7 @@ import { statusText } from "./services/statusText";
 import type { GameMode, BoardTheme, BotProfile, TimeControl, GameAnalysisReport, AnalyzedMove } from "./types/chess";
 import { BarChart2, BookOpen, Flag, RefreshCw, Loader2, AlertTriangle, X } from "lucide-react";
 import { shouldShowGameOverBanner } from "./engine/gameOverBanner";
+import { retrySide } from "./engine/retryEligibility";
 import { readLastTab, saveLastTab } from "./services/lastTab";
 import { accountsRequest } from "./services/accountsRequest";
 
@@ -644,6 +646,11 @@ export function App() {
         handleStartGame({ mode: "pass-play", bot: null, playerColor: "w", timeControl });
         return;
       }
+      if (shouldStartFreshEnginePlay(liveMode, m)) {
+        // A stored/PGN game is on the board: Play vs Engine gets its own fresh board, not that game.
+        handleStartGame({ mode: "vs-computer", bot, playerColor: "w", timeControl });
+        return;
+      }
       if (sw.syncLiveMode) setLiveMode(m);
       selectTab(m);
     };
@@ -903,6 +910,7 @@ export function App() {
                     handleSelectPly(ply);
                   }}
                   onRetryBlunder={handleRetryBlunder}
+                  retrySide={retrySide({ liveMode, storedGameId, playerColor })}
                   currentFen={viewGame.fen()}
                   pgn={game.pgn() || moves.map((m) => m.san).join(" ")}
                   onLoadPgn={(pgn) => confirmReplacingLiveGame(() => void handleLoadPgn(pgn))}

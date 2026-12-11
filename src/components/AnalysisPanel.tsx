@@ -1,3 +1,4 @@
+import { canRetryMove } from "../engine/retryEligibility";
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { scrollChildIntoContainer } from "../services/scrollIntoContainer";
 import type { GameAnalysisReport, AnalyzedMove, EngineCandidateLine } from "../types/chess";
@@ -46,6 +47,8 @@ interface AnalysisPanelProps {
   selectedPly: number;
   onSelectPly: (ply: number) => void;
   onRetryBlunder: (move: AnalyzedMove) => void;
+  /** Only this side's moves can be retried; null = both (Pass & Play, pasted PGN). */
+  retrySide?: "w" | "b" | null;
   currentFen: string;
   pgn: string;
   onLoadPgn: (pgn: string) => void;
@@ -92,6 +95,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   selectedPly,
   onSelectPly,
   onRetryBlunder,
+  retrySide = null,
   currentFen,
   pgn,
   onLoadPgn,
@@ -956,7 +960,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
               )}
 
               <div className="flex items-center gap-1.5">
-                {!locked && (selectedMove.grade === "blunder" ||
+                {!locked && canRetryMove(selectedMove.color, retrySide) && (selectedMove.grade === "blunder" ||
                   selectedMove.grade === "mistake" ||
                   selectedMove.grade === "missed_win") && (
                   <button
