@@ -8,6 +8,7 @@ import { whyMovePrompt } from "./coachPrompts";
 import { isGameReviewRequest } from "./coachGameSummary";
 import { buildCoachSkill } from "./coachSkill";
 import { describeEngineMatchRound, type EngineMatchRound } from "./engineMatchCoach";
+import { describeEvalGuessRound, type EvalGuessRound } from "./evalGuessCoach";
 
 export const GAME_REVIEW_PROMPT = "Review this game with me";
 
@@ -50,6 +51,8 @@ export interface CoachPromptContext {
   };
   /** Engine match tab only, and only after the guess is in: the round to compare the guess with the engine's choice. */
   engineMatch?: EngineMatchRound;
+  /** Engine Trainer's Guess the evaluation, only after the answer is in. */
+  evalGuess?: EvalGuessRound;
   /** Which colour the student plays, when known ("w" or "b"). Safe to send while engine help is locked. */
   studentColor?: "w" | "b";
   /** Whole-game summary from summarizeGameForCoach. Only set in Game Review when engine help is not locked. */
@@ -269,7 +272,7 @@ class AiCoachService {
   public generateSystemPrompt(context: CoachPromptContext): string {
     const parts: string[] = [];
 
-    const hasEngineData = context.engine.status === "ok" || !!context.playedMove || !!context.gameSummary || !!context.engineMatch;
+    const hasEngineData = context.engine.status === "ok" || !!context.playedMove || !!context.gameSummary || !!context.engineMatch || !!context.evalGuess;
     parts.push(
       buildCoachSkill({
         mode: context.board?.source ?? "none",
@@ -335,6 +338,7 @@ class AiCoachService {
     if (context.moveNote) parts.push(context.moveNote);
 
     if (context.engineMatch && context.board?.source === "engine-match" && context.engineMatch.fen === context.board.fen) parts.push(describeEngineMatchRound(context.engineMatch));
+    if (context.evalGuess && context.board?.source === "engine-match" && context.evalGuess.fen === context.board.fen) parts.push(describeEvalGuessRound(context.evalGuess));
 
     if (context.playerProfile) parts.push(`Player profile (past games only; sample sizes shown):\n${context.playerProfile}`);
 
@@ -581,7 +585,7 @@ class AiCoachService {
     return `### Position assessment\n\n${facts}\n\nAsk about a specific candidate move, a plan, or why a move was a mistake for more detail. For deeper explanations, connect a language model in the settings.`;
   }
 
-  public getSuggestedPrompts(context: { board: CoachContext | null; hasGameSummary?: boolean; playedMove?: CoachPromptContext["playedMove"]; engineMove?: CoachPromptContext["engineMove"]; engineMatch?: EngineMatchRound }): string[] {
+  public getSuggestedPrompts(context: { board: CoachContext | null; hasGameSummary?: boolean; playedMove?: CoachPromptContext["playedMove"]; engineMove?: CoachPromptContext["engineMove"]; engineMatch?: EngineMatchRound; evalGuess?: EvalGuessRound }): string[] {
     const prompts: string[] = [];
     if (!context.board) return ["How do I build a training plan?", "What are common opening principles?"];
 
@@ -596,6 +600,8 @@ class AiCoachService {
       const r = context.engineMatch;
       prompts.push(`Why was the engine's ${r.top[0]?.san ?? "move"} ${r.matched ? "as good as" : "better than"} my ${r.played.san}?`);
     }
+
+    if (context.evalGuess) prompts.push("Why is this position evaluated that way?");
 
     const side = context.board.fen.split(" ")[1] === "b" ? "Black" : "White";
     prompts.push(`What should ${side} play here and why?`);

@@ -5,7 +5,7 @@
  */
 import type { CoachBoardSource } from "./coachContext";
 
-export const COACH_SKILL_VERSION = 6;
+export const COACH_SKILL_VERSION = 7;
 
 export type CoachSkillMode = CoachBoardSource | "none";
 
@@ -110,6 +110,7 @@ const CONTEXT_NOTES: Partial<Record<CoachSkillMode, string[]>> = {
   ],
   "engine-match": [
     "Engine-match context: the student guessed which move Stockfish would choose, and the round (position before the guess, side to move, the guess with its eval, the engine's top moves with evals and lines) is supplied above. Compare the student's guess with the engine's choice using only those supplied evals and lines; name the side to move correctly and never analyse the other side. If the guess is not among the listed moves, say its eval is given and that no engine line for it is available. Do not assume a position or move that is not supplied.",
+    "Eval-guess context: when an eval-guess round is supplied instead (the student estimated the engine's evaluation), explain why the position is evaluated that way using only the supplied evaluation (White's point of view), material count and engine line; do not invent positional features that are not in those numbers.",
   ],
   "opening-explorer": [
     "Opening-explorer context: discuss the ideas, plans and typical pawn structures of the opening, and how it fits the student's repertoire if the profile shows one. Use the engine lines only for the exact position shown.",

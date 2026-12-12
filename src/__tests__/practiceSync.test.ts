@@ -125,6 +125,21 @@ describe("syncPractice", () => {
     expect(await log.count()).toBe(2);
   });
 
+  it("keeps eval_guess local when only that kind is rejected, still uploading engine_match", async () => {
+    const log = makeLog();
+    await log.record("engine_match", { matched: true, strict: false, goal: 3, streak: 1, source: "game", phase: "opening", ms: 100 });
+    await log.record("eval_guess", { mode: "quick", truthPawns: 1, result: "correct", streak: 1, source: "game", phase: "opening", ms: 100 });
+    const cloud = fakeCloud();
+    const upload = cloud.upload;
+    cloud.upload = async (batch) => {
+      if (batch.some((r) => r.kind === "eval_guess")) throw new Error('violates check constraint "practice_events_kind_check"');
+      return upload(batch);
+    };
+    const res = await syncPractice(cloud, log, memCursor());
+    expect(res.uploaded).toBe(1);
+    expect((await log.unsent()).map((e) => e.kind)).toEqual(["eval_guess"]);
+  });
+
   it("uploads engine_match events once the cloud accepts them", async () => {
     const log = makeLog();
     await log.record("engine_match", { matched: false, strict: true, goal: 3, streak: 0, source: "puzzle", phase: "endgame", ms: 100 });

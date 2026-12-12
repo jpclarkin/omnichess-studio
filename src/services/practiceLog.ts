@@ -13,6 +13,21 @@ export interface TaskDonePayload { taskId: string; done: boolean; weekKey: strin
 export interface BotGamePayload { botId: string; elo?: number; result: "win" | "loss" | "draw"; plies: number; timeControl: string; source?: "play_it_out"; startFen?: string; drillId?: string }
 export interface PuzzleAttemptPayload { puzzleId: string; correct: boolean; hintsUsed: number; ms: number; theme: string; rating: number }
 export interface EngineMatchPayload { matched: boolean; strict: boolean; goal: number; streak: number; source: "game" | "puzzle" | "opening"; phase: "opening" | "middlegame" | "endgame"; ms: number }
+export interface EvalGuessPayload {
+  mode: "quick" | "precise";
+  /** Actual band, -3 (Black winning) .. 3 (White winning). */
+  band?: number;
+  guessedBand?: number;
+  /** Precise mode: the guess in pawns, White's view. */
+  guessPawns?: number;
+  /** Engine eval in pawns, White's view (mates clamped to +-10). */
+  truthPawns: number;
+  result: "correct" | "close" | "off" | "hit" | "miss";
+  streak: number;
+  source: "game" | "puzzle" | "opening";
+  phase: "opening" | "middlegame" | "endgame";
+  ms: number;
+}
 export interface PlanBuiltPayload { weekKey: string; focusIds: string[] }
 export interface FeedbackPayload { target: "drill" | "task"; id: string; value: "too_easy" | "too_hard" | "ok" }
 
@@ -22,11 +37,12 @@ export interface PracticePayloads {
   bot_game: BotGamePayload;
   puzzle_attempt: PuzzleAttemptPayload;
   engine_match: EngineMatchPayload;
+  eval_guess: EvalGuessPayload;
   plan_built: PlanBuiltPayload;
   feedback: FeedbackPayload;
 }
 export type PracticeKind = keyof PracticePayloads;
-export const PRACTICE_KINDS: PracticeKind[] = ["drill_attempt", "task_done", "bot_game", "puzzle_attempt", "engine_match", "plan_built", "feedback"];
+export const PRACTICE_KINDS: PracticeKind[] = ["drill_attempt", "task_done", "bot_game", "puzzle_attempt", "engine_match", "eval_guess", "plan_built", "feedback"];
 
 export interface PracticeEvent<K extends PracticeKind = PracticeKind> {
   /** Client-generated; also the primary key in the cloud, so uploads are idempotent. */
@@ -52,6 +68,8 @@ const count = (v: unknown, max: number) => (typeof v === "number" && Number.isFi
 const RESULTS = ["win", "loss", "draw"] as const;
 const MATCH_SOURCES = ["game", "puzzle", "opening"] as const;
 const MATCH_PHASES = ["opening", "middlegame", "endgame"] as const;
+const EVAL_RESULTS = ["correct", "close", "off", "hit", "miss"] as const;
+const signed = (v: unknown, max: number, dp: number) => (typeof v === "number" && Number.isFinite(v) ? Math.round(Math.max(-max, Math.min(max, v)) * 10 ** dp) / 10 ** dp : null);
 const FEEDBACK = ["too_easy", "too_hard", "ok"] as const;
 
 /**
@@ -99,6 +117,21 @@ export function shapePayload<K extends PracticeKind>(kind: K, raw: PracticePaylo
       const phase = MATCH_PHASES.find((v) => v === p.phase);
       if (!source || !phase) return null;
       return out({ matched: bool(p.matched), strict: bool(p.strict), goal: count(p.goal, 10), streak: count(p.streak, 1000), source, phase, ms: count(p.ms, MAX_MS) });
+    }
+    case "eval_guess": {
+      const source = MATCH_SOURCES.find((v) => v === p.source);
+      const phase = MATCH_PHASES.find((v) => v === p.phase);
+      const result = EVAL_RESULTS.find((v) => v === p.result);
+      const truthPawns = signed(p.truthPawns, 10, 2);
+      if (!source || !phase || !result || truthPawns === null) return null;
+      const body: EvalGuessPayload = { mode: p.mode === "precise" ? "precise" : "quick", truthPawns, result, streak: count(p.streak, 1000), source, phase, ms: count(p.ms, MAX_MS) };
+      const band = signed(p.band, 3, 0);
+      const guessedBand = signed(p.guessedBand, 3, 0);
+      const guessPawns = signed(p.guessPawns, 8, 1);
+      if (band !== null) body.band = band;
+      if (guessedBand !== null) body.guessedBand = guessedBand;
+      if (guessPawns !== null) body.guessPawns = guessPawns;
+      return out(body);
     }
     case "plan_built": {
       const weekKey = text(p.weekKey, 20);
