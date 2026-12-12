@@ -10,6 +10,10 @@
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { gameStore, type GameRecord } from "./gameStore";
 import { supabaseRepertoireCloud, syncRepertoire } from "./repertoireSync";
+import { browserCursor, supabasePracticeCloud, syncPractice } from "./practiceSync";
+import { supabasePrefsCloud, syncCoachingPrefs } from "./coachingPrefsSync";
+import { practiceLog } from "./practiceLog";
+import { subscribeCoachingPrefs } from "./coachingPrefs";
 import { afterCursorFilter, fromCloudRow, parseDbTime, mergeRemoteGame, pullStart, toCloudRow, type CloudGameRow, type PullCursor } from "./cloudRecord";
 
 export interface CloudConfig {
@@ -27,6 +31,10 @@ export interface CloudState {
   serverError: string | null;
   /** Last repertoire sync problem (the local repertoire is untouched), or null. */
   repertoireError: string | null;
+  /** Practice log and coaching preferences sync: last problem (local data is untouched), last success, events waiting to upload. */
+  practiceError: string | null;
+  practiceLastSyncAt: number | null;
+  practiceUnsent: number;
 }
 
 const CONFIG_KEY = "omnichess_cloud_v1";
@@ -75,6 +83,12 @@ class CloudSync {
   private repertoireError: string | null = null;
   private repertoireRun: Promise<void> | null = null;
   private repertoireAgain = false;
+  private practiceError: string | null = null;
+  private practiceLastSyncAt: number | null = null;
+  private practiceUnsent = 0;
+  private practiceRun: Promise<void> | null = null;
+  private practiceAgain = false;
+  private practiceTimer: ReturnType<typeof setTimeout> | null = null;
   private listeners = new Set<(s: CloudState) => void>();
   private ready: Promise<void>;
   private pending: Set<string> = readPending();
@@ -85,6 +99,11 @@ class CloudSync {
   private queuedWhileFlushing = false;
 
   constructor() {
+    // New local practice events and preference edits are uploaded a little later, in one batch. Changes that
+    // arrived from the cloud itself must not trigger another upload.
+    const later = (origin: "local" | "cloud") => origin === "local" && this.schedulePractice();
+    practiceLog.subscribe(later);
+    subscribeCoachingPrefs(later);
     this.ready = this.connect().catch((e) => {
       // A broken saved config must never stop local sync; show it and stay offline.
       console.warn("[cloud] could not connect", e);
@@ -105,6 +124,9 @@ class CloudSync {
       serverLastSyncAt: this.serverLastSyncAt,
       serverError: this.serverError,
       repertoireError: this.repertoireError,
+      practiceError: this.practiceError,
+      practiceLastSyncAt: this.practiceLastSyncAt,
+      practiceUnsent: this.practiceUnsent,
     };
   }
 
@@ -230,6 +252,64 @@ class CloudSync {
       }
     });
     return this.repertoireRun;
+  }
+
+  private schedulePractice() {
+    if (!this.config || this.practiceTimer) return;
+    this.practiceTimer = setTimeout(() => {
+      this.practiceTimer = null;
+      void this.syncPractice();
+    }, 30_000);
+  }
+
+  /**
+   * Upload unsent practice events and coaching preferences, and pull ones from other devices.
+   * Never throws and never blocks the UI; on failure local data is untouched, the events stay
+   * unsent for the next run, and `practiceError` is set. Only runs when signed in.
+   */
+  syncPractice(): Promise<void> {
+    if (this.practiceRun) {
+      this.practiceAgain = true;
+      return this.practiceRun;
+    }
+    this.practiceRun = (async () => {
+      try {
+        if (!(await this.active())) return;
+        const userId = this.user!.id;
+        const errors: string[] = [];
+        try {
+          await syncPractice(supabasePracticeCloud(this.client!, userId), practiceLog, browserCursor(userId));
+        } catch (e) {
+          errors.push((e as Error).message);
+          console.warn("[cloud] practice log sync failed; events stay queued", e);
+        }
+        try {
+          await syncCoachingPrefs(supabasePrefsCloud(this.client!, userId));
+        } catch (e) {
+          errors.push((e as Error).message);
+          console.warn("[cloud] coaching preferences sync failed; keeping the local copy", e);
+        }
+        this.practiceUnsent = (await practiceLog.unsent()).length;
+        if (errors.length) {
+          this.practiceError = errors.some((m) => /relation .*(practice_events|coaching_prefs)|schema cache|does not exist/i.test(m))
+            ? "The cloud practice tables are missing. Apply the newest file in supabase/migrations to your project."
+            : errors[0];
+        } else {
+          this.practiceError = null;
+          this.practiceLastSyncAt = Date.now();
+        }
+      } catch (e) {
+        console.warn("[cloud] practice sync failed", e);
+      }
+      this.emit();
+    })().finally(() => {
+      this.practiceRun = null;
+      if (this.practiceAgain) {
+        this.practiceAgain = false;
+        void this.syncPractice();
+      }
+    });
+    return this.practiceRun;
   }
 
   /** Read the server job's last run, for the status line. */
