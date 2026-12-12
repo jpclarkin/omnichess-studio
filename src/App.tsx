@@ -710,7 +710,7 @@ export function App() {
   };
 
   return (
-    <div className={`min-h-screen bg-[#0b0c10] text-slate-100 flex flex-col selection:bg-emerald-700 selection:text-white${isAiCoachOpen ? ` ${COACH_ROOT_RESERVE}` : ""}`}>
+    <div className={`min-h-screen bg-[#0b0c10] text-slate-100 flex flex-col selection:bg-emerald-700 selection:text-white`}>
       {/* Top Navigation */}
       <Navbar
         currentMode={mode}
@@ -730,6 +730,8 @@ export function App() {
         engineError={engineFailed}
       />
 
+      {/* Everything under the header reserves the coach's width while it is open; the header itself never reflows. */}
+      <div className={`flex-1 min-w-0 flex flex-col${isAiCoachOpen ? ` ${COACH_ROOT_RESERVE}` : ""}`}>
       {/* Main Container */}
       <main className="flex-1 max-w-7xl w-full mx-auto p-3 md:p-4 flex flex-col justify-start">
         {notice && (
@@ -1053,6 +1055,8 @@ export function App() {
           }}
         />
       )}
+
+      </div>
 
       {/* AI Coach Drawer */}
       <AiCoachDrawer
