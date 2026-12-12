@@ -175,6 +175,46 @@ export function buildFamilyTrie(rows: readonly FamilyRow[], family: string): Fam
   return { family, nodes, lines };
 }
 
+// ---- System moves ----
+
+/** Coarse role of a move: piece letter + target square ("Bf4" -> "B->f4", "Nbd2" -> "N->d2", "e4" -> "P->e4", castling -> "K->castle"). */
+export function roleOfSan(san: string): string {
+  const s = san.replace(/[+#!?]/g, "");
+  if (s.startsWith("O-O")) return "K->castle";
+  const piece = /^[KQRBN]/.test(s) ? s[0] : "P";
+  const squares = s.match(/[a-h][1-8]/g);
+  return `${piece}->${squares ? squares[squares.length - 1] : s}`;
+}
+
+export interface SystemMove {
+  role: string;
+  /** The most common SAN for this role among the family's lines. */
+  san: string;
+  /** Number of family positions that offer it (a weight for "the usual move"). */
+  count: number;
+}
+
+/** The moves `colour` plays on the family's lines, by role, most common first. Derived from the ECO lines only. */
+export function systemMoves(trie: FamilyTrie, colour: Colour): SystemMove[] {
+  const byRole = new Map<string, { sans: Map<string, number>; count: number }>();
+  for (const [key, node] of trie.nodes) {
+    if (key.split(" ")[1] !== colour) continue;
+    for (const san of node.moves) {
+      const role = roleOfSan(san);
+      const e = byRole.get(role) ?? { sans: new Map<string, number>(), count: 0 };
+      e.count++;
+      e.sans.set(san, (e.sans.get(san) ?? 0) + 1);
+      byRole.set(role, e);
+    }
+  }
+  return [...byRole.entries()]
+    .map(([role, e]) => ({ role, san: [...e.sans.entries()].sort((a, b) => b[1] - a[1])[0][0], count: e.count }))
+    .sort((a, b) => b.count - a.count || a.role.localeCompare(b.role));
+}
+
+/** "London System" -> "London", "Caro-Kann Defense" -> "Caro-Kann". */
+export const shortFamily = (family: string) => family.replace(/\s+(System|Defense|Defence|Opening|Attack|Game)$/i, "");
+
 /** Position-keyed membership for fast checks: every key that appears on a family line. */
 function onLine(trie: FamilyTrie): Set<string> {
   const cached = onLineCache.get(trie);

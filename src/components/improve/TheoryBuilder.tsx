@@ -20,7 +20,7 @@ import {
   buildTheoryRepertoire,
   checkSoundness,
   describeMove,
-  flagText,
+  nodeMarkers,
   nodeId,
   plyLabel,
   reviewSummary,
@@ -62,6 +62,8 @@ interface Review {
 function Nodes({
   nodes,
   prefix,
+  family,
+  parentDropped,
   dropped,
   open,
   onDrop,
@@ -69,6 +71,8 @@ function Nodes({
 }: {
   nodes: TheoryNode[];
   prefix: number[];
+  family: string;
+  parentDropped: boolean;
   dropped: ReadonlySet<string>;
   open: ReadonlySet<string>;
   onDrop: (id: string) => void;
@@ -79,7 +83,8 @@ function Nodes({
       {nodes.map((n, i) => {
         const path = [...prefix, i];
         const id = nodeId(path);
-        const isDropped = dropped.has(id);
+        const isDropped = parentDropped || dropped.has(id);
+        const markers = isDropped ? [] : nodeMarkers(n, family);
         const isOpen = open.has(id);
         return (
           <li key={id}>
@@ -108,20 +113,23 @@ function Nodes({
                 <span className="text-slate-500">{n.ply % 2 === 1 ? `${(n.ply + 1) / 2}. ` : `${n.ply / 2}... `}</span>
                 {describeMove(n)}
               </span>
-              {n.flag && (
+              {markers.map((m) => (
                 <span
-                  className="flex items-center gap-1 text-[10px] text-amber-300 bg-amber-950/50 border border-amber-500/30 px-1.5 rounded"
-                  title={flagText(n.flag)}
+                  key={m.kind}
+                  className={`flex items-center gap-1 text-[10px] px-1.5 rounded border ${
+                    m.kind === "system" ? "text-sky-300 bg-sky-950/50 border-sky-500/30" : "text-amber-300 bg-amber-950/50 border-amber-500/30"
+                  }`}
+                  title={m.text}
                 >
                   <AlertTriangle className="w-3 h-3" aria-hidden />
-                  <span>{flagText(n.flag)}</span>
+                  <span>{m.text}</span>
                 </span>
-              )}
+              ))}
               {n.stop && <span className="text-[10px] text-slate-500 italic">{n.stop}</span>}
             </div>
             {n.children.length > 0 && isOpen && (
               <div className="ml-4 pl-2 border-l border-[#2e3444]">
-                <Nodes nodes={n.children} prefix={path} dropped={dropped} open={open} onDrop={onDrop} onOpen={onOpen} />
+                <Nodes nodes={n.children} prefix={path} family={family} parentDropped={isDropped} dropped={dropped} open={open} onDrop={onDrop} onOpen={onOpen} />
               </div>
             )}
           </li>
@@ -417,13 +425,15 @@ export const TheoryBuilder: React.FC<Props> = ({ colour, onColourChange, games, 
           </h4>
           <p className="text-[11px] text-slate-400">
             {plural(summary.lines, "line")}, {plural(summary.positions, "position")}, {plural(summary.userMoves, "move")} for you
-            {summary.flagged > 0 ? `, ${summary.flagged} flagged` : ""}. Source: Lichess explorer, built {new Date(shown.result.builtAt).toLocaleDateString()}.
+            {summary.flagged > 0 ? `, ${summary.flagged} flagged${summary.leftSystem > 0 ? ` (${summary.leftSystem} leave${summary.leftSystem === 1 ? "s" : ""} the system)` : ""}` : ""}. Source: Lichess explorer, built {new Date(shown.result.builtAt).toLocaleDateString()}.
           </p>
           {(shown.note || shown.result.partial) && <p className="text-[11px] text-amber-300">{shown.note ?? shown.result.message}</p>}
           <div className="max-h-96 overflow-y-auto bg-[#0d0f17] border border-[#232733] rounded-lg p-2" role="group" aria-label="Proposed repertoire. Untick a move to drop that branch.">
             <Nodes
               nodes={shown.tree.children}
               prefix={[]}
+              family={shown.tree.family}
+              parentDropped={false}
               dropped={dropped}
               open={open}
               onDrop={(id) => setDropped((d) => toggle(d, id))}

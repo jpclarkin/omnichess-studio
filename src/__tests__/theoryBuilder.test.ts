@@ -7,6 +7,8 @@ import {
   checkSoundness,
   chapterTitle,
   describeMove,
+  leftSystemText,
+  renderedRows,
   nodeId,
   plyLabel,
   rankUserCandidates,
@@ -18,7 +20,7 @@ import {
   type TheoryNode,
   type TheoryTree,
 } from "../services/theoryBuilder";
-import { buildFamilyTrie, type FamilyRow } from "../services/openingFamilies";
+import { buildFamilyTrie, roleOfSan, systemMoves, type FamilyRow } from "../services/openingFamilies";
 import { mapExplorerResponse, type BookDatabase, type BookResult } from "../services/cloudOpeningService";
 import { fromPgn, countMoves } from "../services/lineRecorder";
 import { parseRepertoire, repertoireMovesAt } from "../services/repertoire";
@@ -492,5 +494,106 @@ describe("review helpers", () => {
     expect(plyLabel(1, "d4")).toBe("1. d4");
     expect(plyLabel(2, "d5")).toBe("1... d5");
     expect(plyLabel(5, "Bf4")).toBe("3. Bf4");
+  });
+});
+
+describe("system-move preference out of book", () => {
+  const SPEC: Spec = {
+    "": [["d4", 1500, 1500, 1300]],
+    d4: [["d5", 900, 800, 400], ["Nf6", 700, 600, 300]],
+    "d4 d5": [["Nf3", 500, 500, 300], ["c4", 1400, 1100, 600]],
+    "d4 d5 Nf3": [["c6", 400, 400, 200], ["Nf6", 400, 300, 200]],
+    // Out of the London book: masters play c4 most, then system moves Bf4/e3/c3 with small shares.
+    "d4 d5 Nf3 c6": [["c4", 2000, 1500, 800], ["Bf4", 120, 150, 60], ["e3", 100, 90, 50], ["c3", 80, 60, 30], ["Nc3", 60, 40, 30]],
+    // Nothing of the system is a master move here.
+    "d4 Nf6": [["Nf3", 400, 400, 200]],
+    "d4 Nf6 Nf3": [["c5", 300, 300, 100], ["e6", 250, 250, 100]],
+    "d4 Nf6 Nf3 c5": [["d5", 2000, 1500, 800], ["Nc3", 90, 80, 40]],
+  };
+  const run = (spec: Spec = SPEC) => buildTheoryRepertoire({ colour: "w", family: "London System", fetchBook: fakeBook(spec), trie: londonTrie, ...base, minNodeGames: 1 });
+
+  it("prefers a system move (Bf4/e3/c3) over the far more popular c4 once the London book runs out", async () => {
+    const r = await run();
+    const n = find(r.tree.children, "d4", "d5", "Nf3", "c6")!.children[0];
+    expect(["Bf4", "e3", "c3"]).toContain(n.san); // never the popular c4 or the off-system Nc3
+    expect(n.leftSystem).toBeUndefined();
+  });
+
+  it("falls back to the most popular move and marks 'left the system' only when no system move is available", async () => {
+    const r = await run();
+    const n = find(r.tree.children, "d4", "Nf6", "Nf3", "c5")!.children[0];
+    expect(n.san).toBe("d5");
+    expect(n.leftSystem).toBeDefined();
+    expect(n.leftSystem?.usual).toBeTruthy();
+    expect(leftSystemText("London System", n)).toMatch(/^Leaves the London here: the usual system move \S+ wasn't a master move; chose d5$/);
+  });
+
+  it("keeps choosing system moves deeper in the line (e3 beats the more popular c4)", async () => {
+    const spec2: Spec = {
+      ...SPEC,
+      "d4 d5 Nf3 c6": [["c4", 2000, 1500, 800], ["Bf4", 120, 150, 60]],
+      "d4 d5 Nf3 c6 Bf4": [["Nf6", 100, 100, 50]],
+      "d4 d5 Nf3 c6 Bf4 Nf6": [["c4", 800, 600, 300], ["e3", 40, 40, 20]],
+    };
+    const r = await run(spec2);
+    expect(find(r.tree.children, "d4", "d5", "Nf3", "c6")!.children[0].san).toBe("Bf4");
+    const again = find(r.tree.children, "d4", "d5", "Nf3", "c6", "Bf4", "Nf6")!;
+    expect(again.children[0].san).toBe("e3");
+    expect(again.children[0].leftSystem).toBeUndefined();
+  });
+
+  it("Caro-Kann as Black: system moves (c6, d5, dxe4, Bf5, Nd7 ...) are derived from its lines", async () => {
+    const rows: FamilyRow[] = [
+      ["B12", "Caro-Kann Defense", "e4 c6"],
+      ["B12", "Caro-Kann Defense: Advance Variation", "e4 c6 d4 d5 e5 Bf5"],
+      ["B13", "Caro-Kann Defense: Exchange Variation", "e4 c6 d4 d5 exd5 cxd5 Bd3 Nc6"],
+      ["B15", "Caro-Kann Defense: Main Line", "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nd7"],
+    ];
+    const trie = buildFamilyTrie(rows, "Caro-Kann Defense");
+    const spec: Spec = {
+      "": [["e4", 1500, 1500, 1300]],
+      e4: [["c6", 400, 400, 300]],
+      "e4 c6": [["d4", 1000, 800, 500]],
+      "e4 c6 d4": [["d5", 900, 700, 400]],
+      "e4 c6 d4 d5": [["Nd2", 700, 600, 300]],
+      // Out of book after 4.Nd2: Nf6 is most played, but dxe4 and Bf5 are system moves.
+      "e4 c6 d4 d5 Nd2": [["Nf6", 700, 600, 300], ["dxe4", 300, 300, 200], ["e6", 200, 100, 100]],
+    };
+    const r = await buildTheoryRepertoire({ colour: "b", family: "Caro-Kann Defense", fetchBook: fakeBook(spec), trie, ...base, minNodeGames: 1, replyMinGames: 1 });
+    const mine = find(r.tree.children, "e4", "c6", "d4", "d5", "Nd2")!.children[0];
+    expect(mine.by).toBe("me");
+    expect(mine.san).toBe("dxe4");
+    expect(mine.leftSystem).toBeUndefined();
+  });
+
+  it("summary flagged count equals the markers the list renders, counting only kept rows", async () => {
+    const r = await run();
+    const tree = r.tree;
+    const total = renderedRows(tree, new Set()).reduce((n, x) => n + x.markers.length, 0);
+    expect(total).toBeGreaterThan(0);
+    expect(reviewSummary(tree).flagged).toBe(total);
+    const copy: TheoryTree = JSON.parse(JSON.stringify(tree));
+    copy.children[0].flag = { reasons: ["engine"], lossCp: 80, bestSan: "e4" };
+    const dropped = new Set([nodeId([0, 1])]);
+    const rendered = renderedRows(copy, dropped).reduce((n, x) => n + x.markers.length, 0);
+    expect(reviewSummary(applyDrops(copy, dropped)).flagged).toBe(rendered);
+    expect(reviewSummary(copy).leftSystem).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("roleOfSan / systemMoves", () => {
+  it("makes a coarse piece->square role", () => {
+    expect(roleOfSan("Bf4")).toBe("B->f4");
+    expect(roleOfSan("Nbd2")).toBe("N->d2");
+    expect(roleOfSan("e3")).toBe("P->e3");
+    expect(roleOfSan("dxe4")).toBe("P->e4");
+    expect(roleOfSan("O-O")).toBe("K->castle");
+    expect(roleOfSan("Qb3+")).toBe("Q->b3");
+  });
+  it("lists the user's roles on the family lines only", () => {
+    const w = systemMoves(londonTrie, "w").map((m) => m.role);
+    expect(w).toEqual(expect.arrayContaining(["B->f4", "N->f3", "P->e3"]));
+    expect(w).not.toContain("P->c4");
+    expect(systemMoves(londonTrie, "b").map((m) => m.role)).toContain("P->d5");
   });
 });
