@@ -1,5 +1,6 @@
 import { drillsFor, type DrillProgress, type FocusArea } from "./coachPlan";
 import type { Insights, MistakeExample, MistakeType } from "./insights";
+import type { MotifId } from "./tacticMotifs";
 
 export type GradeFilter = "all" | "inaccuracy" | "mistake" | "blunder" | "missed_win";
 
@@ -14,12 +15,16 @@ export interface DrillFilterSpec {
   grade: GradeFilter;
   /** Optional mistake-type filter. */
   type?: MistakeType;
+  /** Optional tactical motif filter (primary motif). */
+  motif?: MotifId;
   /** Optional focus area filter. */
   area?: FocusArea;
   /** When set, keep only drills that are due at `now` (see isDue). */
   due?: DueSpec;
   /** "Include inaccuracies" box: the `all` grade then also holds the inaccuracy list. Other grades ignore it. */
   inaccuracies?: boolean;
+  /** Keep only these drill ids (a mined pattern's mistakes). */
+  ids?: ReadonlySet<string>;
 }
 
 export interface DueSpec {
@@ -60,6 +65,13 @@ export function typeCounts(ins: Source, grade: GradeFilter, due?: DueSpec, inacc
   return c;
 }
 
+/** Counts per primary tactical motif for the current grade selection (tagged drills only). */
+export function motifCounts(ins: Source, grade: GradeFilter, due?: DueSpec, inaccuracies = false): Partial<Record<MotifId, number>> {
+  const c: Partial<Record<MotifId, number>> = {};
+  for (const m of filterDrills(ins, { grade, due, inaccuracies })) if (m.motif) c[m.motif] = (c[m.motif] ?? 0) + 1;
+  return c;
+}
+
 /** Number of drills in a focus area for the current grade selection. */
 export function focusCount(ins: Source, grade: GradeFilter, area: FocusArea, due?: DueSpec, inaccuracies = false): number {
   return filterDrills(ins, { grade, area, due, inaccuracies }).length;
@@ -71,7 +83,9 @@ export function filterDrills(ins: Source, spec: DrillFilterSpec): MistakeExample
   if (spec.grade === "all") list = spec.inaccuracies ? [...ins.mistakes, ...ins.inaccuracies] : ins.mistakes;
   else if (spec.grade === "inaccuracy") list = ins.inaccuracies;
   else list = ins.mistakes.filter((m) => m.grade === spec.grade);
+  if (spec.ids) list = list.filter((m) => spec.ids!.has(m.id));
   if (spec.type) list = list.filter((m) => m.type === spec.type);
+  if (spec.motif) list = list.filter((m) => m.motif === spec.motif);
   if (spec.area) list = drillsFor(spec.area, list);
   if (spec.due) list = list.filter((m) => isDue(m.id, spec.due!.progress, spec.due!.now));
   return list;

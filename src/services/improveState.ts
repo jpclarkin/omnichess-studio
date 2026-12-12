@@ -1,10 +1,11 @@
 import { MISTAKE_LABELS, type MistakeType } from "./insights";
 import type { FocusId } from "./coachPlan";
 import type { GradeFilter } from "./drillFilter";
+import { isMotifId, type MotifId } from "./tacticMotifs";
 import { TC_FILTERS, type TcFilter } from "./timeControlFilter";
 
 export type ImproveTab = "plan" | "drills" | "insights" | "games";
-export type ShowFilter = { kind: "focus"; id: FocusId } | { kind: "type"; id: MistakeType } | { kind: "all" };
+export type ShowFilter = { kind: "focus"; id: FocusId } | { kind: "type"; id: MistakeType } | { kind: "pattern"; id: string } | { kind: "motif"; id: MotifId } | { kind: "all" };
 
 export interface ImproveState {
   tab: ImproveTab;
@@ -34,7 +35,8 @@ export function parseImproveState(raw: string | null | undefined): ImproveState 
     const grade = GRADES.includes(o?.grade as GradeFilter) ? (o!.grade as GradeFilter) : "all";
     const f = o?.filter as { kind?: string; id?: unknown } | undefined;
     let filter: ShowFilter = { kind: "all" };
-    if (f && (f.kind === "focus" || f.kind === "type") && typeof f.id === "string") filter = { kind: f.kind, id: f.id } as ShowFilter;
+    if (f && (f.kind === "focus" || f.kind === "type" || f.kind === "pattern") && typeof f.id === "string") filter = { kind: f.kind, id: f.id } as ShowFilter;
+    if (f && f.kind === "motif" && isMotifId(f.id)) filter = { kind: "motif", id: f.id };
     const timeControl = TC_FILTERS.includes(o?.timeControl as TcFilter) ? (o!.timeControl as TcFilter) : "all";
     return { tab, filter, grade, timeControl, showAll: o?.showAll === true, inaccuracies: o?.inaccuracies === true };
   } catch {
@@ -46,7 +48,15 @@ export function parseImproveState(raw: string | null | undefined): ImproveState 
  * The Show filter to actually apply: a saved focus id / mistake type that no longer exists
  * (plan rebuilt, no such mistakes any more) falls back to All.
  */
-export function resolveShowFilter(filter: ShowFilter, focusIds: readonly string[], typeCounts: Partial<Record<MistakeType, number>>): ShowFilter {
+export function resolveShowFilter(
+  filter: ShowFilter,
+  focusIds: readonly string[],
+  typeCounts: Partial<Record<MistakeType, number>>,
+  patternIds: readonly string[] = [],
+  motifCounts: Partial<Record<MotifId, number>> = {},
+): ShowFilter {
+  if (filter.kind === "pattern") return patternIds.includes(filter.id) ? filter : { kind: "all" };
+  if (filter.kind === "motif") return isMotifId(filter.id) && motifCounts[filter.id] ? filter : { kind: "all" };
   if (filter.kind === "focus") return focusIds.includes(filter.id) ? filter : { kind: "all" };
   if (filter.kind === "type") return filter.id in MISTAKE_LABELS && typeCounts[filter.id] ? filter : { kind: "all" };
   return filter;
