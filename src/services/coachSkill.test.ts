@@ -72,3 +72,18 @@ describe("generateSystemPrompt with the skill and profile", () => {
     expect(p).toContain("Do not state evaluations");
   });
 });
+
+describe("coach skill accuracy guidance", () => {
+  const withProfile = buildCoachSkill({ mode: "none", hasGameSummary: false, hasProfile: true });
+  it("tells the model to cite per-time-control figures and cover all habit areas with sample sizes", () => {
+    expect(withProfile).toContain("Never generalise across time controls");
+    expect(withProfile).toContain("mistake types, phases, time trouble, openings");
+    expect(withProfile).toContain("sample size");
+  });
+  it("keeps move numbers, separates the two evals and forbids claiming inconsistent data", () => {
+    const t = buildCoachSkill({ mode: "none", hasGameSummary: true, hasProfile: false });
+    expect(t).toContain("Keep the move numbers exactly as listed");
+    expect(t).toContain("not a before-and-after change");
+    expect(t).toContain("different piece than the played move, just say so");
+  });
+});

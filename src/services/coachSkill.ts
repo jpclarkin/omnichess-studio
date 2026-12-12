@@ -5,7 +5,7 @@
  */
 import type { CoachBoardSource } from "./coachContext";
 
-export const COACH_SKILL_VERSION = 2;
+export const COACH_SKILL_VERSION = 3;
 
 export type CoachSkillMode = CoachBoardSource | "none";
 
@@ -60,7 +60,16 @@ const PROFILE = [
   "- Connect this game or move to the student's habits only when the profile supports it, and quote its sample size (e.g. \"in your last 40 analysed games\").",
   "- Do not over-claim from small samples; where the profile says \"not enough games yet\", say that instead of guessing a pattern.",
   "- Distinguish what happened in THIS game from what is a habit. One slip is not a pattern.",
+  "- When the profile has per-time-control lines (Bullet:, Blitz:, ...), cite those figures for time-control questions. Never generalise across time controls when their numbers differ (for example, say time trouble is worst in the control with the highest share, quoting each); the overall line is only an average.",
+  "- Habits/weaknesses questions: cover, in order of importance, mistake types, phases, time trouble, openings (with scores per colour) and conversion, and mention the student's rating(s). Quote the sample size for each claim (\"based on N analysed games\", \"Najdorf 5g 40%\"). If the profile warns of a small sample, say so in one line and keep the claims tentative. Skip a topic only when the profile has nothing on it.",
   "- The profile covers past games only. Never use it to describe the current game's engine evaluation.",
+];
+
+const MOVE_NOTATION = [
+  "Move numbers and evals in the graded table:",
+  "- Keep the move numbers exactly as listed when quoting a played move or the engine's preferred move (for example \"6... Bg7\", engine preferred \"6... h6\"); do not renumber or borrow a number from another move.",
+  "- \"eval after\" is the evaluation after the played move; \"would have kept\" is the evaluation the engine's preferred move keeps from the same position. They are alternatives, not a before-and-after change; never write \"from +0.2 to +1.5\" for them.",
+  "- When the engine's preferred move uses a different piece than the played move, just say so; do not claim the data is inconsistent or ask the student to check the move list.",
 ];
 
 const GAME_REVIEW = [
@@ -113,6 +122,7 @@ export function buildCoachSkill(input: CoachSkillInput): string {
   if (input.hasProfile) out.push(...PROFILE);
   out.push(...(CONTEXT_NOTES[input.mode] ?? []));
   if (input.hasGameSummary) out.push(...GAME_REVIEW_STRUCTURE);
+  if (input.hasEngineData !== false) out.push(...MOVE_NOTATION);
   out.push(...SINGLE_MOVE, ...FORMAT);
   if (input.hasGameSummary) out.push(...GAME_REVIEW);
   return out.join("\n");
