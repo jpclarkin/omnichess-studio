@@ -75,7 +75,6 @@ function game(i: number, s: Spec = {}): GameRecord {
 
 /** Games 0..n-1 in time order; spec may depend on the index. */
 const series = (n: number, f: (i: number) => Spec, offset = 0) => Array.from({ length: n }, (_, i) => game(offset + i, { ...f(i) }));
-const hungFor = (rates: number[]) => (i: number) => ({ hung: rates[i % rates.length] });
 
 describe("metrics: counts and denominators", () => {
   it("hung material: mistakes per 100 own moves, with win-chance cost per game", () => {

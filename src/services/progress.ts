@@ -196,7 +196,7 @@ interface MetricDef {
   secondary?: Term[];
 }
 
-export interface MetricInfo { id: string; label: string; unit: string; lowerIsBetter: boolean; description: string }
+export interface MetricInfo { id: string; label: string; unit: string; lowerIsBetter: boolean; description: string; kind: "ratio" | "mean" }
 
 const METRICS: Record<ProgressAreaId, MetricDef> = {
   hung_material: {
@@ -251,8 +251,8 @@ const METRICS: Record<ProgressAreaId, MetricDef> = {
 };
 
 export function metricInfo(area: ProgressAreaId): MetricInfo {
-  const { id, label, unit, lowerIsBetter, description } = METRICS[area];
-  return { id, label, unit, lowerIsBetter, description };
+  const { id, label, unit, lowerIsBetter, description, kind } = METRICS[area];
+  return { id, label, unit, lowerIsBetter, description, kind };
 }
 
 export const isProgressArea = (id: string): id is ProgressAreaId => Object.prototype.hasOwnProperty.call(METRICS, id);

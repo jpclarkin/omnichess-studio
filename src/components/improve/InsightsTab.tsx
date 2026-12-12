@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { TrendingUp, TrendingDown, Minus } from "lucide-react";
 import { MISTAKE_LABELS, conversionCaption, type Insights, type OpeningStat, type MistakeType, type RatingSeries } from "../../services/insights";
 import type { PerfTrend, PerfTrends } from "../../services/performanceTrend";
@@ -214,7 +215,7 @@ function ExpectedCells({ o }: { o: OpeningStat }) {
   );
 }
 
-export function InsightsTab({ ins, timeControl = "all", comparison, patterns, onPractisePattern, onPractiseMotif, onOpenGame }: { ins: Insights; timeControl?: TcFilter; comparison?: TimeControlComparison; patterns?: PatternResult; onPractisePattern?: (p: Pattern) => void; onPractiseMotif?: (id: MotifId) => void; onOpenGame: (id: string) => void }) {
+export function InsightsTab({ ins, timeControl = "all", comparison, patterns, progress, onPractisePattern, onPractiseMotif, onOpenGame }: { ins: Insights; progress?: ReactNode; timeControl?: TcFilter; comparison?: TimeControlComparison; patterns?: PatternResult; onPractisePattern?: (p: Pattern) => void; onPractiseMotif?: (id: MotifId) => void; onOpenGame: (id: string) => void }) {
   const compare = comparison ? <CompareByTimeControl cmp={comparison} /> : null;
   if (!ins.windowGames) {
     return (
@@ -245,6 +246,8 @@ export function InsightsTab({ ins, timeControl = "all", comparison, patterns, on
       </div>
 
       {patterns && onPractisePattern && <PatternsCard result={patterns} onPractise={onPractisePattern} />}
+
+      {progress}
 
       {ins.ratings.length > 0 && (
         <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-4">
