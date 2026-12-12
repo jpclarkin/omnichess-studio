@@ -14,6 +14,8 @@ import { browserCursor, supabasePracticeCloud, syncPractice } from "./practiceSy
 import { supabasePrefsCloud, syncCoachingPrefs } from "./coachingPrefsSync";
 import { practiceLog } from "./practiceLog";
 import { loadPracticeLastSync, savePracticeLastSync } from "./practiceStatus";
+import { moveNotes } from "./moveNotes";
+import { browserNotesCursor, isMissingNotesTable, supabaseNotesCloud, syncMoveNotes } from "./moveNotesSync";
 import { subscribeCoachingPrefs } from "./coachingPrefs";
 import { afterCursorFilter, fromCloudRow, parseDbTime, mergeRemoteGame, pullStart, toCloudRow, type CloudGameRow, type PullCursor } from "./cloudRecord";
 
@@ -36,6 +38,9 @@ export interface CloudState {
   practiceError: string | null;
   practiceLastSyncAt: number | null;
   practiceUnsent: number;
+  /** Move notes sync: last problem (notes stay local), and notes waiting to upload. */
+  notesError: string | null;
+  notesUnsent: number;
 }
 
 const CONFIG_KEY = "omnichess_cloud_v1";
@@ -90,6 +95,11 @@ class CloudSync {
   private practiceRun: Promise<void> | null = null;
   private practiceAgain = false;
   private practiceTimer: ReturnType<typeof setTimeout> | null = null;
+  private notesError: string | null = null;
+  private notesUnsent = 0;
+  private notesRun: Promise<void> | null = null;
+  private notesAgain = false;
+  private notesTimer: ReturnType<typeof setTimeout> | null = null;
   private listeners = new Set<(s: CloudState) => void>();
   private ready: Promise<void>;
   private pending: Set<string> = readPending();
@@ -105,6 +115,7 @@ class CloudSync {
     const later = (origin: "local" | "cloud") => origin === "local" && this.schedulePractice();
     practiceLog.subscribe(later);
     subscribeCoachingPrefs(later);
+    moveNotes.subscribe((origin) => origin === "local" && this.scheduleNotes());
     this.ready = this.connect().catch((e) => {
       // A broken saved config must never stop local sync; show it and stay offline.
       console.warn("[cloud] could not connect", e);
@@ -128,6 +139,8 @@ class CloudSync {
       practiceError: this.practiceError,
       practiceLastSyncAt: this.practiceLastSyncAt,
       practiceUnsent: this.practiceUnsent,
+      notesError: this.notesError,
+      notesUnsent: this.notesUnsent,
     };
   }
 
@@ -314,12 +327,57 @@ class CloudSync {
     return this.practiceRun;
   }
 
+  private scheduleNotes() {
+    if (!this.config || this.notesTimer) return;
+    this.notesTimer = setTimeout(() => {
+      this.notesTimer = null;
+      void this.syncNotes();
+    }, 10_000);
+  }
+
+  /**
+   * Upload unsent move notes and pull ones from other devices. Never throws; on failure (including a table
+   * that is not migrated yet) the notes stay local and unsent for the next run. Only runs when signed in.
+   */
+  syncNotes(): Promise<void> {
+    if (this.notesRun) {
+      this.notesAgain = true;
+      return this.notesRun;
+    }
+    this.notesRun = (async () => {
+      try {
+        if (!(await this.active())) return;
+        const userId = this.user!.id;
+        try {
+          await syncMoveNotes(supabaseNotesCloud(this.client!, userId), moveNotes, browserNotesCursor(userId));
+          this.notesError = null;
+        } catch (e) {
+          const msg = (e as Error).message;
+          console.warn("[cloud] notes sync failed; notes stay local", e);
+          this.notesError = isMissingNotesTable(msg) ? "cloud table missing (apply the newest migration)" : msg;
+        }
+        this.notesUnsent = (await moveNotes.unsent()).length;
+      } catch (e) {
+        console.warn("[cloud] notes sync failed", e);
+      }
+      this.emit();
+    })().finally(() => {
+      this.notesRun = null;
+      if (this.notesAgain) {
+        this.notesAgain = false;
+        void this.syncNotes();
+      }
+    });
+    return this.notesRun;
+  }
+
   /** Load the saved last-sync time (kept across reloads) and the count of unsent events, for the status line. */
   async refreshPracticeStatus(): Promise<void> {
     if (!(await this.active())) return;
     if (this.practiceLastSyncAt == null) this.practiceLastSyncAt = loadPracticeLastSync(this.user!.id);
     try {
       this.practiceUnsent = (await practiceLog.unsent()).length;
+      this.notesUnsent = (await moveNotes.unsent()).length;
     } catch (e) {
       console.warn("[cloud] could not count unsent practice events", e);
     }
