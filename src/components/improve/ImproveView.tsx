@@ -28,7 +28,7 @@ import { computeInsightsByTimeControl, filterByTimeControl, resolveTimeControl, 
 import { countMotifs, MOTIF_LABELS, type MotifId } from "../../services/tacticMotifs";
 import { badgeCounts, captionCount, dueNowCount, filterDrills, focusCount, motifCounts, formatNextReview, gradeCounts, isDue, nextReviewAt, nextVisibleDrillId, typeCounts, visibleDrills, GRADE_FILTER_LABELS, type DueSpec, type GradeFilter } from "../../services/drillFilter";
 import { activeFilterCount, readImproveState, resolveShowFilter, saveImproveState, type ImproveTab, type ShowFilter } from "../../services/improveState";
-import { goalProgress, goalProgressText, playLink, suggestGoal, weekBounds } from "../../services/timeControlGoal";
+import { goalProgress, goalProgressText, liveGoalExplanation, playLink, suggestGoal, weekBounds } from "../../services/timeControlGoal";
 import { syncService } from "../../services/syncService";
 import { minePatterns, type Pattern } from "../../services/patterns";
 import { MISTAKE_LABELS, type MistakeType } from "../../services/insights";
@@ -106,7 +106,7 @@ export function ImproveView({ theme, onOpenGame, onOpenOpenings, onPlayEndgame }
       const goal = taskGoal(t);
       if (!goal) continue;
       const p = goalProgress(goal, games, start, end);
-      out[t.id] = { text: goalProgressText(goal, p), complete: p.complete, why: t.goalWhy ?? null, link };
+      out[t.id] = { text: goalProgressText(goal, p), complete: p.complete, why: liveGoalExplanation(goal, games) ?? t.goalWhy ?? null, link };
     }
     return out;
   }, [planBase, games]);
