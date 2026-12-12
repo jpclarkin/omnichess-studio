@@ -194,7 +194,26 @@ export interface SystemMove {
   count: number;
 }
 
-/** The moves `colour` plays on the family's lines, by role, most common first. Derived from the ECO lines only. */
+/**
+ * Hand-written priority of a family's system moves (first = the most typical), by the family's
+ * own side. The ECO lines say how often a move appears; this list says which ones define the system
+ * (R15-6: Bd3, not Be2, is "the usual" London square). Roles missing from the list rank after it.
+ */
+export const SYSTEM_PRIORITY: Readonly<Record<string, readonly string[]>> = {
+  "London System": ["Bf4", "e3", "Nf3", "c3", "Bd3", "Nbd2", "h3", "Qb3"],
+  "Caro-Kann Defense": ["c6", "d5", "dxe4", "Bf5", "Nf6", "Nd7", "e6", "Qc7", "h6"],
+};
+
+/** Position of a role in the family's priority list (Infinity when the family has no entry for it). */
+export function systemPriority(family: string, role: string): number {
+  const i = (SYSTEM_PRIORITY[family] ?? []).findIndex((san) => roleOfSan(san) === role);
+  return i < 0 ? Infinity : i;
+}
+
+/**
+ * The moves `colour` plays on the family's lines, by role. Ranked by the family's priority list first
+ * (when it has one), then by how many of the family's positions offer the role (frequency). Derived from the ECO lines.
+ */
 export function systemMoves(trie: FamilyTrie, colour: Colour): SystemMove[] {
   const byRole = new Map<string, { sans: Map<string, number>; count: number }>();
   for (const [key, node] of trie.nodes) {
@@ -209,7 +228,7 @@ export function systemMoves(trie: FamilyTrie, colour: Colour): SystemMove[] {
   }
   return [...byRole.entries()]
     .map(([role, e]) => ({ role, san: [...e.sans.entries()].sort((a, b) => b[1] - a[1])[0][0], count: e.count }))
-    .sort((a, b) => b.count - a.count || a.role.localeCompare(b.role));
+    .sort((a, b) => systemPriority(trie.family, a.role) - systemPriority(trie.family, b.role) || b.count - a.count || a.role.localeCompare(b.role));
 }
 
 /** "London System" -> "London", "Caro-Kann Defense" -> "Caro-Kann". */

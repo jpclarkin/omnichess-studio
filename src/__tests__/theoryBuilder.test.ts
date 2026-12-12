@@ -566,6 +566,48 @@ describe("system-move preference out of book", () => {
     expect(mine.leftSystem).toBeUndefined();
   });
 
+  it("R15-6: names Bd3, not Be2, as the usual London move (priority list over raw frequency), and prefers Bf4 early", async () => {
+    // Be2 appears at more family positions than Bd3, so a pure frequency order would name Be2.
+    const rows: FamilyRow[] = [
+      ["D02", "Queen's Pawn Game: London System", "d4 d5 e3 Nf6 Nf3 e6 Be2"],
+      ["D02", "Queen's Pawn Game: London System", "d4 Nf6 e3 b6 Nf3 Bb7 Be2"],
+      ["D02", "Queen's Pawn Game: London System", "d4 d5 Nf3 Nf6 e3 e6 Be2"],
+      ["D02", "Queen's Pawn Game: London System", "d4 Nf6 Nf3 d5 e3 Bg4 Bd3"],
+      ["D00", "Queen's Pawn Game: Accelerated London System", "d4 d5 Bf4"],
+      ["D02", "Queen's Pawn Game: London System", "d4 d5 Nf3 Nf6 Bf4 e6 e3 c5"],
+    ];
+    const trie = buildFamilyTrie(rows, "London System");
+    const sys = systemMoves(trie, "w");
+    const count = (san: string) => sys.find((m) => m.san === san)!.count;
+    expect(count("Be2")).toBeGreaterThan(count("Bd3"));
+    const order = sys.map((m) => m.san);
+    expect(order.indexOf("Bf4")).toBeLessThan(order.indexOf("e3"));
+    expect(order.indexOf("Bd3")).toBeLessThan(order.indexOf("Be2"));
+    expect(order.indexOf("e3")).toBeLessThan(order.indexOf("Bd3"));
+    // The marker: out of book (this move order is not on a family line), only c4 is a master move.
+    const spec: Spec = {
+      "": [["d4", 1500, 1500, 1300]],
+      d4: [["Nf6", 700, 600, 300]],
+      "d4 Nf6": [["Nf3", 400, 400, 200]],
+      "d4 Nf6 Nf3": [["e6", 250, 250, 100]],
+      "d4 Nf6 Nf3 e6": [["e3", 400, 400, 200]],
+      "d4 Nf6 Nf3 e6 e3": [["c5", 300, 300, 100]],
+      "d4 Nf6 Nf3 e6 e3 c5": [["c4", 2000, 1500, 800]],
+    };
+    const r = await buildTheoryRepertoire({ colour: "w", family: "London System", fetchBook: fakeBook(spec), trie, ...base, minNodeGames: 1, replyMinGames: 1 });
+    const n = find(r.tree.children, "d4", "Nf6", "Nf3", "e6", "e3", "c5")!.children[0];
+    expect(n.san).toBe("c4");
+    expect(n.leftSystem?.usual).toBe("Bd3");
+    expect(leftSystemText("London System", n)).toContain("the usual system move Bd3 wasn't a master move");
+    // Early preference: Bf4 beats e3 and c3 even though e3 scores better and is played more.
+    const early: Spec = {
+      ...SPEC,
+      "d4 d5 Nf3 c6": [["c4", 2000, 1500, 800], ["Bf4", 120, 150, 60], ["e3", 900, 500, 100], ["c3", 80, 60, 30]],
+    };
+    const r2 = await run(early);
+    expect(find(r2.tree.children, "d4", "d5", "Nf3", "c6")!.children[0].san).toBe("Bf4");
+  });
+
   it("summary flagged count equals the markers the list renders, counting only kept rows", async () => {
     const r = await run();
     const tree = r.tree;
