@@ -311,9 +311,13 @@ export function stepTab(step: TodayStep): "drills" | "repertoire" | "plan" | nul
   return step.kind === "drills" ? "drills" : step.kind === "repertoire" ? "repertoire" : step.kind === "task" ? "plan" : null;
 }
 
-/** Header count: "126 due today" outside a session, "10 of 126 due today in this session" inside one. */
-export function dueHeaderText(dueCount: number, sessionDrills: number | null): string {
-  return sessionDrills !== null && sessionDrills > 0 ? `${Math.min(sessionDrills, dueCount)} of ${dueCount} due today in this session` : `${dueCount} due today`;
+/**
+ * Header count: "126 due today" outside a session; inside one "7 left in this session · 126 due today". The total is
+ * always everything due now (the same number as the tab badge), never the session's own queue length.
+ */
+export function dueHeaderText(dueTotal: number, session: { left: number } | null): string {
+  if (!session) return `${dueTotal} due today`;
+  return session.left > 0 ? `${session.left} left in this session · ${dueTotal} due today` : `Session drills done · ${dueTotal} due today`;
 }
 
 /** Whether the "Today" reminder shows on other top-level tabs: a running session, not yet at the summary. */

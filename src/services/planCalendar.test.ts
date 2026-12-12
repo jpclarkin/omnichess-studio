@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PlanTask } from "./coachPlan";
 import {
   chipModels, isOverdue, liveDetail, nextChipIndex, openTasksForDay, priorityColor, priorityIndexFor, priorityShortName,
+  isWeeklyGoalTask, taskTag, WEEKLY_GOAL_TAG,
   resolveSelectedDay, resolveTaskGameId, todaySummary, weekDays, weekRangeLabel,
 } from "./planCalendar";
 import { parsePlanViewState } from "./planViewState";
@@ -103,6 +104,15 @@ describe("chip model", () => {
     expect(priorityColor(-1).color).toBe("#38bdf8");
     expect(priorityColor(2).color).toBe("#c4b5fd");
     expect(priorityShortName("Opening: Englund (Black)")).toBe("Opening");
+  });
+  it("tags play (weekly goal) tasks neutrally, with no P-number, and greys their dot", () => {
+    const play = { ...mk("p", 4, "mates"), kind: "play" } as PlanTask;
+    expect(isWeeklyGoalTask(play)).toBe(true);
+    expect(taskTag([{ id: "mates", title: "Mates" }], play)).toEqual({ kind: "goal", label: WEEKLY_GOAL_TAG });
+    expect(taskTag([{ id: "mates", title: "Mates" }], mk("a", 4, "mates"))).toEqual({ kind: "priority", rank: 0, title: "Mates" });
+    expect(taskTag([], mk("a", 4, "mates"))).toBeNull();
+    const dots = chipModels(days, [play, mk("a", 4, "mates")], {}, focus)[4].dots;
+    expect(dots.map((d) => !!d.neutral)).toEqual([true, false]);
   });
   it("selects the remembered day, else today", () => {
     expect(resolveSelectedDay(null, days)).toBe(4);
