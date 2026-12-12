@@ -34,6 +34,7 @@ import { syncService } from "./services/syncService";
 import { loadPlan } from "./services/coachPlan";
 import { canTakeBack, cloneWithHistory, takeBack, takebackPlies } from "./engine/takeback";
 import { detectOpening } from "./data/openings";
+import { openingLineForView } from "./services/openingLabel";
 import { useEcoTableReady } from "./data/useEcoTableReady";
 import { coachBoards, selectCoachContext, snapshotOf } from "./services/coachContext";
 import { summarizeGameForCoach } from "./services/coachGameSummary";
@@ -111,7 +112,7 @@ export function App() {
    * What the board shows while in Game Review. Review stepping and engine-line previews write
    * here, never to `game`/`lastMove`, which stay the live Play position. Null = show `game`.
    */
-  const [reviewView, setReviewView] = useState<{ game: Chess; lastMove: { from: string; to: string } | null } | null>(null);
+  const [reviewView, setReviewView] = useState<{ game: Chess; lastMove: { from: string; to: string } | null; openingLine?: string } | null>(null);
   const inReview = mode === "analysis";
   /**
    * Mode of the live game (New Game, or the default game at app start). `mode` becomes
@@ -126,7 +127,8 @@ export function App() {
   const viewStatus = statusText(viewGame);
   // Opening name is derived from the position on screen (every tab, undo, review ply), by
   // EPD lookup in the ECO table; the deepest known match is kept as the line leaves book.
-  const viewLine = viewGame.history().join(" ");
+  // A previewed engine line keeps the opening of the real game at the viewed ply.
+  const viewLine = openingLineForView(viewGame, inReview ? reviewView?.openingLine : undefined);
   const ecoReady = useEcoTableReady();
   const detectedOpeningName = useMemo(() => {
     const m = ecoReady ? detectOpening(viewLine) : null;
@@ -588,7 +590,7 @@ export function App() {
         const m = previewG.move(san);
         if (m) lastM = m;
       }
-      setReviewView({ game: previewG, lastMove: lastM ? { from: lastM.from, to: lastM.to } : null });
+      setReviewView({ game: previewG, lastMove: lastM ? { from: lastM.from, to: lastM.to } : null, openingLine: reviewView?.openingLine ?? viewLine });
     } catch (e) {
       console.warn("Could not preview engine move:", e);
     }
