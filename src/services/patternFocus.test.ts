@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { PATTERN_FOCUS_ENABLED, buildWeeklyPlan, drillsFor, patternFocusAreas, rankFocusAreas, refreshEvidence, type FocusArea, type WeeklyPlan } from "./coachPlan";
-import { nearestStaticFocus, staticFocusOf } from "./patternFocus";
+import { PATTERN_FOCUS_ENABLED, buildWeeklyPlan, drillsFor, patternFocusAreas, rankFocusAreas, refreshEvidence, reserveRuleSlot, type FocusArea, type WeeklyPlan } from "./coachPlan";
+import { isSpecificPattern, nearestStaticFocus, staticFocusOf } from "./patternFocus";
 import { resourcesFor } from "../data/resources";
-import type { Pattern } from "./patterns";
+import { patternTitle, type Pattern } from "./patterns";
 import type { Insights, MistakeExample } from "./insights";
 
 const pat = (id: string, o: Partial<Pattern> = {}): Pattern => ({
@@ -64,5 +64,57 @@ describe("pattern focus areas", () => {
     expect(staticFocusOf("mates")).toBe("mates");
     expect(resourcesFor("pattern:endgame:x").length).toBe(resourcesFor("endgame").length);
     expect(resourcesFor("pattern:endgame:x").length).toBeGreaterThan(0);
+  });
+});
+
+describe("only specific patterns become Plan priorities", () => {
+  it("isSpecificPattern by dimensions", () => {
+    expect(isSpecificPattern({ piece: "N" })).toBe(true);
+    expect(isSpecificPattern({ opening: "b|Sicilian" })).toBe(true);
+    expect(isSpecificPattern({ state: "ahead" })).toBe(true);
+    expect(isSpecificPattern({ state: "behind" })).toBe(true);
+    expect(isSpecificPattern({ time: "low" })).toBe(true);
+    expect(isSpecificPattern({ capture: "capture" })).toBe(true);
+    expect(isSpecificPattern({ check: "check" })).toBe(true);
+    expect(isSpecificPattern({ opponent: "higher" })).toBe(true);
+    expect(isSpecificPattern({})).toBe(false);
+    expect(isSpecificPattern({ phase: "middlegame", moveNo: "10-15", color: "w", timeControl: "blitz" } as never)).toBe(false);
+    expect(isSpecificPattern({ state: "balanced" })).toBe(false);
+  });
+
+  it("phase-only and move-number-only patterns are never promoted", () => {
+    const ps = [pat("p1", { dimensions: { phase: "middlegame" } }), pat("p2", { dimensions: { moveNo: "10-15", color: "w" } }), pat("p3", { dimensions: { state: "ahead", color: "b" } })];
+    expect(patternFocusAreas(ps, 30).map((a) => a.pattern!.patternId)).toEqual(["p3"]);
+  });
+
+  it("titles read well and never say 'Moves in the middlegame'", () => {
+    expect(patternTitle({ state: "ahead", color: "b" })).toBe("Moves when you are clearly ahead as Black");
+    for (const d of [{ piece: "N", phase: "middlegame" }, { state: "behind" }, { capture: "capture", phase: "middlegame" }]) {
+      expect(patternTitle(d as never)).not.toBe("Moves in the middlegame");
+    }
+  });
+
+  it("a phase-only pattern does not push 'hanging pieces' out of the plan", () => {
+    const i = ins();
+    i.mistakeCounts.hung_material = 20;
+    const ps = [pat("generic", { dimensions: { phase: "middlegame" }, mistakes: 60 })];
+    const ids = buildWeeklyPlan(i, null, ps).focus.map((f) => f.id);
+    expect(ids).toContain("hung_material");
+    expect(ids.some((x) => x.includes("generic"))).toBe(false);
+  });
+
+  it("keeps the top rule-based area in the top 3, and lets a 1.5x pattern displace it", () => {
+    const mk = (id: string, severity: number, p = false) => ({ id, severity, ...(p ? { pattern: {} } : {}) }) as unknown as FocusArea;
+    const sorted = [mk("pa", 9, true), mk("pb", 8, true), mk("r1", 7), mk("r2", 1)];
+    expect(reserveRuleSlot(sorted, [sorted[0], sorted[1]]).map((a) => a.id)).toEqual(["pa", "pb", "r1", "r2"]);
+    const bad = [mk("pa", 9, true), mk("pb", 8.5, true), mk("x", 8, true), mk("r1", 7)];
+    expect(reserveRuleSlot(bad, [bad[0], bad[1], bad[2]]).map((a) => a.id)).toEqual(["pa", "pb", "r1", "x"]);
+    const strong = [mk("pa", 9, true), mk("pb", 8, true), mk("x", 7, true), mk("r1", 5)];
+    expect(reserveRuleSlot(strong, [strong[0], strong[1], strong[2]]).map((a) => a.id)).toEqual(["pa", "pb", "x", "r1"]);
+  });
+
+  it("saved plans are unaffected (refreshEvidence keeps their focus)", () => {
+    const saved = { weekKey: "2026-01-05", generatedAt: 1, focus: [{ id: "pattern:positional:old", title: "Moves in the middlegame", evidence: "x", severity: 1, lessonId: "positional", drillTypes: [] }], tasks: [], done: {} } as unknown as WeeklyPlan;
+    expect(refreshEvidence(saved, ins(), [pat("a")]).focus.map((f) => f.id)).toEqual(["pattern:positional:old"]);
   });
 });

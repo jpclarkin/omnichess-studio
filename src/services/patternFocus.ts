@@ -29,3 +29,12 @@ export function nearestStaticFocus(d: { time?: string; state?: string; opening?:
   if (d.capture === "capture") return "missed_tactic";
   return "positional";
 }
+
+/**
+ * A pattern may become a Plan priority only when it names something specific the player can act on:
+ * a piece, an opening, a clearly ahead/behind state, a time-left bucket, a capture/check, or an opponent band.
+ * Phase, move-number bucket, colour and time control alone ("Moves in the middlegame") are too generic.
+ */
+export function isSpecificPattern(d: { piece?: string; opening?: string; state?: string; time?: string; capture?: string; check?: string; opponent?: string }): boolean {
+  return !!(d.piece || d.opening || d.time || d.capture || d.check || d.opponent || d.state === "ahead" || d.state === "behind");
+}

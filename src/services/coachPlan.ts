@@ -10,7 +10,7 @@ import { LESSONS } from "../data/lessons";
 import { resourcesFor, type Resource } from "../data/resources";
 import { loadResourceHistory, priorPicks, recordPick, recordedPick, saveResourceHistory, type ResourceHistoryEntry } from "./resourceHistory";
 import type { Pattern } from "./patterns";
-import { nearestStaticFocus, type PatternFocusId, type StaticFocusId } from "./patternFocus";
+import { isSpecificPattern, nearestStaticFocus, type PatternFocusId, type StaticFocusId } from "./patternFocus";
 
 export type FocusId = StaticFocusId | PatternFocusId;
 
@@ -98,7 +98,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 export function patternFocusAreas(patterns: readonly Pattern[], windowGames: number): FocusArea[] {
   if (!PATTERN_FOCUS_ENABLED || !windowGames) return [];
   return patterns
-    .filter((p) => p.reliability !== "low" && p.trend.status !== "improving")
+    .filter((p) => p.reliability !== "low" && p.trend.status !== "improving" && isSpecificPattern(p.dimensions))
     .slice(0, MAX_PATTERN_FOCUS)
     .map((p) => {
       const near = nearestStaticFocus(p.dimensions);
@@ -208,8 +208,35 @@ export function rankFocusAreas(ins: Insights, patterns: readonly Pattern[] = [])
     3, c.positional
   );
 
-  areas.push(...patternFocusAreas(patterns, g));
-  return areas.sort((a, b) => b.severity - a.severity);
+  const patternAreas = patternFocusAreas(patterns, g);
+  areas.push(...patternAreas);
+  return reserveRuleSlot(areas.sort((a, b) => b.severity - a.severity), patternAreas);
+}
+
+/** The Plan shows this many priorities. */
+export const PLAN_FOCUS_SLOTS = 3;
+/** The top rule-based area keeps a Plan slot when its severity is at least this share of the best pattern's. */
+export const RESERVE_RULE_RATIO = 0.6;
+/** ...unless the best pattern is at least this many times more severe. */
+export const PATTERN_DISPLACE_RATIO = 1.5;
+
+/**
+ * Patterns take at most 2 of the 3 Plan slots (MAX_PATTERN_FOCUS) and never push the single most severe
+ * rule-based area out of the top 3 unless the best pattern is clearly (1.5x) more severe than it.
+ * `sorted` is every area by severity; only the order changes.
+ */
+export function reserveRuleSlot(sorted: FocusArea[], patternAreas: readonly FocusArea[]): FocusArea[] {
+  if (!patternAreas.length) return sorted;
+  const rule = sorted.find((a) => !a.pattern);
+  if (!rule) return sorted;
+  const idx = sorted.indexOf(rule);
+  if (idx < PLAN_FOCUS_SLOTS) return sorted;
+  const best = Math.max(...patternAreas.map((a) => a.severity));
+  if (rule.severity < RESERVE_RULE_RATIO * best || best >= PATTERN_DISPLACE_RATIO * rule.severity) return sorted;
+  const out = sorted.slice();
+  out.splice(idx, 1);
+  out.splice(PLAN_FOCUS_SLOTS - 1, 0, rule);
+  return out;
 }
 
 /**
@@ -420,7 +447,7 @@ export function withTaskPlies(plan: WeeklyPlan, mistakes: readonly MistakeExampl
 /** Create this week's tasks for the top focus areas. Keeps `done` for tasks that still exist. */
 export function buildWeeklyPlan(ins: Insights, previous?: WeeklyPlan | null, patterns: readonly Pattern[] = []): WeeklyPlan {
   const key = weekKey();
-  const focus = rankFocusAreas(ins, patterns).slice(0, 3);
+  const focus = rankFocusAreas(ins, patterns).slice(0, PLAN_FOCUS_SLOTS);
   const tasks: PlanTask[] = [];
   let day = 0;
   const usedSources = new Set<string>();
