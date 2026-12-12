@@ -321,7 +321,7 @@ class AiCoachService {
         );
       }
     } else {
-      parts.push("There is no board on the student's current tab. Do not discuss a specific position; answer general questions or say there is no board to analyse.");
+      parts.push("There is no board on the student's current tab, so do not discuss a specific position or state evaluations. The student's profile, Plan priorities and progress (above) are still available: use them for questions about training, weaknesses, openings, goals and what to work on.");
     }
 
     if (context.playedMove && context.engineMove) {
@@ -583,7 +583,7 @@ class AiCoachService {
 
   public getSuggestedPrompts(context: { board: CoachContext | null; hasGameSummary?: boolean; playedMove?: CoachPromptContext["playedMove"]; engineMove?: CoachPromptContext["engineMove"]; engineMatch?: EngineMatchRound }): string[] {
     const prompts: string[] = [];
-    if (!context.board) return ["How do I build a training plan?", "What are common opening principles?"];
+    if (!context.board) return ["Build me a training plan from my games", "What should I focus on this week?", "What are my usual weaknesses and patterns?", "How am I improving?"];
 
     if (context.hasGameSummary) prompts.push(GAME_REVIEW_PROMPT);
 
