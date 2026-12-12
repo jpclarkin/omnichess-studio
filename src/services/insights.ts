@@ -11,6 +11,7 @@ import { aggregateExpected, expectedScoreAfterMove12 } from "./openingExpected";
 import { uciLineFens } from "../engine/stockfishService";
 import type { GameRecord, Outcome, Platform, TimeClass } from "./gameStore";
 import { computePerformanceTrends, type PerfTrends } from "./performanceTrend";
+import { motifsForMistake, TAGGED_TYPES, type MotifId } from "./tacticMotifs";
 
 export type MistakeType =
   | "hung_material"
@@ -44,6 +45,9 @@ export interface MistakeExample {
   /** Engine score of the position (White POV), used to judge alternative answers in drills. */
   scoreBefore: { cp: number; mate: number | null } | null;
   type: MistakeType;
+  /** Primary tactical motif of the engine's better move (missed_tactic / missed_mate / hung_material only; unset when none was found). */
+  motif?: MotifId;
+  motifs?: MotifId[];
   grade: AnalyzedMove["grade"];
   winDrop: number;
   phase: GamePhase;
@@ -301,6 +305,7 @@ export function computeInsights(games: GameRecord[], window = 100): Insights {
         mistakeCounts[type]++;
         if (tt) timeTroubleMistakes++;
       }
+      const tags = TAGGED_TYPES.has(type) ? motifsForMistake(`${g.id}#${m.ply}`, m.fenBefore, m.bestLineSan, m.bestMoveSan) : undefined;
       (isInaccuracy ? inaccuracies : mistakes).push({
         id: `${g.id}#${m.ply}`,
         gameId: g.id,
@@ -313,6 +318,7 @@ export function computeInsights(games: GameRecord[], window = 100): Insights {
         bestLineSan: m.bestLineSan ?? [m.bestMoveSan],
         scoreBefore: m.scoreBefore ?? null,
         type,
+        ...(tags ? { motif: tags.primary!, motifs: tags.motifs } : {}),
         grade: m.grade,
         winDrop: m.winDrop ?? 0,
         phase,
