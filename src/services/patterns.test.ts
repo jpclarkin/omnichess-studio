@@ -165,3 +165,18 @@ describe("performance", () => {
     expect(performance.now() - t).toBeLessThan(2000);
   });
 });
+
+import { filterDrills } from "./drillFilter";
+import { parseImproveState, resolveShowFilter } from "./improveState";
+
+describe("pattern drill filter", () => {
+  it("filters by exact ids and keeps the pattern filter in saved state", () => {
+    const ms = ["a", "b", "c"].map((id) => ({ id, grade: "blunder", type: "positional" })) as never[];
+    const ids = new Set(["a", "c"]);
+    expect(filterDrills({ mistakes: ms, inaccuracies: [] }, { grade: "all", ids }).map((m) => m.id)).toEqual(["a", "c"]);
+    const s = parseImproveState(JSON.stringify({ tab: "drills", filter: { kind: "pattern", id: "phase=endgame" } }));
+    expect(s.filter).toEqual({ kind: "pattern", id: "phase=endgame" });
+    expect(resolveShowFilter(s.filter, [], {}, ["phase=endgame"])).toEqual(s.filter);
+    expect(resolveShowFilter(s.filter, [], {}, [])).toEqual({ kind: "all" });
+  });
+});

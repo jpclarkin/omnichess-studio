@@ -6,6 +6,8 @@ import { TC_LABELS, type TcFilter, type TcKey } from "../../services/timeControl
 import { LOW_SAMPLE_GAMES, MIN_COLUMN_GAMES, type TimeControlComparison } from "../../services/timeControlCompare";
 import { EXPECTED_LOW_SAMPLE, expectedHeadline, gapPoints, gapTone, isLowSample } from "../../services/openingExpected";
 import { plural } from "../../services/plural";
+import { PatternsCard } from "./PatternsCard";
+import type { Pattern, PatternResult } from "../../services/patterns";
 import { fmtDate, fmtPawns, fmtPct } from "./hooks";
 
 function Stat({ label, value, sub, title }: { label: string; value: string; sub?: string; title?: string }) {
@@ -210,7 +212,7 @@ function ExpectedCells({ o }: { o: OpeningStat }) {
   );
 }
 
-export function InsightsTab({ ins, timeControl = "all", comparison, onOpenGame }: { ins: Insights; timeControl?: TcFilter; comparison?: TimeControlComparison; onOpenGame: (id: string) => void }) {
+export function InsightsTab({ ins, timeControl = "all", comparison, patterns, onPractisePattern, onOpenGame }: { ins: Insights; timeControl?: TcFilter; comparison?: TimeControlComparison; patterns?: PatternResult; onPractisePattern?: (p: Pattern) => void; onOpenGame: (id: string) => void }) {
   const compare = comparison ? <CompareByTimeControl cmp={comparison} /> : null;
   if (!ins.windowGames) {
     return (
@@ -239,6 +241,8 @@ export function InsightsTab({ ins, timeControl = "all", comparison, onOpenGame }
           title={conversionCaption(ins.conversion)}
         />
       </div>
+
+      {patterns && onPractisePattern && <PatternsCard result={patterns} onPractise={onPractisePattern} />}
 
       {ins.ratings.length > 0 && (
         <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-4">

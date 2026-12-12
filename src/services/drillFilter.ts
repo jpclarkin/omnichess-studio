@@ -20,6 +20,8 @@ export interface DrillFilterSpec {
   due?: DueSpec;
   /** "Include inaccuracies" box: the `all` grade then also holds the inaccuracy list. Other grades ignore it. */
   inaccuracies?: boolean;
+  /** Keep only these drill ids (a mined pattern's mistakes). */
+  ids?: ReadonlySet<string>;
 }
 
 export interface DueSpec {
@@ -71,6 +73,7 @@ export function filterDrills(ins: Source, spec: DrillFilterSpec): MistakeExample
   if (spec.grade === "all") list = spec.inaccuracies ? [...ins.mistakes, ...ins.inaccuracies] : ins.mistakes;
   else if (spec.grade === "inaccuracy") list = ins.inaccuracies;
   else list = ins.mistakes.filter((m) => m.grade === spec.grade);
+  if (spec.ids) list = list.filter((m) => spec.ids!.has(m.id));
   if (spec.type) list = list.filter((m) => m.type === spec.type);
   if (spec.area) list = drillsFor(spec.area, list);
   if (spec.due) list = list.filter((m) => isDue(m.id, spec.due!.progress, spec.due!.now));

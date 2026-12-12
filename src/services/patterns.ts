@@ -175,9 +175,6 @@ interface Acc {
   olderMistakes: number;
 }
 
-const sliceKey = (dims: PatternDimensions) =>
-  (Object.keys(dims) as Dim[]).sort().map((d) => `${d}=${dims[d]}`).join("&");
-
 function bump(map: Map<string, Acc>, key: string, dims: () => PatternDimensions, r: MoveRow) {
   let a = map.get(key);
   if (!a) {
