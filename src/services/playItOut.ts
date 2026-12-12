@@ -181,7 +181,7 @@ export function buildPositionGame(fen: string, userColor: "w" | "b"): PositionGa
 
 /** Where "Back to drill" goes. Read once by the screen it names, then cleared. */
 export type ReturnTo =
-  | { kind: "improve"; tab?: "plan" | "drills" | "insights" | "games"; drillId?: string }
+  | { kind: "improve"; tab?: "plan" | "drills" | "insights" | "games"; drillId?: string; /** Back to endgames: the card to scroll to. */ endgameId?: string }
   | { kind: "review"; gameId: string; ply?: number };
 
 export const RETURN_TO_KEY = "omnichess_play_it_out_return_v1";
@@ -196,7 +196,8 @@ export function parseReturnTo(raw: unknown): ReturnTo | null {
   if (o.kind === "improve") {
     const tab = IMPROVE_TABS.find((t) => t === o.tab);
     const drillId = typeof o.drillId === "string" && o.drillId ? o.drillId.slice(0, 200) : undefined;
-    return { kind: "improve", ...(tab ? { tab } : {}), ...(drillId ? { drillId } : {}) };
+    const endgameId = typeof o.endgameId === "string" && o.endgameId ? o.endgameId.slice(0, 200) : undefined;
+    return { kind: "improve", ...(tab ? { tab } : {}), ...(drillId ? { drillId } : {}), ...(endgameId ? { endgameId } : {}) };
   }
   if (o.kind === "review" && typeof o.gameId === "string" && o.gameId) {
     const ply = typeof o.ply === "number" && Number.isInteger(o.ply) && o.ply >= 0 ? o.ply : undefined;

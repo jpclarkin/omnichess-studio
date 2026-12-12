@@ -79,6 +79,8 @@ export function ImproveView({ theme, onOpenGame, onOpenOpenings, onPlayEndgame }
   const { confirmed, hiddenAlways, workerState } = useConfirmations(insAll.mistakes, progress, tab === "drills" && !loading);
   // The drill on screen is pinned by id so a re-sorted list (new analysis landing) can't swap it out.
   const [drillId, setDrillId] = useState<string | null>(() => (comeback?.kind === "improve" ? comeback.drillId ?? null : null));
+  // "Back to endgames": the endgame just played is scrolled into view once (EndgameSet), then forgotten.
+  const [endgameFocus, setEndgameFocus] = useState<string | undefined>(() => (comeback?.kind === "improve" ? comeback.endgameId : undefined));
   useEffect(() => {
     if (comeback) clearReturnTo();
   }, [comeback]);
@@ -428,6 +430,8 @@ export function ImproveView({ theme, onOpenGame, onOpenOpenings, onPlayEndgame }
           onStartToday={startToday}
           todayActive={!!today && !today.ended}
           onPlayEndgame={onPlayEndgame}
+          focusEndgameId={endgameFocus}
+          onEndgameFocusDone={() => setEndgameFocus(undefined)}
           onToggle={toggleTask}
           onRebuild={() => {
             const rebuilt = buildWeeklyPlan(insAll, plan, patternsAll.patterns, suggestedGoal);
