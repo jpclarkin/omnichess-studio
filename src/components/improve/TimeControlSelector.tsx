@@ -12,7 +12,7 @@ interface Props {
 export function TimeControlSelector({ options, value, onChange, disabled }: Props) {
   if (options.length <= 2) return null; // only All + a single time control: nothing to choose
   return (
-    <div className="flex flex-wrap items-center gap-2 text-xs">
+    <div className="flex flex-wrap items-center gap-2 text-xs" title={disabled ? "The weekly plan covers all your games." : undefined}>
       <span className="text-slate-400" aria-hidden="true">Time control:</span>
       <div role="group" aria-label="Time control" className="flex gap-1 bg-[#11131a] border border-[#232733] rounded-xl p-1 flex-wrap">
         {options.map((o) => {
@@ -33,7 +33,7 @@ export function TimeControlSelector({ options, value, onChange, disabled }: Prop
           );
         })}
       </div>
-      {disabled && <span className="text-slate-500">The weekly plan covers all your games.</span>}
+      {disabled && <span className="text-slate-500">All games</span>}
     </div>
   );
 }

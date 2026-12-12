@@ -62,7 +62,7 @@ function DayChip({ chip, selected, onSelect, tabIndex, setRef, onKeyDown }: {
       tabIndex={tabIndex}
       onClick={onSelect}
       onKeyDown={onKeyDown}
-      className={`relative min-w-0 flex flex-col items-center gap-1 rounded-lg border px-0.5 sm:px-2 py-2 cursor-pointer overflow-hidden ${bg} ${selected ? "ring-2 ring-slate-100" : ""} ${BTN_FOCUS}`}
+      className={`relative min-w-0 flex flex-col items-center gap-1 rounded-lg border px-0.5 sm:px-2 py-1.5 cursor-pointer overflow-hidden ${bg} ${selected ? "ring-2 ring-slate-100" : ""} ${BTN_FOCUS}`}
     >
       <span className="text-[10px] sm:text-xs uppercase tracking-wide opacity-80">{chip.weekday}</span>
       <span className="text-base sm:text-xl font-bold leading-none">{chip.dateNum}</span>
@@ -85,7 +85,7 @@ function TaskRow({ t, rank, plan, solved, gameId, onToggle, onStartDrills, onOpe
   const done = !!plan.done[t.id];
   const area = plan.focus[rank];
   return (
-    <li className="py-3 flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-4">
+    <li className="py-2 flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-4">
       <div className="flex items-start gap-3 flex-1 min-w-0">
         <button type="button" onClick={onToggle} className={`mt-0.5 cursor-pointer rounded shrink-0 ${BTN_FOCUS}`} aria-label={done ? `Mark not done: ${t.title}` : `Mark done: ${t.title}`}>
           {done ? <CheckSquare className="w-5 h-5 text-emerald-400" /> : <Square className="w-5 h-5 text-slate-500" />}
@@ -95,10 +95,13 @@ function TaskRow({ t, rank, plan, solved, gameId, onToggle, onStartDrills, onOpe
             <span className={`text-sm font-medium ${done ? "text-slate-500 line-through" : "text-white"}`}>{t.title}</span>
             {area && <PriorityTag rank={rank} title={area.title} />}
           </div>
-          <p className="text-xs text-slate-400 mt-0.5">{liveDetail(t.detail, available)}</p>
-          {solved !== null && t.target ? (
-            <p className="text-[11px] text-emerald-300 mt-0.5">{Math.min(solved, t.target)} / {t.target} solved this week</p>
-          ) : null}
+          {/* One line with an ellipsis on desktop (full text in the tooltip); the solved count shares the line. */}
+          <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-x-3 mt-0.5">
+            <p className="text-xs text-slate-400 min-w-0 line-clamp-2 sm:line-clamp-1" title={liveDetail(t.detail, available)}>{liveDetail(t.detail, available)}</p>
+            {solved !== null && t.target ? (
+              <p className="text-[11px] text-emerald-300 sm:shrink-0 sm:whitespace-nowrap">{Math.min(solved, t.target)} / {t.target} solved this week</p>
+            ) : null}
+          </div>
         </div>
       </div>
       <div className="flex sm:shrink-0 [&>*]:flex-1 sm:[&>*]:flex-none">
@@ -133,13 +136,17 @@ function PriorityCard({ f, rank, drillCount, dueCount, target, solved, open, onT
 }) {
   const c = priorityColor(rank);
   return (
-    <div className={`min-w-0 bg-[#151822] border rounded-xl p-4 flex flex-col gap-2 ${open ? "border-[#3a4258]" : "border-[#2b3142]"}`}>
-      <div className="flex items-center gap-2">
+    <div className={`min-w-0 bg-[#151822] border rounded-xl p-4 flex flex-col gap-2 [@media(max-height:800px)]:p-3 [@media(max-height:800px)]:gap-1.5 ${open ? "border-[#3a4258]" : "border-[#2b3142]"}`}>
+      {/* Number badge beside the text; the "Priority N" label is dropped on short screens (the badge and the
+          colored legend still say it) so the title sits on the badge's row. */}
+      <div className="flex items-start gap-2.5">
         <span className="w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center shrink-0" style={{ background: c.tint, color: c.color }} aria-hidden>{rank + 1}</span>
-        <span className="text-[11px] uppercase tracking-wider font-semibold whitespace-nowrap" style={{ color: c.color }}>Priority {rank + 1}</span>
+        <div className="min-w-0 flex flex-col gap-1 [@media(max-height:800px)]:gap-0.5">
+          <span className="text-[11px] uppercase tracking-wider font-semibold whitespace-nowrap [@media(max-height:800px)]:hidden" style={{ color: c.color }}>Priority {rank + 1}</span>
+          <h4 className="text-white font-bold text-sm break-words [@media(max-height:800px)]:leading-6">{f.title}</h4>
+          <p className="text-xs text-slate-400 line-clamp-2 min-[900px]:line-clamp-1" title={f.evidence}>{f.evidence}</p>
+        </div>
       </div>
-      <h4 className="text-white font-bold text-sm break-words">{f.title}</h4>
-      <p className="text-xs text-slate-400 line-clamp-2 min-[900px]:line-clamp-1" title={f.evidence}>{f.evidence}</p>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#212634] border border-[#30384c] text-slate-300 whitespace-nowrap">
           {drillCount} {drillCount === 1 ? "drill" : "drills"}{dueCount !== null ? ` · ${dueCount} due` : ""}
@@ -222,7 +229,7 @@ function DayPanel({ d, plan, children }: { d: WeekDay; plan: WeeklyPlan; childre
   const overdue = isOverdue(d, plan.tasks, plan.done);
   const doneN = tasks.filter((t) => plan.done[t.id]).length;
   return (
-    <section aria-label={`${d.weekday} ${d.dateLabel}`} className="mt-3 rounded-lg border border-[#2b3142] bg-[#11131a] px-4 py-3">
+    <section aria-label={`${d.weekday} ${d.dateLabel}`} className="mt-2 rounded-lg border border-[#2b3142] bg-[#11131a] px-4 py-2">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h4 className="text-sm font-semibold text-white">{d.weekday} · {d.dateLabel}</h4>
         {d.isToday && <span className="text-[10px] uppercase tracking-wide font-semibold text-emerald-200 bg-emerald-900/60 px-2 py-0.5 rounded-full">Today</span>}
@@ -268,8 +275,8 @@ export function PlanTab({ plan, drillProgressFor, drillCountFor, dueCountFor, ga
   };
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-3 sm:p-4">
+    <div className="flex flex-col gap-4 [@media(max-height:800px)]:gap-3">
+      <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-3 sm:px-4 sm:py-2.5">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <div className="flex items-center gap-2 min-w-0">
             <CalendarDays className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden />
@@ -290,6 +297,13 @@ export function PlanTab({ plan, drillProgressFor, drillCountFor, dueCountFor, ga
             </span>
           </div>
           <span className="text-xs text-emerald-300 whitespace-nowrap">{todaySummary(days, plan.tasks, plan.done)}</span>
+          <ul className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-400" aria-label="Priority colors">
+            {plan.focus.map((f, i) => (
+              <li key={f.id} className="flex items-center gap-1.5 whitespace-nowrap">
+                <span aria-hidden className="w-2 h-2 rounded-full" style={{ background: priorityColor(i).color }} /> Priority {i + 1}
+              </li>
+            ))}
+          </ul>
           <div className="ml-auto flex items-center gap-2">
             <button
               type="button"
@@ -312,15 +326,8 @@ export function PlanTab({ plan, drillProgressFor, drillCountFor, dueCountFor, ga
             </button>
           </div>
         </div>
-        <ul className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[11px] text-slate-400" aria-label="Priority colors">
-          {plan.focus.map((f, i) => (
-            <li key={f.id} className="flex items-center gap-1.5 whitespace-nowrap">
-              <span aria-hidden className="w-2 h-2 rounded-full" style={{ background: priorityColor(i).color }} /> Priority {i + 1}
-            </li>
-          ))}
-        </ul>
         {calOpen && (
-          <div id="plan-calendar" className="mt-3">
+          <div id="plan-calendar" className="mt-2">
             <div role="group" aria-label="Days of this week" className="grid grid-cols-7 gap-1 sm:gap-2">
               {chips.map((c, i) => (
                 <DayChip
@@ -359,7 +366,7 @@ export function PlanTab({ plan, drillProgressFor, drillCountFor, dueCountFor, ga
         )}
       </div>
 
-      <h3 className="text-xs uppercase tracking-wider text-slate-400 font-semibold -mb-2">Your priorities</h3>
+      <h3 className="text-xs uppercase tracking-wider text-slate-400 font-semibold -mb-2 [@media(max-height:800px)]:sr-only">Your priorities</h3>
       <div className="grid grid-cols-1 min-[900px]:grid-cols-3 gap-3">
         {plan.focus.map((f, i) => {
           const drillsTask = plan.tasks.find((t) => t.kind === "drills" && t.focusId === f.id);

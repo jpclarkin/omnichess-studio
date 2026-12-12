@@ -6,6 +6,7 @@ import { isAccountNotFoundMessage } from "../../services/platforms";
 import { cloudSync } from "../../services/cloudSync";
 import { CloudSettings } from "./CloudSettings";
 import { useSyncStatus } from "./hooks";
+import { analysisProgressText, inlineSyncStatus, queueNote } from "../../services/syncStatusText";
 
 function timeAgo(t: number | null): string {
   if (!t) return "never";
@@ -59,6 +60,16 @@ export function SyncPanel({
     status.analyzeStartedAt && status.analyzeDone >= 3
       ? (status.analyzeDone / Math.max(1, Date.now() - status.analyzeStartedAt)) * 60000
       : null;
+  const progressText = analysisProgressText({
+    done: status.analyzeDone,
+    total: status.analyzeTotal,
+    analyzedCount,
+    gameCount,
+    perMin,
+    etaLabel: secLeft != null ? fmtEta(secLeft) : null,
+  });
+  const inline = inlineSyncStatus(status, hasAccounts, progressText);
+  const note = analyzing ? "" : queueNote(pendingCount, paused);
   const smallBtn =
     "px-2.5 py-1 bg-[#212634] hover:bg-[#2b3245] text-slate-200 text-[11px] font-semibold rounded-lg border border-[#30384c] flex items-center gap-1.5 cursor-pointer";
 
@@ -86,10 +97,32 @@ export function SyncPanel({
   const input = "w-full bg-[#0f1118] border border-[#2b3142] rounded-lg px-3 py-2 text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-emerald-500";
 
   return (
-    <div className="bg-[#151822] border border-[#2b3142] rounded-2xl p-4 md:p-5 shadow-xl">
+    <div className="relative overflow-hidden bg-[#151822] border border-[#2b3142] rounded-2xl p-4 md:p-5 shadow-xl">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-white font-bold text-base">My Improvement</h2>
+        <div className="min-w-[16rem] flex-1">
+          {/* Status sits inline on the title row (always one line high, truncated), so nothing below moves. */}
+          <div className="flex items-center gap-x-3 min-w-0 h-6">
+            <h2 className="text-white font-bold text-base shrink-0">My Improvement</h2>
+            {inline && (
+              <>
+                <span className="min-w-0 flex items-center gap-1.5 text-xs" title={inline.text}>
+                  {inline.kind === "busy" ? (
+                    <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin text-emerald-400" />
+                  ) : inline.kind === "error" ? (
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+                  ) : (
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+                  )}
+                  <span className={`truncate ${inline.kind === "error" ? "text-amber-300" : "text-slate-300"}`}>{inline.text}</span>
+                </span>
+                {inline.kind === "error" && status.errors.some(isAccountNotFoundMessage) && (
+                  <button onClick={() => accountsRequest.request()} className={`${smallBtn} shrink-0 !py-0.5`}>
+                    <Settings2 className="w-3 h-3" /> Fix username
+                  </button>
+                )}
+              </>
+            )}
+          </div>
           <p className="text-xs text-slate-400 mt-0.5">
             {syncService.hasAccounts() ? (
               <>
@@ -98,13 +131,29 @@ export function SyncPanel({
                   .filter(Boolean)
                   .join(" · ")}{" "}
                 · {gameCount} games stored · last checked {timeAgo(status.lastSyncAt)}
+                {note && ` · ${note}`}
               </>
             ) : (
               "Add your Chess.com and/or Lichess username to pull in your games automatically."
             )}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {hasAccounts && analyzing && (
+            <button onClick={() => syncService.pauseAnalysis()} className={smallBtn}>
+              <Pause className="w-3 h-3" /> Pause
+            </button>
+          )}
+          {hasAccounts && !analyzing && paused && (
+            <button onClick={() => syncService.resumeAnalysis()} className={smallBtn}>
+              <Play className="w-3 h-3" /> Resume
+            </button>
+          )}
+          {hasAccounts && !analyzing && pendingCount > 0 && (
+            <button onClick={() => syncService.analyzeRemaining()} className={smallBtn}>
+              Analyze remaining {pendingCount}
+            </button>
+          )}
           <button
             onClick={() => setEditing((v) => !v)}
             className="px-3 py-1.5 bg-[#212634] hover:bg-[#2b3245] text-slate-200 text-xs font-semibold rounded-lg border border-[#30384c] flex items-center gap-1.5 cursor-pointer"
@@ -121,71 +170,10 @@ export function SyncPanel({
         </div>
       </div>
 
-      {/* One reserved line for status; the progress bar and queue line expand below it only when
-          needed, so controls above never move. */}
-      {hasAccounts && (
-        <>
-          {(busy || status.message) && (
-          <div className="mt-3 min-h-6 text-xs flex items-center gap-2">
-              <>
-                {busy ? (
-                  <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin text-emerald-400" />
-                ) : status.phase === "error" ? (
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-400" />
-                ) : (
-                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
-                )}
-                <span
-                  className={`min-w-0 leading-4 line-clamp-2 ${status.phase === "error" ? "text-amber-300" : "text-slate-300"}`}
-                  title={analyzing ? undefined : status.message}
-                >
-                  {analyzing
-                    ? `Analyzed ${status.analyzeDone} of ${status.analyzeTotal} queued · ${analyzedCount} of ${gameCount} stored games done` +
-                      (perMin ? ` · ${perMin.toFixed(perMin < 10 ? 1 : 0)} games/min` : "") +
-                      (secLeft != null ? ` · about ${fmtEta(secLeft)} left` : "")
-                    : status.message}
-                </span>
-                {!busy && status.phase === "error" && status.errors.some(isAccountNotFoundMessage) && (
-                  <button onClick={() => accountsRequest.request()} className={`${smallBtn} shrink-0`}>
-                    <Settings2 className="w-3 h-3" /> Fix username
-                  </button>
-                )}
-                {analyzing && (
-                  <button onClick={() => syncService.pauseAnalysis()} className={`${smallBtn} ml-auto shrink-0`}>
-                    <Pause className="w-3 h-3" /> Pause
-                  </button>
-                )}
-              </>
-          </div>
-          )}
-          {analyzing && status.analyzeTotal > 0 && (
-            <div className="mt-1 w-full h-1.5 rounded-full overflow-hidden">
-              <div className="bg-emerald-500 h-full transition-all" style={{ width: `${(status.analyzeDone / status.analyzeTotal) * 100}%` }} />
-            </div>
-          )}
-          {!analyzing && (paused || pendingCount > 0) && (
-            <div className="mt-2 min-h-7 text-xs flex flex-wrap items-center gap-2 text-slate-400">
-              <>
-                <span className="min-w-0">
-                  {paused ? "Analysis is paused. " : ""}
-                  {pendingCount > 0
-                    ? `${pendingCount} stored game${pendingCount === 1 ? " isn't" : "s aren't"} analyzed yet (${analyzedCount} of ${gameCount} done).`
-                    : "Nothing waiting."}
-                </span>
-                {paused && (
-                  <button onClick={() => syncService.resumeAnalysis()} className={`${smallBtn} shrink-0`}>
-                    <Play className="w-3 h-3" /> Resume
-                  </button>
-                )}
-                {pendingCount > 0 && (
-                  <button onClick={() => syncService.analyzeRemaining()} className={`${smallBtn} shrink-0`}>
-                    Analyze remaining {pendingCount}
-                  </button>
-                )}
-              </>
-            </div>
-          )}
-        </>
+      {hasAccounts && analyzing && status.analyzeTotal > 0 && (
+        <div aria-hidden className="absolute inset-x-0 bottom-0 h-1 bg-[#232733]">
+          <div className="bg-emerald-500 h-full transition-all" style={{ width: `${(status.analyzeDone / status.analyzeTotal) * 100}%` }} />
+        </div>
       )}
 
       {editing && (

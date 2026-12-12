@@ -130,23 +130,14 @@ export function ImproveView({ theme, onOpenGame }: Props) {
   ];
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-5 [@media(max-height:800px)]:gap-3">
       <SyncPanel
         gameCount={games.length}
         analyzedCount={games.filter((g) => g.analysis).length}
         pendingCount={games.filter((g) => !g.analysis && !g.analysisError).length}
       />
 
-      <TimeControlSelector
-        options={tcOptions}
-        value={timeControl}
-        onChange={(v) => {
-          setDrillId(null);
-          setTimeControl(v);
-        }}
-        disabled={tab === "plan"}
-      />
-
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <div className="flex gap-1 bg-[#11131a] border border-[#232733] rounded-xl p-1 w-fit max-w-full flex-wrap">
         {tabs.map((t) => (
           <button
@@ -159,6 +150,16 @@ export function ImproveView({ theme, onOpenGame }: Props) {
             {t.badge && <span className="text-[10px] bg-[#2b3245] px-1.5 rounded">{t.badge}</span>}
           </button>
         ))}
+      </div>
+      <TimeControlSelector
+        options={tcOptions}
+        value={timeControl}
+        onChange={(v) => {
+          setDrillId(null);
+          setTimeControl(v);
+        }}
+        disabled={tab === "plan"}
+      />
       </div>
 
       {loading ? (
