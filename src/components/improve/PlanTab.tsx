@@ -170,10 +170,10 @@ function PriorityCard({ f, rank, drillCount, dueCount, target, solved, open, onT
           onClick={onToggleLesson}
           aria-expanded={open}
           aria-controls="plan-lesson-panel"
-          aria-label={`Lesson: ${f.title}`}
+          aria-label={`${f.pattern ? "Pattern" : "Lesson"}: ${f.title}`}
           className={SECONDARY_BTN}
         >
-          <BookOpen className="w-3.5 h-3.5" aria-hidden /> Lesson
+          <BookOpen className="w-3.5 h-3.5" aria-hidden /> {f.pattern ? "Why" : "Lesson"}
         </button>
       </div>
       {drillCount === 0 && <span className="text-[11px] text-slate-500">No drills from your games for this yet.</span>}
@@ -181,7 +181,41 @@ function PriorityCard({ f, rank, drillCount, dueCount, target, solved, open, onT
   );
 }
 
+/** Replaces the lesson for a pattern focus area: what the pattern is and why it was picked. */
+function PatternPanel({ f, rank }: { f: FocusArea; rank: number }) {
+  const p = f.pattern!;
+  const c = priorityColor(rank);
+  const trend = p.trend === "worsening" ? "It has been getting worse lately." : p.trend === "new" ? "It has shown up only recently." : p.trend === "steady" ? "It has stayed about the same recently." : "";
+  return (
+    <section
+      id="plan-lesson-panel"
+      aria-label={`Pattern: ${f.title}`}
+      className="bg-[#151822] border border-[#2b3142] rounded-xl p-4 md:p-5 text-sm text-slate-300"
+      style={{ borderTop: `3px solid ${c.color}` }}
+    >
+      <div className="grid grid-cols-1 min-[900px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-5">
+        <div className="space-y-3 min-w-0">
+          <h4 className="text-white font-bold">{f.title}</h4>
+          <p className="text-slate-300">{f.evidence}</p>
+          <div className="bg-[#11131a] rounded-lg p-3">
+            <h5 className="text-emerald-300 font-semibold text-xs uppercase tracking-wide mb-1">Why this pattern</h5>
+            <p>
+              It is {p.lift.toFixed(1)}x your usual mistake rate and holds {Math.round(p.share * 100)}% of your mistakes ({p.mistakes} in {p.games} games).
+              {" "}{trend} Patterns are statistical hints from your own games, not certainties ({p.reliability} confidence).
+            </p>
+          </div>
+          <p className="text-xs text-slate-400">The drills for this priority are exactly the mistakes in this pattern.</p>
+        </div>
+        <div className="space-y-3 min-w-0">
+          <ResourceList focusId={f.id} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function LessonPanel({ f, rank }: { f: FocusArea; rank: number }) {
+  if (f.pattern) return <PatternPanel f={f} rank={rank} />;
   const l = LESSONS[f.lessonId];
   const c = priorityColor(rank);
   if (!l) return null;

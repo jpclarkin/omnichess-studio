@@ -13,6 +13,7 @@ import { fmtDate } from "./hooks";
 import { plural } from "../../services/plural";
 import { formatNextReview } from "../../services/drillFilter";
 import { logPractice } from "../../services/practiceLog";
+import { MOTIF_LABELS } from "../../services/tacticMotifs";
 import { hintHighlights, hintMoveFor, nextHintTier, hintText, type HintTier } from "../../services/puzzleHints";
 
 type State =
@@ -185,6 +186,11 @@ export function DrillTrainer({ drill, progress, theme, onNext, onProgress, onOpe
         {showHint && !solved && !revealed && <div className="text-xs text-amber-200 bg-amber-950/30 border border-amber-800/40 rounded-lg p-3">{hintText(hintMove, hintTier)}</div>}
         {(revealed || solved) && (
           <div className="text-xs text-slate-300 bg-[#11131a] border border-[#232733] rounded-lg p-3">
+            {drill.motif && (
+              <span data-testid="motif-chip" className="inline-block mr-2 px-2 py-0.5 rounded-full bg-emerald-900/40 border border-emerald-700/50 text-emerald-300 text-[11px] font-semibold" title="The tactic in the engine's better move">
+                {MOTIF_LABELS[drill.motif]}
+              </span>
+            )}
             <span className="text-slate-500">Engine line: </span>
             <span className="font-mono text-emerald-300">{bestLine}</span>
           </div>

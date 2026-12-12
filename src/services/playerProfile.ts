@@ -7,6 +7,7 @@
  * The cache at the bottom keeps a synchronously readable, lazily refreshed copy so callers that
  * cannot await (the coach's per-question `getExtras`) never read the archive themselves.
  */
+import { minePatterns } from "./patterns";
 import type { GamePhase } from "../types/chess";
 import type { GameRecord, TimeClass } from "./gameStore";
 import { profileComparisonLine, compareTimeControls } from "./timeControlCompare";
@@ -70,6 +71,8 @@ export interface PlayerProfile {
   windowGames: number;
   /** Per-time-control stats, only for time controls with MIN_TC_GAMES+ analysed games, and only when at least two qualify. */
   byTimeControl: ProfileTimeControl[];
+  /** Top mined patterns (medium or high reliability); empty when there are too few analysed games. */
+  patterns: { title: string; lift: number; games: number; trend: string }[];
   /** One line such as "Blitz vs rapid: hangs material about twice as often in blitz"; only when a clear difference exists. */
   timeControlNote: string | null;
 }
@@ -190,6 +193,13 @@ export function buildPlayerProfile(games: GameRecord[], opts: ProfileOptions = {
     });
   }
 
+  const patterns = reliable
+    ? minePatterns(games, { window: opts.window ?? 100 }).patterns
+        .filter((x) => x.reliability !== "low")
+        .slice(0, 2)
+        .map((x) => ({ title: x.title, lift: x.lift, games: x.games, trend: x.trend.status === "unknown" ? "" : x.trend.status === "new" ? "new lately" : x.trend.status }))
+    : [];
+
   const t = ins.perfTrends.trends[0];
   const rep = opts.repertoire;
   const wNote = rep ? repertoireNote(games, rep.w, "w") : null;
@@ -212,6 +222,7 @@ export function buildPlayerProfile(games: GameRecord[], opts: ProfileOptions = {
     planFocus: (opts.planFocus ?? []).slice(0, 3),
     conversion: reliable && ins.conversion.winningGames > 0 ? { winningGames: ins.conversion.winningGames, converted: ins.conversion.converted } : null,
     windowGames: ins.windowGames,
+    patterns,
     byTimeControl: byTimeControl.length >= 2 ? byTimeControl : [],
     timeControlNote,
   };
@@ -260,6 +271,10 @@ export function formatPlayerProfile(p: PlayerProfile): string {
     );
   } else if (p.reliable) {
     L.push("Mistake types: not enough games yet to name a recurring pattern.");
+  }
+
+  if (p.patterns.length) {
+    L.push("Patterns: " + p.patterns.map((x) => `${x.title.charAt(0).toLowerCase()}${x.title.slice(1)} (${x.lift.toFixed(1)}x average, ${x.games} games${x.trend ? `, ${x.trend}` : ""})`).join("; ") + ".");
   }
 
   const ph = Object.entries(p.phaseAccuracy);
