@@ -4,6 +4,7 @@
  * stores it in sessionStorage. Grading, drill scheduling and the plan are not touched here.
  */
 import { loadCoachingPrefs } from "./coachingPrefs";
+import { MAX_SESSION_REPERTOIRE } from "./repertoireDrills";
 
 export const MIN_PER_DRILL = 1.5;
 export const DEFAULT_DAY_MINUTES = 60;
@@ -53,6 +54,8 @@ export interface TodayState {
   day: string;
   startedAt: number;
   drillIds: string[];
+  /** Optional step: due repertoire drill ids (`rep:` ids), up to MAX_SESSION_REPERTOIRE. Absent on older saves. */
+  repIds?: string[];
   tasks: TodayTask[];
   stepIndex: number;
   doneTasks: string[];
@@ -63,6 +66,7 @@ export interface TodayState {
 
 export type TodayStep =
   | { kind: "drills"; id: "drills" }
+  | { kind: "repertoire"; id: "repertoire" }
   | { kind: "task"; id: string; task: TodayTask }
   | { kind: "summary"; id: "summary" };
 
@@ -75,6 +79,8 @@ export interface BuildInput {
   now: number;
   /** Due drill ids, best first (already hidden-aware). */
   dueIds: readonly string[];
+  /** Due repertoire drill ids, best first; empty/absent = no repertoire step. */
+  repDueIds?: readonly string[];
   /** Plan tasks scheduled for today. */
   tasks: readonly (TodayTask & { done?: boolean })[];
   minutes?: number;
@@ -89,6 +95,7 @@ export function buildSession(input: BuildInput): TodayState {
     day: dayKey(input.now),
     startedAt: input.now,
     drillIds: input.dueIds.slice(0, cap),
+    ...(input.repDueIds?.length ? { repIds: input.repDueIds.slice(0, MAX_SESSION_REPERTOIRE) } : {}),
     tasks,
     stepIndex: 0,
     doneTasks: [],
@@ -100,6 +107,7 @@ export function buildSession(input: BuildInput): TodayState {
 export function stepsOf(s: TodayState): TodayStep[] {
   const steps: TodayStep[] = [];
   if (s.drillIds.length) steps.push({ kind: "drills", id: "drills" });
+  if (s.repIds?.length) steps.push({ kind: "repertoire", id: "repertoire" });
   for (const task of s.tasks) steps.push({ kind: "task", id: task.id, task });
   steps.push({ kind: "summary", id: "summary" });
   return steps;
@@ -134,7 +142,7 @@ export function completeTask(s: TodayState, taskId: string): TodayState {
 
 /** Record the result of a session drill: the first result sticks, `solved` can turn true later. Other drills are ignored. */
 export function recordDrill(s: TodayState, drillId: string, r: { correct: boolean; solved: boolean }): TodayState {
-  if (!s.drillIds.includes(drillId)) return s;
+  if (!s.drillIds.includes(drillId) && !s.repIds?.includes(drillId)) return s;
   const prev = s.attempts[drillId];
   const next: TodayAttempt = { correct: prev ? prev.correct : r.correct, solved: (prev?.solved ?? false) || r.solved };
   if (prev && prev.correct === next.correct && prev.solved === next.solved) return s;
@@ -142,12 +150,13 @@ export function recordDrill(s: TodayState, drillId: string, r: { correct: boolea
 }
 
 export const drillsLeft = (s: TodayState): number => s.drillIds.filter((id) => !s.attempts[id]).length;
+export const repertoireLeft = (s: TodayState): number => (s.repIds ?? []).filter((id) => !s.attempts[id]).length;
 
 /** "Today: step 2 of 5 · 8 drills left". */
 export function progressLabel(s: TodayState): string {
   const steps = stepsOf(s);
   const i = Math.min(Math.max(s.stepIndex, 0), steps.length - 1);
-  const left = drillsLeft(s);
+  const left = steps[i].kind === "repertoire" ? repertoireLeft(s) : drillsLeft(s);
   return `Today: step ${i + 1} of ${steps.length}${left ? ` · ${left} ${left === 1 ? "drill" : "drills"} left` : ""}`;
 }
 
@@ -245,6 +254,7 @@ export function parseToday(raw: string | null | undefined, now: number): TodaySt
       day: o.day as string,
       startedAt: typeof o.startedAt === "number" && Number.isFinite(o.startedAt) ? o.startedAt : now,
       drillIds: ids(o.drillIds),
+      ...(ids(o.repIds).length ? { repIds: ids(o.repIds).filter((x) => x.startsWith("rep:")).slice(0, MAX_SESSION_REPERTOIRE) } : {}),
       tasks,
       stepIndex: 0,
       doneTasks: ids(o.doneTasks).filter((id) => tasks.some((t) => t.id === id)),

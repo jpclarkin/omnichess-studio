@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { CalendarCheck, ExternalLink } from "lucide-react";
 import { practiceLog } from "../../services/practiceLog";
-import { currentStep, drillsLeft, practiceDays, practiceStreak, progressLabel, summarize, type TodayState, type TodayTask } from "../../services/todaySession";
+import { currentStep, drillsLeft, repertoireLeft, practiceDays, practiceStreak, progressLabel, summarize, type TodayState, type TodayTask } from "../../services/todaySession";
 import { plural } from "../../services/plural";
 
 interface Props {
@@ -52,13 +52,13 @@ export function TodayBanner({ state, tomorrowDue, onNext, onSkip, onEnd, onClose
     );
   }
 
-  const left = drillsLeft(state);
+  const left = step.kind === "repertoire" ? repertoireLeft(state) : drillsLeft(state);
   return (
     <section role="region" aria-label="Today's session" className={frame}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className="text-sm font-semibold text-white" aria-live="polite">{progressLabel(state)}</span>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          {step.kind === "drills" ? (
+          {step.kind === "drills" || step.kind === "repertoire" ? (
             <>
               <button type="button" onClick={onNext} disabled={left > 0} title={left > 0 ? "Finish or skip the drills first" : undefined} className={PRIMARY}>Next</button>
               <button type="button" onClick={onSkip} className={BTN}>Skip</button>
@@ -72,7 +72,9 @@ export function TodayBanner({ state, tomorrowDue, onNext, onSkip, onEnd, onClose
           <button type="button" onClick={onEnd} className={BTN}>End</button>
         </div>
       </div>
-      {step.kind === "drills" ? (
+      {step.kind === "repertoire" ? (
+        <p className="text-xs text-slate-400">Play your repertoire move from memory below. {left === 0 ? "All done here: press Next." : `${plural(left, "drill")} left.`}</p>
+      ) : step.kind === "drills" ? (
         <p className="text-xs text-slate-400">Solve today's due drills below. {left === 0 ? "All done here: press Next." : `${plural(left, "drill")} left.`}</p>
       ) : (
         <div className="flex flex-col gap-1.5 items-start">
