@@ -147,7 +147,7 @@ describe("text", () => {
     expect(patternTitle({ piece: "R", capture: "capture", time: "low" })).toBe("Rook captures when low on time");
     expect(patternTitle({ opening: "b|Sicilian Defense" })).toBe("Moves as Black in the Sicilian Defense");
     const t = patternExplanation({ title: "Rook moves in the endgame", rate: 0.18, baselineRate: 0.07, lift: 2.6, costPct: 140, games: 9 });
-    expect(t).toBe("Rook moves in the endgame: 18% of these moves are mistakes versus 7% overall (2.6x), costing you 140 win-chance points over 9 games.");
+    expect(t).toBe("Rook moves in the endgame: 18% of these moves are mistakes versus 7% overall (2.6x), costing you about 1.4 games' worth of win chances over 9 games.");
   });
   it("grades reliability", () => {
     expect(reliabilityOf(25, 4, 3)).toBe("low");
@@ -185,9 +185,9 @@ describe("plain-words trend and cost", () => {
   it("states the rates and the span for a known trend", () => {
     const t = trendOf(100, 20, 100, 30, 15);
     expect(t.status).toBe("improving");
-    expect(trendLabel(t)).toBe("Improving: mistake rate down from 30% to 20% over your last 15 games");
-    expect(trendLabel(trendOf(100, 40, 100, 30, 12))).toBe("Getting worse: mistake rate up from 30% to 40% over your last 12 games");
-    expect(trendLabel(trendOf(40, 5, 40, 0, 8))).toBe("New lately: mistake rate was 0% before, now 13% over your last 8 games");
+    expect(trendLabel(t)).toBe("Improving: mistake rate down from 30% to 20% over your last 15 games with this pattern");
+    expect(trendLabel(trendOf(100, 40, 100, 30, 12))).toBe("Getting worse: mistake rate up from 30% to 40% over your last 12 games with this pattern");
+    expect(trendLabel(trendOf(40, 5, 40, 0, 8))).toBe("New lately: mistake rate was 0% before, now 13% over your last 8 games with this pattern");
   });
 
   it("has no label when unknown, plain Steady, and never mentions points", () => {

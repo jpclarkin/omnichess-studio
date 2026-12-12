@@ -9,7 +9,7 @@ import { scoreToCp } from "../engine/grading";
 import { LESSONS } from "../data/lessons";
 import { resourcesFor, type Resource } from "../data/resources";
 import { loadResourceHistory, priorPicks, recordPick, recordedPick, saveResourceHistory, type ResourceHistoryEntry } from "./resourceHistory";
-import type { Pattern } from "./patterns";
+import { trendLabel, type Pattern } from "./patterns";
 import { isSpecificPattern, nearestStaticFocus, type PatternFocusId, type StaticFocusId } from "./patternFocus";
 import { goalTitle, type GoalClass, type TimeControlGoal } from "./timeControlGoal";
 
@@ -126,6 +126,25 @@ export function patternFocusAreas(patterns: readonly Pattern[], windowGames: num
         },
       };
     });
+}
+
+export interface PatternPriorityNote {
+  id: string;
+  title: string;
+  /** The trend chip text, as on the Patterns card. */
+  trend: string;
+}
+
+/** Plan priorities that are patterns (ids start "pattern:"), in plan order, with their trend words. They have no row of their own in Progress. */
+export function patternPriorityNotes(focus: readonly FocusArea[] | undefined, ids: readonly string[]): PatternPriorityNote[] {
+  const out: PatternPriorityNote[] = [];
+  for (const id of ids) {
+    if (!id.startsWith("pattern:")) continue;
+    const f = focus?.find((x) => x.id === id);
+    if (!f?.pattern) continue;
+    out.push({ id, title: f.title, trend: trendLabel({ status: f.pattern.trend, changePp: null }) ?? "no trend yet" });
+  }
+  return out;
 }
 
 export function rankFocusAreas(ins: Insights, patterns: readonly Pattern[] = []): FocusArea[] {
