@@ -10,7 +10,9 @@
 
 export interface DrillAttemptPayload { drillId: string; correct: boolean; firstTry: boolean; hintsUsed: number; ms: number; revealed: boolean; /** Set for repertoire drills (ids start `rep:`). */ source?: "repertoire" }
 export interface TaskDonePayload { taskId: string; done: boolean; weekKey: string; kind: string; focusId: string }
-export interface BotGamePayload { botId: string; elo?: number; result: "win" | "loss" | "draw"; plies: number; timeControl: string; source?: "play_it_out"; startFen?: string; drillId?: string }
+export interface BotGamePayload { botId: string; elo?: number; result: "win" | "loss" | "draw"; plies: number; timeControl: string; source?: "play_it_out"; startFen?: string; drillId?: string;
+  /** The user ended an endgame practice game by claiming a tablebase-proven win/draw (not played out to the end). */
+  claimed?: true }
 export interface PuzzleAttemptPayload { puzzleId: string; correct: boolean; hintsUsed: number; ms: number; theme: string; rating: number }
 export interface EngineMatchPayload { matched: boolean; strict: boolean; goal: number; streak: number; source: "game" | "puzzle" | "opening"; phase: "opening" | "middlegame" | "endgame"; ms: number; /** 1-based position in the Engine match sequence. */ seqIndex?: number; /** Side to move for this guess. */ side?: "w" | "b"; /** "calc": one submitted Calculate-the-line round (one event per line). */ mode?: "calc"; /** Calculate the line: plies entered. */ len?: number; /** Calculate the line: unbroken run of matched plies from ply 1. */ run?: number }
 export interface EvalGuessPayload {
@@ -98,6 +100,7 @@ export function shapePayload<K extends PracticeKind>(kind: K, raw: PracticePaylo
       if (!botId || !result) return null;
       const body: BotGamePayload = { botId, result, plies: count(p.plies, 1000), timeControl: text(p.timeControl, 40) };
       if (typeof p.elo === "number" && Number.isFinite(p.elo)) body.elo = count(p.elo, 4000);
+      if (p.claimed === true) body.claimed = true;
       if (p.source === "play_it_out") {
         body.source = "play_it_out";
         const startFen = text(p.startFen, 16);

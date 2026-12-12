@@ -1,7 +1,7 @@
 import React, { useMemo } from "react";
 import type { Chess } from "chess.js";
 import { ChessPiece } from "./ChessPiece";
-import { summarizeMaterial, type CapturablePiece } from "../engine/material";
+import { startFenOf, summarizeMaterial, type CapturablePiece } from "../engine/material";
 
 interface MaterialBarProps {
   /** The position to summarize: the viewed game (Review ply) or the live game. */
@@ -13,7 +13,8 @@ interface MaterialBarProps {
 /** Pieces each side has captured (derived from the position) and the material lead, if any. */
 export const MaterialBar: React.FC<MaterialBarProps> = ({ game, isFlipped = false, className = "" }) => {
   const fen = game.fen();
-  const { capturedByWhite, capturedByBlack, diff } = useMemo(() => summarizeMaterial(fen), [fen]);
+  const startFen = startFenOf(game);
+  const { capturedByWhite, capturedByBlack, diff } = useMemo(() => summarizeMaterial(fen, startFen), [fen, startFen]);
 
   const side = (label: string, captured: CapturablePiece[], capturedColor: "w" | "b", lead: number) => (
     <div

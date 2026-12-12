@@ -28,3 +28,6 @@ public/stockfish/
 
 # Agent worktrees (see AGENTS.md)
 .claude/worktrees/
+
+# Cached tablebase answers (scripts/validate-endgames.mjs)
+scripts/.cache/

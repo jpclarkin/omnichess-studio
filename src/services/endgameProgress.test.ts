@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyEndgameResult, betterResult, goalAchieved, parseEndgameProgress } from "./endgameProgress";
-import { buildPlayPosition, endgameDoneCount, endgameStatus, endgameSummaryTitle, groupByCategory } from "./endgameSetView";
+import { buildPlayPosition, endgameDoneCount, endgameStatus, endgameSummaryTitle, groupByCategory, parseOpenFlag, parseVariantSeeds, shownKeyMoves } from "./endgameSetView";
+import { makeVariant, symmetryVariants } from "./endgameVariants";
 import { ENDGAMES } from "../data/endgames";
 
 describe("endgame progress", () => {
@@ -50,7 +51,36 @@ describe("endgame UI helpers", () => {
   });
   it("builds the play payload", () => {
     const e = ENDGAMES[0];
-    expect(buildPlayPosition(e)).toEqual({ fen: e.fen, userColor: e.userColor, label: e.title, source: "endgame_set", returnTo: "endgames", endgameId: e.id });
-    expect(buildPlayPosition(e, 1500).botElo).toBe(1500);
+    const p = buildPlayPosition(e, undefined, 1);
+    expect(p).toMatchObject({ source: "endgame_set", returnTo: "endgames", endgameId: e.id });
+    expect(p.label.startsWith(e.title)).toBe(true);
+    expect(buildPlayPosition(e, 1500, 1).botElo).toBe(1500);
+  });
+  it("keeps the parent id for every variant and names the variant in the label", () => {
+    const e = ENDGAMES.find((x) => x.id === "lucena")!;
+    const labels = new Set<string>();
+    for (let seed = 1; seed < 60; seed++) {
+      const p = buildPlayPosition(e, undefined, seed);
+      expect(p.endgameId).toBe("lucena");
+      labels.add(p.label);
+    }
+    expect(labels.size).toBeGreaterThan(1);
+  });
+  it("shows transformed key moves for a variant and a note for a random placement", () => {
+    const e = ENDGAMES.find((x) => x.id === "sq-win")!;
+    expect(shownKeyMoves(e, null).moves).toEqual(e.keyMoves);
+    const mirrored = symmetryVariants(e).find((v) => v.kind === "mirrored")!;
+    expect(shownKeyMoves(e, mirrored).moves).toEqual(["h5", "h6", "h7", "h8=Q"]);
+    const random = ENDGAMES.find((x) => x.random)!;
+    const v = makeVariant(random, 3);
+    expect(shownKeyMoves(random, v).moves).toEqual([]);
+    expect(shownKeyMoves(random, v).note).toMatch(/random/i);
+  });
+  it("parses the session card state defensively", () => {
+    expect(parseOpenFlag("1")).toBe(true);
+    expect(parseOpenFlag("0")).toBe(false);
+    expect(parseOpenFlag(null)).toBeNull();
+    expect(parseVariantSeeds('{"a":5,"b":"x"}')).toEqual({ a: 5 });
+    expect(parseVariantSeeds("nope")).toEqual({});
   });
 });

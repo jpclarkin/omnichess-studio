@@ -259,6 +259,12 @@ export interface PositionGameInfo {
   returnTo: ReturnTo | null;
 }
 
+/** Label of the bar's Back button: where the position game came from. */
+export function backToSourceLabel(info: Pick<PositionGameInfo, "source"> & { returnTo: ReturnTo | null }): string {
+  if (info.returnTo?.kind === "review") return "Back to review";
+  return info.source === "endgame_set" ? "Back to endgames" : "Back to drill";
+}
+
 /** Small stable hash (FNV-1a, hex) so the log names the start position without storing a FEN. */
 export function hashFen(fen: string): string {
   let h = 0x811c9dc5;

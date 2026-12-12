@@ -51,9 +51,13 @@ import { setConfirmContext } from "./services/confirmSchedule";
 import { storedGameBanner, storedResultLine, reviewSideLabel, type PlayersByColor } from "./services/gameLabels";
 import { flagMessage, chargeElapsed, recordMoveClocks, restoreClocksAfterTakeback, type ClockSnapshots } from "./services/clock";
 import { BOT_PROFILES, TIME_CONTROLS } from "./data/bots";
-import { botForLevel, buildPositionGame, latestRatingsByClass, pickPlayItOutElo, positionGamePayload, resolvePlayItOutBot, saveReturnTo, setPlayItOutHandler, type PlayItOutRequest, type PositionGameInfo } from "./services/playItOut";
+import { backToSourceLabel, botForLevel, buildPositionGame, latestRatingsByClass, pickPlayItOutElo, positionGamePayload, resolvePlayItOutBot, saveReturnTo, setPlayItOutHandler, type PlayItOutRequest, type PositionGameInfo } from "./services/playItOut";
 import { loadCoachingPrefs } from "./services/coachingPrefs";
 import { recordEndgameResult } from "./services/endgameProgress";
+import { ENDGAMES } from "./data/endgames";
+import { claimOffer } from "./services/endgameClaim";
+import { queryTablebase } from "./services/tablebaseService";
+import { writeEndgamesOpen } from "./services/endgameSetView";
 import type { EndgamePlayPosition } from "./components/improve/EndgameSet";
 import { statusText } from "./services/statusText";
 import type { GameMode, BoardTheme, BotProfile, TimeControl, GameAnalysisReport, AnalyzedMove } from "./types/chess";
@@ -144,6 +148,9 @@ export function App() {
   const [gameSetUp, setGameSetUp] = useState(false);
   /** Set while the board holds a "Play it out" game; cleared by any new game. Feeds Back to drill and the practice log. */
   const [positionGame, setPositionGame] = useState<PositionGameInfo | null>(null);
+  // Endgame practice: "Claim the win/draw" offer (tablebase-backed) and what the user claimed, if anything.
+  const [claimable, setClaimable] = useState<"win" | "draw" | null>(null);
+  const claimedRef = useRef<"win" | "draw" | null>(null);
   const viewGame = inReview && reviewView ? reviewView.game : game;
   const viewLastMove = inReview && reviewView ? reviewView.lastMove : lastMove;
   const viewStatus = statusText(viewGame);
@@ -612,6 +619,7 @@ export function App() {
   useEffect(() => {
     if (!gameOverReason) {
       loggedBotGameRef.current = null;
+      claimedRef.current = null;
       return;
     }
     if (liveMode !== "vs-computer" || mode === "pass-play" || storedGameId || gameOverReason === "Loaded game" || !moves.length) return;
@@ -619,7 +627,8 @@ export function App() {
     loggedBotGameRef.current = gameOverReason;
     const white = /white wins/i.test(gameOverReason);
     const black = /black wins/i.test(gameOverReason);
-    const result = !white && !black ? "draw" : (white ? "w" : "b") === playerColor ? "win" : "loss";
+    const claimed = claimedRef.current;
+    const result = claimed ? (claimed === "win" ? "win" : "draw") : !white && !black ? "draw" : (white ? "w" : "b") === playerColor ? "win" : "loss";
     logPractice(
       "bot_game",
       positionGamePayload(
@@ -629,6 +638,7 @@ export function App() {
           result,
           plies: moves.length,
           timeControl: timeControl.category === "unlimited" ? "unlimited" : `${timeControl.minutes}+${timeControl.increment}`,
+          ...(claimed ? { claimed: true as const } : {}),
         },
         positionGame,
       ),
@@ -638,6 +648,36 @@ export function App() {
     // Only the game ending matters here, not later changes to the move list or settings.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameOverReason]);
+
+  // Endgame practice: offer "Claim the win/draw" when the Lichess tablebase proves it (never before the user has moved,
+  // see endgameClaim.ts). Only positions are sent, only with <= 7 pieces; offline there is simply no button.
+  const endgameGoal = positionGame?.endgameId ? ENDGAMES.find((e) => e.id === positionGame.endgameId)?.goal ?? null : null;
+  const claimFen = game.fen();
+  const claimMoves = moves.length;
+  useEffect(() => {
+    setClaimable(null);
+    if (!endgameGoal || !positionGame || gameOverReason || mode !== "vs-computer" || claimMoves === 0) return;
+    let cancelled = false;
+    void queryTablebase(claimFen).then((tb) => {
+      if (cancelled || !tb) return;
+      const userMoves = game.history({ verbose: true }).filter((m) => m.color === playerColor).length;
+      setClaimable(
+        claimOffer({ goal: endgameGoal, user: playerColor, startFen: positionGame.fen, fen: claimFen, userMoves, gameOver: false, tablebase: { category: tb.category, dtm: tb.dtm } }),
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+    // The position (and the game ending) is what matters; `game` is read inside only for the move count.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [claimFen, claimMoves, endgameGoal, gameOverReason, mode]);
+
+  const handleClaim = () => {
+    if (!claimable) return;
+    claimedRef.current = claimable;
+    setGameOverReason(claimable === "win" ? "Claimed win: the tablebase confirms this position is won for you." : "Claimed draw: the tablebase confirms this position is a dead draw.");
+    soundManager.playSuccess();
+  };
 
   // Start an untimed engine game from a FEN, the user on `userColor`. Retry and "Play it out" both use it.
   // The game starts from the FEN with empty history (so no move list for the coach or Review replay);
@@ -660,6 +700,8 @@ export function App() {
     setGameSetUp(true);
     setEvalMate(null);
     setGameOverReason(null);
+    claimedRef.current = null;
+    setClaimable(null);
     setLastMove(null);
     setPlayerColor(built.playerColor);
     setIsFlipped(built.isFlipped);
@@ -714,6 +756,7 @@ export function App() {
     if (!rt) return;
     const go = () => {
       saveReturnTo(rt);
+      if (positionGame?.source === "endgame_set") writeEndgamesOpen(true);
       if (rt.kind === "review") void handleOpenStoredGame(rt.gameId, rt.ply);
       else selectTab("training");
     };
@@ -914,7 +957,12 @@ export function App() {
             <span className="flex-1">{positionGame.label}: playing on from your position vs {bot.engine.elo ? `Stockfish about ${bot.engine.elo}` : bot.name}.</span>
             {positionGame.returnTo && (
               <button onClick={handleBackToSource} className={`px-2.5 py-1 rounded-lg border cursor-pointer ${gameOverReason ? "bg-emerald-700 border-emerald-500 text-white font-semibold" : "bg-[#212634] border-[#30384c] text-slate-200"}`}>
-                {positionGame.returnTo.kind === "review" ? "Back to review" : "Back to drill"}
+                {backToSourceLabel(positionGame)}
+              </button>
+            )}
+            {claimable && !gameOverReason && (
+              <button onClick={handleClaim} className="px-2.5 py-1 rounded-lg border cursor-pointer bg-emerald-700 border-emerald-500 text-white font-semibold">
+                {claimable === "win" ? "Claim the win" : "Claim the draw"}
               </button>
             )}
           </div>
