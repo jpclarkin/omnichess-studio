@@ -53,13 +53,13 @@ const RAW: Raw[] = [
     id: "yt-cramling-stop-blundering", focus: ["hung_material"],
     title: "The SECRET To Stop Blundering Your Pieces In Chess", source: "Anna Cramling (YouTube)", kind: "video",
     url: "https://www.youtube.com/watch?v=7vt5Lt5VUH4", level: "beginner", free: true, verified: "fetched",
-    note: "A simple routine for checking piece safety before you move.",
+    note: "A well-known streamer and WIM on how to stop giving pieces away.",
   },
   {
     id: "yt-tricksofchess-blundering-1-move", focus: ["hung_material"],
     title: "How to Stop Blundering Pieces in 1 Move", source: "FM Viktor Neustroev, Tricks of Chess (YouTube)", kind: "video",
     url: "https://www.youtube.com/watch?v=KleMRYti7rM", level: "beginner", free: true, verified: "fetched",
-    note: "A short, practical blunder-check habit from a titled coach.",
+    note: "A short lesson from a FIDE Master on avoiding one-move piece blunders.",
   },
   {
     id: "chesscom-stop-blundering-5-things", focus: ["hung_material"],
@@ -79,7 +79,7 @@ const RAW: Raw[] = [
     id: "yt-stlcc-tactical-challenge-15", focus: ["missed_tactic"],
     title: "Tactical Challenge #15 with Jonathan Schrantz", source: "Saint Louis Chess Club (YouTube)", kind: "video",
     url: "https://www.youtube.com/watch?v=PQ3Fx_Zm-48", level: "intermediate", free: true, verified: "fetched",
-    note: "Find the winning idea first, then compare with a grandmaster's search.",
+    note: "A tactics exercise session from the Saint Louis Chess Club: try to find the win before the reveal.",
   },
   {
     id: "yt-kingsford-tactic-howtos", focus: ["missed_tactic"],
@@ -111,7 +111,7 @@ const RAW: Raw[] = [
     id: "yt-zenchess-how-to-checkmate", focus: ["mates"],
     title: "How to CHECKMATE in Chess!", source: "Zen Chess (YouTube)", kind: "video",
     url: "https://www.youtube.com/watch?v=j6cepBjWwhM", level: "beginner", free: true, verified: "fetched",
-    note: "Walks through how to build a mating attack, not just patterns.",
+    note: "A beginner-friendly introduction to delivering checkmate.",
   },
   {
     id: "wiki-checkmate-pattern", focus: ["mates"],
@@ -155,7 +155,7 @@ const RAW: Raw[] = [
     id: "book-chernev-logical-chess", focus: ["opening", "positional"],
     title: "Logical Chess: Move by Move", source: "Irving Chernev (book)", kind: "book",
     url: "https://openlibrary.org/works/OL16043919W", level: "beginner", free: false, verified: "fetched",
-    note: "Explains the reason for every move in complete games; link is a library catalogue record.",
+    note: "Annotated complete games with the reasoning for each move; link is a library catalogue record.",
   },
 
   // ---- endgame ----
@@ -169,13 +169,13 @@ const RAW: Raw[] = [
     id: "yt-stlcc-king-pawn-endgames", focus: ["endgame"],
     title: "King and Pawn Endgames - GM Ben Finegold", source: "Saint Louis Chess Club (YouTube)", kind: "video",
     url: "https://www.youtube.com/watch?v=UnrMMktlpJo", level: "intermediate", free: true, verified: "fetched",
-    note: "The foundation: opposition, key squares and pawn races.",
+    note: "A grandmaster lecture on king and pawn endings, the base of endgame knowledge.",
   },
   {
     id: "yt-stlcc-rook-endgames", focus: ["endgame"],
     title: "Rook Endgames You Should Know | Beginner Breakdown", source: "Saint Louis Chess Club (YouTube)", kind: "video",
     url: "https://www.youtube.com/watch?v=1VHJ8EU2eeE", level: "intermediate", free: true, verified: "fetched",
-    note: "Rook endings are the most common; learn the standard positions first.",
+    note: "A beginner-level look at the rook endings worth knowing.",
   },
   {
     id: "wiki-lucena", focus: ["endgame"],
@@ -245,31 +245,31 @@ const RAW: Raw[] = [
     id: "yt-gothamchess-time-management", focus: ["time_trouble"],
     title: "Time Management In Chess", source: "GothamChess (YouTube)", kind: "video",
     url: "https://www.youtube.com/watch?v=d_K8Xe3obMM", level: "beginner", free: true, verified: "fetched",
-    note: "Where to spend and where to save time over a whole game.",
+    note: "An International Master on managing your time in a game.",
   },
   {
     id: "yt-heisman-time-management", focus: ["time_trouble"],
     title: "Chess Time Management - A very underrated skill!", source: "NM Dan Heisman, Chess Thinking (YouTube)", kind: "video",
     url: "https://www.youtube.com/watch?v=_Beq9psiwSg", level: "intermediate", free: true, verified: "fetched",
-    note: "A long-time coach on why time use is a skill you can train.",
+    note: "A long-time coach on time management as a trainable skill.",
   },
   {
     id: "yt-hangingpawns-manage-time", focus: ["time_trouble"],
     title: "How to Manage Time During a Chess Game", source: "Hanging Pawns (YouTube)", kind: "video",
     url: "https://www.youtube.com/watch?v=FtIg8Ts1LL0", level: "intermediate", free: true, verified: "fetched",
-    note: "Practical pacing guidance for classical and rapid games.",
+    note: "A lesson on managing your clock during a game.",
   },
   {
     id: "lichess-blog-20-time-trouble-tips", focus: ["time_trouble"],
     title: "#1: In Search of Lost Time: 20 Time Trouble Tips", source: "datajunkie, Lichess community blog", kind: "article",
     url: "https://lichess.org/@/datajunkie/blog/1-in-search-of-lost-time-20-time-trouble-tips/Xex0dBlc", level: "intermediate", free: true, verified: "search",
-    note: "Community-written; concrete ideas such as logging your clock and budgeting the first moves.",
+    note: "Community-written (not official Lichess advice); tips on avoiding and handling time trouble.",
   },
   {
     id: "wiki-time-trouble", focus: ["time_trouble"],
     title: "Time trouble", source: "Wikipedia", kind: "article",
     url: "https://en.wikipedia.org/wiki/Time_trouble", level: "beginner", free: true, verified: "fetched",
-    note: "Short background on zeitnot and why errors cluster near the time control.",
+    note: "Short background on time trouble (zeitnot) in chess.",
   },
 
   // ---- conversion ----
@@ -277,13 +277,13 @@ const RAW: Raw[] = [
     id: "yt-naroditsky-converting-winning", focus: ["conversion"],
     title: "Converting Winning Positions | Sicilian Defense | The Sensei Speedrun | GM Naroditsky", source: "Daniel Naroditsky (YouTube)", kind: "video",
     url: "https://www.youtube.com/watch?v=oUhyUlyh1Fs", level: "intermediate", free: true, verified: "fetched",
-    note: "A grandmaster explains, move by move, how he turns an edge into a win.",
+    note: "A grandmaster plays and explains how to convert a winning position.",
   },
   {
     id: "yt-kestony-won-game", focus: ["conversion"],
     title: "How To Win a Won Chess Game - Vital Advantage Conversion Strategies and Techniques", source: "Coach Kestony (YouTube)", kind: "video",
     url: "https://www.youtube.com/watch?v=BVYZh6LZTd8", level: "beginner", free: true, verified: "fetched",
-    note: "Simple rules for simplifying and not giving counterplay when ahead.",
+    note: "A coach lesson on strategies and techniques for converting an advantage.",
   },
   {
     id: "book-dvoretsky-technique", focus: ["conversion"],
@@ -294,8 +294,8 @@ const RAW: Raw[] = [
   {
     id: "book-capablanca-fundamentals", focus: ["conversion", "endgame"],
     title: "Chess Fundamentals", source: "José Raúl Capablanca (book)", kind: "book",
-    url: "https://openlibrary.org/works/OL4467962W", level: "beginner", free: true, verified: "fetched",
-    note: "Clear writing on simplifying into won endings; public-domain, so free to read online through the catalogue.",
+    url: "https://openlibrary.org/works/OL4467962W", level: "beginner", free: false, verified: "fetched",
+    note: "A classic, clearly written primer covering opening, middlegame and endgame; link is a library catalogue record.",
   },
 ];
 
