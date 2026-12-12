@@ -145,12 +145,15 @@ export function DrillTrainer({ drill, progress, theme, onNext, onProgress, onOpe
             From your game vs {drill.opponent} ({fmtDate(drill.endTime)}), move {drill.moveNumber}
             {drill.timeTrouble ? " · you were low on time" : ""}.
           </p>
-          {progress && (
+          {progress && progress.attempts === 0 && (
+            <p className="text-[11px] text-slate-500 mt-1">Not tried yet</p>
+          )}
+          {progress && progress.attempts > 0 && (
             <p
               className="text-[11px] text-slate-500 mt-1"
               title="Each visit to this position is scored once, on your first result. Retrying within the same visit doesn't add to these counts or change the review date."
             >
-              First-try record: {plural(progress.attempts, "visit")}, {progress.solved} solved · Next review: {formatNextReview(progress.dueAt, shownAt)}
+              First-try record: {plural(progress.attempts, "visit")}, {progress.solved} solved · Next review: {formatNextReview(progress.dueAt, shownAt, true)}
               {tries > 1 ? ` · This visit: ${tries} tries` : ""}
             </p>
           )}

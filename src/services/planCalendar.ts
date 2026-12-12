@@ -172,3 +172,8 @@ export function resolveTaskGameId(
   if (taskGameId && existing.has(taskGameId)) return taskGameId;
   return candidates.find((id): id is string => !!id && existing.has(id)) ?? null;
 }
+
+/** Accessible name "Verb: title" without doubling the verb when the title already starts with it ("Read: Read: ..."). */
+export function taskLabel(verb: string, title: string): string {
+  return title.toLowerCase().startsWith(`${verb.toLowerCase()}:`) ? title : `${verb}: ${title}`;
+}
