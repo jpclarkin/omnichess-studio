@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import { aiCoachService, HINT_PROMPTS } from "./aiCoachService";
+import { buildCoachSkill, COACH_SKILL_VERSION, UNANSWERED_RULE } from "./coachSkill";
+import { coachBoards, selectCoachContext, type CoachContext } from "./coachContext";
+
+const FEN = "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3";
+const board = (source: CoachContext["source"], answered?: boolean): CoachContext => ({
+  tab: source === "puzzle" ? "puzzles" : "training",
+  fen: FEN,
+  movesSan: [],
+  orientation: "w",
+  source,
+  ...(answered === undefined ? {} : { answered }),
+});
+
+describe("coach prompts for puzzles and drills", () => {
+  for (const source of ["drill", "puzzle"] as const) {
+    it(`${source}: only hint prompts before it is answered, none that give the answer away`, () => {
+      const p = aiCoachService.getSuggestedPrompts({ board: board(source, false) });
+      expect(p).toEqual([...HINT_PROMPTS]);
+      expect(p.join(" ")).not.toMatch(/should (White|Black) play/);
+    });
+    it(`${source}: the usual prompts plus 'Why was my move wrong?' after`, () => {
+      const p = aiCoachService.getSuggestedPrompts({ board: board(source, true) });
+      expect(p[0]).toBe("What should White play here and why?");
+      expect(p).toContain("Why was my move wrong?");
+      expect(p.length).toBeLessThanOrEqual(4);
+    });
+  }
+  it("other sources are unchanged (answered absent)", () => {
+    const p = aiCoachService.getSuggestedPrompts({ board: board("opening-explorer") });
+    expect(p[0]).toBe("What should White play here and why?");
+    expect(p).not.toContain("Why was my move wrong?");
+  });
+});
+
+describe("coach skill for unanswered boards", () => {
+  it("adds the no-spoiler rule only for an unanswered drill or puzzle", () => {
+    expect(COACH_SKILL_VERSION).toBe(10);
+    for (const mode of ["drill", "puzzle"] as const) {
+      expect(buildCoachSkill({ mode, hasGameSummary: false, hasProfile: false, answered: false })).toContain("Do not reveal the best move or line; give hints only unless the student says they have given up");
+      expect(buildCoachSkill({ mode, hasGameSummary: false, hasProfile: false, answered: true })).not.toContain(UNANSWERED_RULE);
+      expect(buildCoachSkill({ mode, hasGameSummary: false, hasProfile: false })).not.toContain(UNANSWERED_RULE);
+    }
+    expect(buildCoachSkill({ mode: "opening-explorer", hasGameSummary: false, hasProfile: false, answered: false })).not.toContain(UNANSWERED_RULE);
+    expect(buildCoachSkill({ mode: "puzzle", hasGameSummary: false, hasProfile: false })).toContain("Hint in steps");
+    expect(buildCoachSkill({ mode: "drill", hasGameSummary: false, hasProfile: false })).toContain("Hint in steps");
+  });
+});
+
+describe("published board carries answered", () => {
+  it("passes answered through for drills", () => {
+    const off = coachBoards.publish("training", { fen: FEN, movesSan: [], orientation: "w", answered: false });
+    const ctx = selectCoachContext("training", { live: { fen: FEN, movesSan: [] }, review: { fen: FEN, movesSan: [] }, isFlipped: false, published: coachBoards.snapshot(), openingFor: () => undefined });
+    expect(ctx?.source).toBe("drill");
+    expect(ctx?.answered).toBe(false);
+    off();
+  });
+});

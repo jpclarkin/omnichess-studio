@@ -170,7 +170,7 @@ function DrillCard({ drill, progress, theme, onAttempt, onNext }: {
   const answered = result !== null || revealed;
 
   const coachFen = drill.fen;
-  useEffect(() => coachBoards.publish("training", { fen: coachFen, movesSan: drill.lineSan, orientation: drill.color }), [coachFen, drill.lineSan, drill.color]);
+  useEffect(() => coachBoards.publish("training", { fen: coachFen, movesSan: drill.lineSan, orientation: drill.color, answered }), [coachFen, drill.lineSan, drill.color, answered]);
 
   const onMove = (mv: { from: string; to: string; promotion?: string }) => {
     if (answered) return;

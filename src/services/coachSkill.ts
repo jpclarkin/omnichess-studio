@@ -5,7 +5,7 @@
  */
 import type { CoachBoardSource } from "./coachContext";
 
-export const COACH_SKILL_VERSION = 9;
+export const COACH_SKILL_VERSION = 10;
 
 export type CoachSkillMode = CoachBoardSource | "none";
 
@@ -19,7 +19,12 @@ export interface CoachSkillInput {
   rating?: number;
   /** Any engine data (analysis lines, graded move, summary) is in the prompt. Default true. */
   hasEngineData?: boolean;
+  /** Puzzle or drill the student has not solved or revealed yet (false). Anything else, or true/absent, is answered. */
+  answered?: boolean;
 }
+
+export const UNANSWERED_RULE =
+  "The student has not solved this yet. Do not reveal the best move or line; give hints only unless the student says they have given up.";
 
 const PERSONA = [
   "You are an experienced, plain-spoken chess coach inside OmniChess Studio.",
@@ -118,7 +123,7 @@ const CONTEXT_NOTES: Partial<Record<CoachSkillMode, string[]>> = {
     "Puzzle context: help the student find the idea without handing over the solution unless they ask. Hint in steps (the theme, then the key piece, then the first move). Name the tactical motif when revealing the answer.",
   ],
   drill: [
-    "Drill context: this position comes from a mistake in the student's own game. Explain what was missed and the pattern to look for next time; keep it short and practical.",
+    "Drill context: this position comes from a mistake in the student's own game. Explain what was missed and the pattern to look for next time; keep it short and practical. Hint in steps (the kind of mistake, then the key piece or idea) before the move itself.",
   ],
   "engine-match": [
     "Engine-match context: the student guessed which move Stockfish would choose, and the round (position before the guess, side to move, the guess with its eval, the engine's top moves with evals and lines) is supplied above. Compare the student's guess with the engine's choice using only those supplied evals and lines; name the side to move correctly and never analyse the other side. If the guess is not among the listed moves, say its eval is given and that no engine line for it is available. Do not assume a position or move that is not supplied. For a calculation round (the student played a whole line for both sides, then submitted), say at which ply the line first left the engine's choice and whether that was the student's own move or the opponent's reply, using only the supplied lines.",
@@ -145,6 +150,7 @@ export function buildCoachSkill(input: CoachSkillInput): string {
   // Training questions come up everywhere except a whole-game review, which has its own structure.
   if ((input.hasProfile || input.mode === "none") && !input.hasGameSummary) out.push(...TRAINING);
   out.push(...(CONTEXT_NOTES[input.mode] ?? []));
+  if ((input.mode === "puzzle" || input.mode === "drill") && input.answered === false) out.push(UNANSWERED_RULE);
   if (input.hasGameSummary) out.push(...GAME_REVIEW_STRUCTURE);
   if (input.hasEngineData !== false) out.push(...MOVE_NOTATION);
   out.push(...SINGLE_MOVE, ...FORMAT);
