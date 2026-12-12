@@ -31,12 +31,24 @@ describe("resources data", () => {
     }
   });
 
-  it("every focus area has at least 3 resources, a video and a non-video", () => {
+  it("every focus area has a deep free pool: 6+ free items, 2+ videos, 2+ non-videos", () => {
     for (const f of FOCUS_IDS) {
-      const list = resourcesFor(f);
-      expect(list.length, f).toBeGreaterThanOrEqual(3);
-      expect(list.some((r) => r.kind === "video"), f).toBe(true);
-      expect(list.some((r) => r.kind !== "video"), f).toBe(true);
+      const free = resourcesFor(f, { freeOnly: true });
+      expect(free.length, f).toBeGreaterThanOrEqual(6);
+      expect(free.filter((r) => r.kind === "video").length, f).toBeGreaterThanOrEqual(2);
+      expect(free.filter((r) => r.kind !== "video").length, f).toBeGreaterThanOrEqual(2);
+      const pickable = free.filter((r) => (r.kind === "video" || r.kind === "article") && r.url);
+      expect(pickable.length, f).toBeGreaterThanOrEqual(6);
+    }
+  });
+
+  it("free flag matches kind: books are never free, every other item has a url", () => {
+    for (const r of RESOURCES) {
+      if (r.kind === "book") expect(r.free, r.id).toBe(false);
+      else {
+        expect(r.free, r.id).toBe(true);
+        expect(r.url, r.id).toBeTruthy();
+      }
     }
   });
 
