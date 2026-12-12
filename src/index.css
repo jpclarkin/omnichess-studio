@@ -10,6 +10,8 @@
     color-scheme: dark;
     /* Largest board that fits the viewport height (minus navbar, banner, status bar, padding) */
     --board-size: min(620px, max(280px, calc(100dvh - 316px)));
+    /* Width the page content has (the docked coach drawer narrows it, see COACH_ROOT_RESERVE). */
+    --page-w: 100vw;
   }
   
   body {
