@@ -1,25 +1,102 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { BusyNoteSlot } from "./BusyNoteSlot";
-import { busyNoteSlot } from "./busyNote";
+import { AccountsBody, type AccountsBodyProps } from "./AccountGames";
+import { deleteTooltip, manageSubtitle } from "./busyNote";
+import type { AccountGroup } from "../../services/accountGames";
 
-describe("busy note slot (no layout shift when a sync starts)", () => {
-  it("has the same class and aria in both states; only text and tooltip differ", () => {
-    const a = busyNoteSlot(false);
-    const b = busyNoteSlot(true);
-    expect(a.className).toBe(b.className);
-    expect(a.ariaLive).toBe(b.ariaLive);
-    expect(a.className).toMatch(/\bh-4\b/);
-    expect(a.className).toMatch(/\bshrink-0\b/);
-    expect(a.text.length).toBeGreaterThan(0); // never an empty element
-    expect(b.text).toMatch(/Deleting waits/);
+const group = (key: string, username: string): AccountGroup => ({
+  key,
+  platform: "chess.com",
+  username,
+  count: 3,
+  analyzed: 2,
+  firstEndTime: 1,
+  lastEndTime: 2,
+  ids: ["a", "b", "c"],
+  syncing: false,
+});
+
+const base: AccountsBodyProps = {
+  groups: [group("chess.com:a", "a"), group("chess.com:b", "b")],
+  busy: false,
+  working: false,
+  done: null,
+  confirming: null,
+  alsoStop: false,
+  setAlsoStop: () => {},
+  error: null,
+  cloudOn: false,
+  onStart: () => {},
+  onRemove: () => {},
+  onCancel: () => {},
+};
+
+/** Direct children of the list container as "tag.class" strings (text and title attributes ignored). */
+function childSequence(props: AccountsBodyProps): string[] {
+  const html = renderToStaticMarkup(<AccountsBody {...props} />);
+  const out: string[] = [];
+  let depth = 0;
+  for (const m of html.matchAll(/<(\/?)([a-z0-9]+)([^>]*?)(\/?)>/g)) {
+    const [, close, tag, attrs, selfClose] = m;
+    const voidTag = selfClose === "/" || ["input", "br", "img"].includes(tag);
+    if (close) {
+      depth--;
+      continue;
+    }
+    if (depth === 1) out.push(`${tag}.${/class="([^"]*)"/.exec(attrs)?.[1] ?? ""}`);
+    if (!voidTag) depth++;
+  }
+  return out;
+}
+
+describe("Manage accounts list: no layout shift", () => {
+  it("has identical direct children for idle and busy", () => {
+    const idle = childSequence(base);
+    const busy = childSequence({ ...base, busy: true });
+    expect(busy).toEqual(idle);
+    // status line, then one row per account: nothing else
+    expect(idle).toHaveLength(1 + base.groups.length);
+    expect(idle[0]).toMatch(/^p\..*\bh-4\b/);
+    expect(idle.slice(1).every((c) => c.startsWith("div."))).toBe(true);
   });
 
-  it("renders the same element structure idle and busy", () => {
-    const strip = (h: string) => h.replace(/ title="[^"]*"/, "").replace(/>[^<]*</, "><");
-    const idle = renderToStaticMarkup(<BusyNoteSlot busy={false} />);
-    const busy = renderToStaticMarkup(<BusyNoteSlot busy />);
-    expect(idle).toMatch(/^<p /);
-    expect(strip(idle)).toBe(strip(busy));
+  it("has identical direct children whether the 'done' message is set or not", () => {
+    expect(childSequence({ ...base, done: "Deleted 3 games from Chess.com account a." })).toEqual(childSequence(base));
+  });
+
+  it("keeps Delete buttons present (disabled with a tooltip) while busy", () => {
+    const html = renderToStaticMarkup(<AccountsBody {...base} busy />);
+    expect((html.match(/Delete games/g) ?? []).length).toBe(2);
+    expect((html.match(/disabled=""/g) ?? []).length).toBe(2);
+    expect(html).toMatch(/title="Sync or analysis is running/);
+  });
+
+  it("never renders a separate busy note element", () => {
+    expect(renderToStaticMarkup(<AccountsBody {...base} busy />)).not.toMatch(/Sync or analysis is running\. Deleting waits/);
+  });
+
+  it("shows the busy state in the one-line header subtitle", () => {
+    expect(manageSubtitle(false).text).toMatch(/no longer use/);
+    expect(manageSubtitle(true).text).toMatch(/deleting waits until it finishes/);
+    expect(manageSubtitle(true).title).toMatch(/Sync or analysis is running/);
+    expect(deleteTooltip(false)).toBeUndefined();
+    expect(deleteTooltip(true)).toMatch(/Sync or analysis is running/);
+  });
+});
+
+describe("global guard", () => {
+  it("only busyNote.ts mentions the busy text (no other element can render it above moving content)", () => {
+    const hits: string[] = [];
+    const walk = (dir: string) => {
+      for (const f of readdirSync(dir)) {
+        const p = join(dir, f);
+        if (statSync(p).isDirectory()) walk(p);
+        else if (/\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && /Sync or analysis is running/.test(readFileSync(p, "utf8"))) hits.push(f);
+      }
+    };
+    walk(join(process.cwd(), "src"));
+    expect(hits).toEqual(["busyNote.ts"]);
   });
 });

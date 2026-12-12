@@ -5,7 +5,7 @@ import { gameStore, type GameRecord } from "../../services/gameStore";
 import { syncService } from "../../services/syncService";
 import { deletionSummary, groupByAccount, type AccountGroup } from "../../services/accountGames";
 import { fmtDate, useSyncStatus } from "./hooks";
-import { BusyNoteSlot } from "./BusyNoteSlot";
+import { deleteTooltip, manageSubtitle } from "./busyNote";
 
 const siteName = (p: AccountGroup["platform"]) => (p === "chess.com" ? "Chess.com" : "Lichess");
 
@@ -24,6 +24,7 @@ export function AccountGames({ games }: { games: GameRecord[] }) {
   const busy = status.phase === "fetching" || status.phase === "analyzing";
   const cloudOn = !!cloudSync.getState().user;
 
+  const sub = manageSubtitle(busy);
   const settings = syncService.getSettings();
   const groups = useMemo(() => groupByAccount(games, settings), [games, settings.chesscomUsername, settings.lichessUsername]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!groups.length && !done) return null;
@@ -69,13 +70,55 @@ export function AccountGames({ games }: { games: GameRecord[] }) {
       >
         {open ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
         Manage accounts
-        <span className="text-xs font-normal text-slate-500">delete the games saved for an account you no longer use</span>
+        <span className="min-w-0 flex-1 h-4 leading-4 truncate text-xs font-normal text-slate-500" title={sub.title}>{sub.text}</span>
       </button>
 
       {open && (
+        <AccountsBody
+          groups={groups}
+          busy={busy}
+          working={working}
+          done={done}
+          confirming={confirming}
+          alsoStop={alsoStop}
+          setAlsoStop={setAlsoStop}
+          error={error}
+          cloudOn={cloudOn}
+          onStart={startConfirm}
+          onRemove={(g) => void remove(g)}
+          onCancel={() => {
+            setConfirming(null);
+            setError(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+export interface AccountsBodyProps {
+  groups: AccountGroup[];
+  busy: boolean;
+  working: boolean;
+  done: string | null;
+  confirming: string | null;
+  alsoStop: boolean;
+  setAlsoStop: (v: boolean) => void;
+  error: string | null;
+  cloudOn: boolean;
+  onStart: (g: AccountGroup) => void;
+  onRemove: (g: AccountGroup) => void;
+  onCancel: () => void;
+}
+
+/**
+ * The expanded list. Its direct children are fixed: the always-present status line, then one row per account.
+ * Nothing conditional is ever inserted among them (busy only disables buttons and changes the header subtitle).
+ */
+export function AccountsBody({ groups, busy, working, done, confirming, alsoStop, setAlsoStop, error, cloudOn, onStart, onRemove, onCancel }: AccountsBodyProps) {
+  return (
         <div className="px-4 pb-4 flex flex-col gap-2">
-          {done && <p role="status" className="text-xs text-emerald-300">{done}</p>}
-          <BusyNoteSlot busy={busy} />
+          <p role="status" className="text-xs leading-4 h-4 shrink-0 truncate text-emerald-300" title={done ?? undefined}>{done ?? "\u00A0"}</p>
           {groups.map((g) => (
             <div key={g.key} className="bg-[#0f1118] border border-[#232733] rounded-lg p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -92,7 +135,8 @@ export function AccountGames({ games }: { games: GameRecord[] }) {
                   <button
                     type="button"
                     disabled={busy || working}
-                    onClick={() => startConfirm(g)}
+                    title={deleteTooltip(busy)}
+                    onClick={() => onStart(g)}
                     className="px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-rose-500/40 text-rose-300 hover:bg-rose-950/40 disabled:opacity-40 flex items-center gap-1.5 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" /> Delete games
@@ -117,7 +161,8 @@ export function AccountGames({ games }: { games: GameRecord[] }) {
                     <button
                       type="button"
                       disabled={working || busy}
-                      onClick={() => void remove(g)}
+                      title={deleteTooltip(busy)}
+                      onClick={() => onRemove(g)}
                       className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-rose-700 hover:bg-rose-600 text-white disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
                     >
                       {working && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
@@ -126,10 +171,7 @@ export function AccountGames({ games }: { games: GameRecord[] }) {
                     <button
                       type="button"
                       disabled={working}
-                      onClick={() => {
-                        setConfirming(null);
-                        setError(null);
-                      }}
+                      onClick={onCancel}
                       className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#30384c] text-slate-200 hover:bg-[#212634] cursor-pointer"
                     >
                       Cancel
@@ -140,7 +182,5 @@ export function AccountGames({ games }: { games: GameRecord[] }) {
             </div>
           ))}
         </div>
-      )}
-    </div>
   );
 }
