@@ -72,5 +72,5 @@ export function tcAriaLabel(o: Pick<TcOption, "label" | "games" | "analyzed">): 
 
 /** Tab badge counts: the Plan tab always covers all games, so its badges ignore the time-control selector. */
 export function pickBadgeSource<T>(tab: string, all: T, selected: T): T {
-  return tab === "plan" ? all : selected;
+  return tab === "plan" || tab === "repertoire" ? all : selected;
 }

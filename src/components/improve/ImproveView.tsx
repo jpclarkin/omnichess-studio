@@ -2,7 +2,7 @@ import { logPractice } from "../../services/practiceLog";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TodayBanner } from "./TodayBanner";
 import { advance, buildSession, completeTask, currentStep, dueTomorrow, endSession, loadToday, recordDrill, saveToday, todayMinutes, type TodayState, type TodayTask } from "../../services/todaySession";
-import { ListChecks, Target, BarChart3, History, SlidersHorizontal } from "lucide-react";
+import { ListChecks, Target, BarChart3, History, SlidersHorizontal, BookOpen } from "lucide-react";
 import type { BoardTheme } from "../../types/chess";
 import { SyncPanel } from "./SyncPanel";
 import { PlanTab } from "./PlanTab";
@@ -13,7 +13,9 @@ import { ProgressCard } from "./ProgressCard";
 import { indexMistakes } from "../../services/progress";
 import { GamesTab } from "./GamesTab";
 import { DrillTrainer } from "./DrillTrainer";
-import { useGames, useInsights } from "./hooks";
+import { useGames, useInsights, useRepertoireData } from "./hooks";
+import { RepertoireDrills } from "./RepertoireDrills";
+import { dueRepertoireDrills, loadRepertoireProgress, MAX_SESSION_REPERTOIRE } from "../../services/repertoireDrills";
 import { useConfirmations } from "./useConfirmations";
 import { confirmStatusText } from "../../services/confirmWorker";
 import { resolveTaskGameId, tasksForDay, weekDays } from "../../services/planCalendar";
@@ -38,10 +40,14 @@ type Tab = ImproveTab;
 interface Props {
   theme: BoardTheme;
   onOpenGame: (gameId: string, ply?: number) => void;
+  /** Switch to Opening Explorer (to import a repertoire). */
+  onOpenOpenings?: () => void;
 }
 
-export function ImproveView({ theme, onOpenGame }: Props) {
+export function ImproveView({ theme, onOpenGame, onOpenOpenings }: Props) {
   const { games, loading } = useGames();
+  const repData = useRepertoireData(games);
+  const [repProgress, setRepProgress] = useState(() => loadRepertoireProgress());
   // The weekly plan always covers all games; everything else follows the time-control selector.
   const insAll = useInsights(games);
   const [rawTc, setTimeControl] = useState<TcFilter>(() => readImproveState().timeControl);
@@ -179,7 +185,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
 
   // "Now" is taken when progress changes (an attempt moves a drill's due date) or the list is rebuilt.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const now = useMemo(() => Date.now(), [progress, ins, tab]);
+  const now = useMemo(() => Date.now(), [progress, repProgress, ins, tab]);
   const due = useMemo<DueSpec | undefined>(() => (showAll ? undefined : { progress, now }), [showAll, progress, now]);
   const scope = useMemo(() => ({
     type: filter.kind === "type" ? filter.id : undefined,
@@ -237,7 +243,8 @@ export function ImproveView({ theme, onOpenGame }: Props) {
       setShowAll(false);
       setTimeControl("all");
       setTab("drills");
-    } else if (step.kind === "task") setTab("plan");
+    } else if (step.kind === "repertoire") setTab("repertoire");
+    else if (step.kind === "task") setTab("plan");
   };
   const startToday = () => {
     if (today && !today.ended) return enterStep(today);
@@ -246,6 +253,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
       filterDrills(insAll, { grade: "all", hidden: hiddenAlways.size ? hiddenAlways : undefined, due: { progress, now: at } }),
       progress,
     ).map((m) => m.id);
+    const repDueIds = dueRepertoireDrills([...repData.drills.w, ...repData.drills.b], repProgress, at).slice(0, MAX_SESSION_REPERTOIRE).map((d) => d.id);
     const day = weekDays(planForView.weekKey).find((d) => d.isToday);
     const tasks = day
       ? tasksForDay(planForView.tasks, day.day).map((t) => {
@@ -253,7 +261,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
           return { id: t.id, title: t.title, kind: t.kind, detail: t.detail, url: t.url, gameId: gid ?? undefined, ply: gid && gid === t.gameId ? t.ply : undefined, done: !!plan.done[t.id] };
         })
       : [];
-    enterStep(buildSession({ now: at, dueIds, tasks, minutes: todayMinutes() }));
+    enterStep(buildSession({ now: at, dueIds, repDueIds, tasks, minutes: todayMinutes() }));
   };
   const finishTask = (id: string) => {
     if (!today) return;
@@ -303,10 +311,12 @@ export function ImproveView({ theme, onOpenGame }: Props) {
     [ins, grade, patterns, due, inacc, countHidden],
   );
 
+  const repDue = useMemo(() => dueRepertoireDrills([...repData.drills.w, ...repData.drills.b], repProgress, now).length, [repData, repProgress, now]);
   const tabs: { id: Tab; label: string; icon: typeof ListChecks; badge?: string; title?: string }[] = [
     { id: "plan", label: "Plan", icon: ListChecks },
     { id: "drills", label: "My mistakes", icon: Target, badge: mistakesDue ? String(mistakesDue) : undefined, title: mistakesTotal ? `${mistakesDue} due of ${mistakesTotal} total. Inaccuracies not included` : undefined },
     { id: "insights", label: "Insights", icon: BarChart3 },
+    { id: "repertoire", label: "Repertoire", icon: BookOpen, badge: repDue ? String(repDue) : undefined, title: "Practise your opening repertoire from memory" },
     { id: "games", label: "Games", icon: History, badge: badgeGames.length ? String(badgeGames.length) : undefined },
   ];
 
@@ -339,7 +349,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
           setDrillId(null);
           setTimeControl(v);
         }}
-        disabled={tab === "plan"}
+        disabled={tab === "plan" || tab === "repertoire"}
       />
       </div>
 
@@ -390,6 +400,16 @@ export function ImproveView({ theme, onOpenGame }: Props) {
             setTab("drills");
           }}
           onOpenGame={onOpenGame}
+        />
+      ) : tab === "repertoire" ? (
+        <RepertoireDrills
+          data={repData}
+          progress={repProgress}
+          theme={theme}
+          onProgress={setRepProgress}
+          onOpenOpenings={onOpenOpenings}
+          sessionIds={today && !today.ended && currentStep(today).kind === "repertoire" ? (today.repIds ?? []).filter((id) => !today.attempts[id]) : undefined}
+          onSessionResult={(id, r) => today && !today.ended && updateToday(recordDrill(today, id, r))}
         />
       ) : tab === "drills" ? (
         <div className="flex flex-col gap-4">
