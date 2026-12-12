@@ -14,6 +14,8 @@ import {
 } from "../services/repertoire";
 import { EXPECTED_LOW_SAMPLE, gapPoints, gapTone, isLowSample, moveExpected } from "../services/openingExpected";
 import { RepertoireImport, RepertoireReport } from "./RepertoirePanel";
+import { RecordLineSection } from "./improve/LineRecorder";
+import type { BoardTheme } from "../types/chess";
 import { useGames } from "./improve/hooks";
 
 interface MyGamesOpeningsProps {
@@ -24,6 +26,7 @@ interface MyGamesOpeningsProps {
   onPlayMove: (san: string) => void;
   /** Jump to the position reached by playing these SAN moves from the start. */
   onLoadLine: (sans: string[]) => void;
+  theme?: BoardTheme;
 }
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -111,7 +114,7 @@ function MoveRow({ m, onPlay, status, expected }: { m: MoveStat; onPlay: (san: s
   );
 }
 
-export const MyGamesOpenings: React.FC<MyGamesOpeningsProps> = ({ fen, color, onColorChange, onPlayMove, onLoadLine }) => {
+export const MyGamesOpenings: React.FC<MyGamesOpeningsProps> = ({ fen, color, onColorChange, onPlayMove, onLoadLine, theme }) => {
   // Built here (not in the Explorer) so the work only happens while this tab is open.
   const { games, loading } = useGames();
   const tree = useMemo(() => buildOpeningTree(games), [games]);
@@ -162,6 +165,13 @@ export const MyGamesOpenings: React.FC<MyGamesOpeningsProps> = ({ fen, color, on
       </div>
 
       <RepertoireImport key={color} color={color} saved={stored[color]} parsed={parsed} onSave={handleSaveRepertoire} synced={!!cloud.user} syncNote={cloud.repertoireError} />
+      <RecordLineSection
+        colour={color}
+        onColourChange={onColorChange}
+        saved={stored[color]}
+        onSave={(c, text) => (c === color ? handleSaveRepertoire(text) : "Switch to that colour first.")}
+        theme={theme}
+      />
 
       {loading && <p className="text-[11px] text-slate-500">Reading your saved games…</p>}
       {!loading && tree.gamesUsed === 0 && (

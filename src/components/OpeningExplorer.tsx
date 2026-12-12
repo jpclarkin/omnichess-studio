@@ -469,6 +469,7 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme, onOpenA
               onColorChange={handleMyColorChange}
               onPlayMove={handlePlayContinuation}
               onLoadLine={handleLoadLine}
+              theme={theme}
             />
           )}
 
