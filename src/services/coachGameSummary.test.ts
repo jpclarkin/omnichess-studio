@@ -30,12 +30,12 @@ describe("summarizeGameForCoach", () => {
   });
   it("lists the student's errors with ... for Black and the opponent's separately", () => {
     const t = summarizeGameForCoach({ report: report(moves), studentColor: "b" });
-    expect(t).toContain("- 2... Nc6 (mistake, -12% win chance; engine preferred Nf6)");
+    expect(t).toContain("- 2... Nc6 (mistake, -12% win chance; engine preferred 2... Nf6)");
     expect(t).toContain("Opponent's biggest errors:\n- opponent 2. Qh5");
     expect(t).not.toMatch(/- 2\. Qh5/);
   });
   it("lists white errors with a number and period", () => {
-    expect(summarizeGameForCoach({ report: report(moves), studentColor: "w" })).toContain("- 2. Qh5 (blunder, -30% win chance; engine preferred Nf3)");
+    expect(summarizeGameForCoach({ report: report(moves), studentColor: "w" })).toContain("- 2. Qh5 (blunder, -30% win chance; engine preferred 2. Nf3)");
   });
   it("caps key moments at 8 keeping the costliest, in game order", () => {
     const many = Array.from({ length: 12 }, (_, i) => mv(i * 2 + 1, `M${i}`, "mistake", 0.05 + i * 0.01));
@@ -107,18 +107,29 @@ describe("move-by-move evaluation table", () => {
   ];
   it("lists every ply with grade, signed eval and engine preference only for non-best moves", () => {
     const t = summarizeGameForCoach({ report: report(opening), studentColor: "w" });
-    expect(t).toContain("1. e4 * (best, +0.3)");
-    expect(t).toContain("1... c5 (good, +0.2; engine preferred e5)");
-    expect(t).toContain("2. Nf3 * (best, +0.3)");
-    expect(t).toContain("2... d6 (inaccuracy, +0.9; engine preferred e6)");
-    expect(t).not.toContain("e4 * (best, +0.3; engine");
+    expect(t).toContain("1. e4 * (best, eval after +0.3)");
+    expect(t).toContain("1... c5 (good, eval after +0.2; engine's 1... e5 would have kept +0.0)");
+    expect(t).toContain("2. Nf3 * (best, eval after +0.3)");
+    expect(t).toContain("2... d6 (inaccuracy, eval after +0.9; engine's 2... e6 would have kept +0.0)");
+    expect(t).not.toContain("e4 * (best, eval after +0.3;");
   });
   it("formats negative evals and mates from White's point of view", () => {
     const ms = [withEval(mv(1, "e4", "best", 0, "e4"), -150), withEval(mv(2, "Qh4", "best", 0, "Qh4"), 0, { scoreAfter: { cp: 0, mate: 3 } }), withEval(mv(3, "Nc3", "best", 0, "Nc3"), 0, { scoreAfter: { cp: 0, mate: -2 } })];
     const t = summarizeGameForCoach({ report: report(ms), studentColor: "w" });
-    expect(t).toContain("(best, -1.5)");
-    expect(t).toContain("(best, M3)");
-    expect(t).toContain("(best, -M2)");
+    expect(t).toContain("(best, eval after -1.5)");
+    expect(t).toContain("(best, eval after M3)");
+    expect(t).toContain("(best, eval after -M2)");
+  });
+  it("keeps the move number with the engine choice and uses the best-line eval, not the eval after", () => {
+    const ms = [
+      withEval(mv(11, "Bg7", "inaccuracy", 0.05, "h6"), 100, { scoreBefore: { cp: 30, mate: null }, evalBefore: 30 }),
+      withEval(mv(12, "Qc4", "mistake", 0.2, "Nc4"), 150, { scoreBefore: { cp: 20, mate: null }, evalBefore: 20 }),
+    ];
+    const t = summarizeGameForCoach({ report: report(ms), studentColor: "w" });
+    expect(t).toContain("6. Bg7 * (inaccuracy, eval after +1.0; engine's 6. h6 would have kept +0.3)");
+    expect(t).toContain("6... Qc4 (mistake, eval after +1.5; engine's 6... Nc4 would have kept +0.2)");
+    expect(t).toContain("NOT a before/after change");
+    expect(t).toContain("different piece");
   });
   it("marks only the student's moves, and none when the side is unknown", () => {
     const b = summarizeGameForCoach({ report: report(opening), studentColor: "b" });

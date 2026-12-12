@@ -72,9 +72,9 @@ function ExpectedBadge({ m }: { m: MoveStat }) {
   return (
     <span
       className={`text-[10px] font-mono whitespace-nowrap ${color} ${low ? "opacity-60 italic" : ""}`}
-      title={`Expected score from the engine eval after move 12 (average win probability over ${e.games} analyzed ${e.games === 1 ? "game" : "games"} that reached it) vs your actual score in this line.${low ? ` Low sample (fewer than ${EXPECTED_LOW_SAMPLE} games).` : ""}`}
+      title={`Expected score from the engine eval after move 12 (average win probability over ${e.games} analyzed ${e.games === 1 ? "game" : "games"} that reached it) vs your actual score in this line (the percentage on the right, ${pct(e.actual)}).${low ? ` Low sample (fewer than ${EXPECTED_LOW_SAMPLE} games).` : ""}`}
     >
-      exp {pct(e.expected)} / act {pct(e.actual)}
+      exp {pct(e.expected)}
     </span>
   );
 }

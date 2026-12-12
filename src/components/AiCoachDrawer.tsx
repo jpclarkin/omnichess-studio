@@ -10,6 +10,7 @@ import {
 } from "../services/aiCoachService";
 import { coachContextLocked, coachThreadKey, coachThreadTitle, describeCoachContext, describeReviewMove, type CoachContext } from "../services/coachContext";
 import { claudeModelOptions } from "../services/claudeMessages";
+import { coachGreeting } from "../services/coachPrompts";
 import { CoachMarkdown } from "./CoachMarkdown";
 import { COACH_PANEL_POSITION } from "./coachLayout";
 import { COACH_LOCKED_MESSAGE } from "../engine/engineHelpLock";
@@ -55,7 +56,7 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
     {
       id: "welcome-1",
       sender: "coach",
-      text: "Hi! Ask me about the board on the tab you came from. Without a connected language model I answer with fixed templates plus a real Stockfish analysis; add a Claude or Groq key, or Ollama, in settings for a language model.",
+      text: "",
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     },
   ]);
@@ -195,6 +196,8 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
     "ollama-local": `Ollama • ${settings.ollamaModel || "llama3.3"}`,
     claude: `Claude • ${settings.claudeModel || DEFAULT_CLAUDE_MODEL}`,
   };
+
+  const greetingText = coachGreeting(aiCoachService.hasLanguageModel() ? modelLabels[settings.selectedModel].replace(" • ", " (") + ")" : null);
 
   return (
     <aside
@@ -442,7 +445,7 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
                     : "bg-[#1d212d] text-slate-200 border border-[#2d3446] rounded-bl-none shadow-md"
                 }`}
               >
-                {msg.sender === "coach" ? <CoachMarkdown text={msg.text} /> : <div className="font-sans whitespace-pre-wrap">{msg.text}</div>}
+                {msg.sender === "coach" ? <CoachMarkdown text={msg.id === "welcome-1" ? greetingText : msg.text} /> : <div className="font-sans whitespace-pre-wrap">{msg.text}</div>}
               </div>
               <span className="text-[10px] text-slate-500 mt-1 font-mono px-1">
                 {msg.timestamp}

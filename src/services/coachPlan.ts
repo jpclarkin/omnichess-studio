@@ -5,6 +5,7 @@
  */
 import type { Insights, MistakeExample, MistakeType, OpeningStat } from "./insights";
 import { MISTAKE_LABELS, conversionCaption } from "./insights";
+import { scoreToCp } from "../engine/grading";
 import { LESSONS } from "../data/lessons";
 
 export type FocusId = "hung_material" | "missed_tactic" | "mates" | "opening" | "endgame" | "positional" | "time_trouble" | "conversion";
@@ -137,7 +138,7 @@ export function rankFocusAreas(ins: Insights): FocusArea[] {
   if (thrown.length >= 2 && winningGames > 0 && converted / winningGames < 0.8) {
     areas.push({
       id: "conversion", title: LESSONS.conversion.title, lessonId: "conversion", drillTypes: [], gameIds: thrown.slice(0, 5),
-      evidence: conversionCaption(ins.conversion),
+      evidence: conversionDrillEvidence(ins),
       severity: (thrown.length / g) * 1.2,
     });
   }
@@ -165,7 +166,25 @@ export function refreshEvidence(plan: WeeklyPlan, ins: Insights): WeeklyPlan {
   return { ...plan, focus: plan.focus.map((f) => (live.has(f.id) ? { ...f, evidence: live.get(f.id)! } : f)) };
 }
 
+/** Pawns' worth (mover's POV) at which a position counts as clearly winning; matches ConversionStats. */
+export const AHEAD_CP = 300;
+
+/** True when the position before the move was clearly winning for the player who made it. */
+export function wasAhead(m: MistakeExample): boolean {
+  if (!m.scoreBefore) return false;
+  const cp = scoreToCp(m.scoreBefore) * (m.color === "w" ? 1 : -1);
+  return cp >= AHEAD_CP;
+}
+
+function conversionDrillEvidence(ins: Insights): string {
+  const n = ins.mistakes.filter(wasAhead).length;
+  const tail = n ? ` ${plural(n, "mistake")} from those positions ${n === 1 ? "is" : "are"} in your drills.` : "";
+  return conversionCaption(ins.conversion) + tail;
+}
+
 export function drillsFor(area: FocusArea, mistakes: MistakeExample[]): MistakeExample[] {
+  // Saved plans keep their stored focus areas, so key on the id rather than a flag.
+  if (area.id === "conversion") return mistakes.filter(wasAhead);
   return mistakes.filter((m) => area.drillTypes.includes(m.type) && (!area.timeTroubleOnly || m.timeTrouble));
 }
 

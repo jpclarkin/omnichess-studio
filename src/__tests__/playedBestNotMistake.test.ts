@@ -84,7 +84,7 @@ describe("coach summary", () => {
     const t = summarizeGameForCoach({ report, studentColor: "b" });
     expect(t).not.toMatch(/Qxb2 \((missed win|blunder)/);
     expect(t).toContain("Qa5 (blunder");
-    expect(t).toContain("20... Qxb2 * (best, +1.5)");
+    expect(t).toContain("20... Qxb2 * (best, eval after +1.5)");
     expect(t).toContain("Student moves: 1 best, 1 blunders.");
   });
   it("does not offer an error prompt for the move", () => {

@@ -1,6 +1,6 @@
 import { buildClaudeTurns, claudeErrorMessage, DEFAULT_CLAUDE_MODEL } from "./claudeMessages";
 import { Chess } from "chess.js";
-import type { MoveGrade } from "../types/chess";
+import type { DisplayGrade } from "../engine/gradeDisplay";
 import { EngineCancelled, stockfishService } from "../engine/stockfishService";
 import type { Score } from "../engine/grading";
 import type { CoachContext } from "./coachContext";
@@ -19,6 +19,11 @@ export type EngineFacts =
   | { status: "no-board" };
 
 /** Everything the coach is given for one question. The board comes from the active tab only. */
+/** "6... h6" / "6. e4" when the number is known, else the bare SAN. */
+function numberedSan(moveNumber: number | undefined, color: "w" | "b" | undefined, san: string): string {
+  return moveNumber && color ? `${moveNumber}${color === "b" ? "..." : "."} ${san}` : san;
+}
+
 export interface CoachPromptContext {
   board: CoachContext | null;
   engine: EngineFacts;
@@ -29,12 +34,17 @@ export interface CoachPromptContext {
   reviewSan?: string;
   playedMove?: {
     san: string;
-    grade: MoveGrade;
+    /** Grade as the Review shows it (includes the display-only "excellent"). */
+    grade: DisplayGrade;
+    /** Eval AFTER the played move (centipawns, White's view). */
     eval: number;
     explanation?: string;
+    /** Mover's colour, used to number the engine's preferred move like the played one. */
+    color?: "w" | "b";
   };
   engineMove?: {
     san: string;
+    /** Eval the engine's best line keeps, i.e. its top line in the position BEFORE the played move. */
     eval: number;
   };
   /** Which colour the student plays, when known ("w" or "b"). Safe to send while engine help is locked. */
@@ -310,8 +320,8 @@ class AiCoachService {
 
     if (context.playedMove && context.engineMove) {
       parts.push(
-        `Reviewing Move ${context.moveNumber || ""}: Played Move was ${context.playedMove.san} (${context.playedMove.grade.toUpperCase()}, eval: ${(context.playedMove.eval / 100).toFixed(2)}).`,
-        `Stockfish Recommended Continuation: ${context.engineMove.san} (eval: ${(context.engineMove.eval / 100).toFixed(2)}).`,
+        `Reviewing Move ${context.moveNumber || ""}: Played Move was ${numberedSan(context.moveNumber, context.playedMove.color, context.playedMove.san)} (${context.playedMove.grade.toUpperCase()}, eval after the move: ${(context.playedMove.eval / 100).toFixed(2)}).`,
+        `Stockfish Recommended Continuation: ${numberedSan(context.moveNumber, context.playedMove.color, context.engineMove.san)} (would have kept eval ${(context.engineMove.eval / 100).toFixed(2)}; this is the alternative to the played move's eval, not a change after it). If it uses a different piece than the played move, just say the engine preferred it; do not call the data inconsistent.`,
         context.playedMove.explanation ? `Engine note: ${context.playedMove.explanation}` : ""
       );
     }
