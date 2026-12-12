@@ -39,6 +39,9 @@ describe("event shaping", () => {
   it("keeps optional bot elo only when numeric", () => {
     expect(shapePayload("bot_game", { botId: "b", elo: 1500, result: "win", plies: 40, timeControl: "10+0" })).toMatchObject({ elo: 1500 });
     expect("elo" in shapePayload("bot_game", { botId: "b", result: "draw", plies: 40, timeControl: "10+0" })!).toBe(false);
+    // A claimed endgame win is logged as a win with claimed: true; anything else for the flag is dropped.
+    expect(shapePayload("bot_game", { botId: "b", result: "win", plies: 6, timeControl: "unlimited", claimed: true })).toMatchObject({ result: "win", claimed: true });
+    expect("claimed" in shapePayload("bot_game", { botId: "b", result: "win", plies: 6, timeControl: "unlimited", claimed: "yes" as never })!).toBe(false);
   });
   it("shapes the remaining kinds", () => {
     expect(shapePayload("task_done", { taskId: "t", done: true, weekKey: "2026-12-07", kind: "drills", focusId: "f" })).toMatchObject({ done: true });

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { defaultPrefs } from "../services/coachingPrefs";
 import type { GameRecord } from "../services/gameTypes";
 import {
+  backToSourceLabel,
   botForLevel,
   buildPositionGame,
   canPlayItOut,
@@ -151,5 +152,13 @@ describe("practice log payload", () => {
     const p = positionGamePayload(base, { fen: FEN, source: "drill", drillId: "g#12", label: "x", returnTo: null });
     expect(shapePayload("bot_game", p)).toEqual(p);
     expect(shapePayload("bot_game", base)).toEqual(base);
+  });
+});
+
+describe("backToSourceLabel", () => {
+  it("says where Back goes", () => {
+    expect(backToSourceLabel({ source: "endgame_set", returnTo: { kind: "improve", tab: "plan" } })).toBe("Back to endgames");
+    expect(backToSourceLabel({ source: "drill", returnTo: { kind: "improve", tab: "drills" } })).toBe("Back to drill");
+    expect(backToSourceLabel({ source: "review", returnTo: { kind: "review", gameId: "g" } })).toBe("Back to review");
   });
 });
