@@ -52,6 +52,10 @@ export type BookResult =
 export interface QueryOptions {
   database?: BookDatabase;
   lichessToken?: string;
+  /** 'lichess' database only: explorer rating buckets (see EXPLORER_RATINGS). Invalid values are dropped. */
+  ratings?: number[];
+  /** 'lichess' database only: speeds to include (default blitz, rapid, classical). */
+  speeds?: string[];
   /** Injected for tests; defaults to globalThis.fetch. */
   fetchImpl?: typeof fetch;
   /** Injected for tests; defaults to Date.now. */
@@ -60,6 +64,11 @@ export interface QueryOptions {
 
 /** A move with fewer games than this is not treated as "book" in Game Review. */
 export const MIN_BOOK_GAMES = 10;
+
+/** Rating buckets and speeds the explorer accepts; anything else is dropped before a request. */
+export const EXPLORER_RATINGS = [0, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2500];
+export const EXPLORER_SPEEDS = ["ultraBullet", "bullet", "blitz", "rapid", "classical", "correspondence"];
+const DEFAULT_SPEEDS = "blitz,rapid,classical";
 
 const EXPLORER = "https://explorer.lichess.org";
 const MAX_MOVES = 12;
@@ -206,7 +215,12 @@ export async function queryLiveOpening(fen: string, options: QueryOptions = {}):
   const now = options.now ?? Date.now;
   const doFetch = options.fetchImpl ?? globalThis.fetch?.bind(globalThis);
   const token = (options.lichessToken ?? syncService.getSettings().lichessToken ?? "").trim();
-  const key = `${database}|${fen.split(" ").slice(0, 4).join(" ")}`;
+  // Filter params only apply to the Lichess games database; they are part of the cache key.
+  const ratings = database === "lichess" ? [...new Set(options.ratings ?? [])].filter((r) => EXPLORER_RATINGS.includes(r)).sort((a, b) => a - b) : [];
+  const speedList = database === "lichess" ? [...new Set(options.speeds ?? [])].filter((s) => EXPLORER_SPEEDS.includes(s)) : [];
+  const speeds = speedList.length ? speedList.join(",") : DEFAULT_SPEEDS;
+  const filterKey = ratings.length || speedList.length ? `|r=${ratings.join(",")}|s=${speeds}` : "";
+  const key = `${database}|${fen.split(" ").slice(0, 4).join(" ")}${filterKey}`;
 
   const hit = cache.get(key);
   if (hit) {
@@ -226,7 +240,8 @@ export async function queryLiveOpening(fen: string, options: QueryOptions = {}):
   const params = new URLSearchParams({ fen, moves: String(MAX_MOVES), topGames: "0" });
   if (database === "lichess") {
     params.set("variant", "standard");
-    params.set("speeds", "blitz,rapid,classical");
+    params.set("speeds", speeds);
+    if (ratings.length) params.set("ratings", ratings.join(","));
     params.set("recentGames", "0");
   }
   let res: Response;
