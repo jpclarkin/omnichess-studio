@@ -42,7 +42,8 @@ export function ImproveView({ theme, onOpenGame }: Props) {
   const ins = timeControl === "all" ? insAll : byTc[timeControl as TcKey] ?? insAll;
   const tcGames = useMemo(() => filterByTimeControl(games, timeControl), [games, timeControl]);
   // Mined once per games / time-control change, not per render.
-  const patterns = useMemo(() => minePatterns(tcGames), [tcGames]);
+  const patternsAll = useMemo(() => minePatterns(games), [games]);
+  const patterns = useMemo(() => (timeControl === "all" ? patternsAll : minePatterns(tcGames)), [timeControl, patternsAll, tcGames]);
   const [tab, setTab] = useState<Tab>(() => readImproveState().tab);
   const [savedPlan, setSavedPlan] = useState<WeeklyPlan | null>(() => loadPlan());
   const [progress, setProgress] = useState<Record<string, DrillProgress>>(() => loadDrillProgress());
@@ -57,8 +58,8 @@ export function ImproveView({ theme, onOpenGame }: Props) {
   // Deriving (rather than setting state in an effect) keeps renders single-pass.
   const plan = useMemo<WeeklyPlan>(() => {
     const stale = !savedPlan || savedPlan.weekKey !== weekKey() || (!savedPlan.focus.length && insAll.windowGames > 0);
-    return stale ? buildWeeklyPlan(insAll, savedPlan) : refreshEvidence(savedPlan, insAll);
-  }, [savedPlan, insAll]);
+    return stale ? buildWeeklyPlan(insAll, savedPlan, patternsAll.patterns) : refreshEvidence(savedPlan, insAll, patternsAll.patterns);
+  }, [savedPlan, insAll, patternsAll]);
 
   // Saved plans from older builds: show their "Read: lesson" tasks as resource links and fill missing open-at plies.
   const planForView = useMemo(() => withTaskPlies(resolveLegacyPlan(plan), insAll.mistakes), [plan, insAll.mistakes]);
@@ -194,7 +195,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
             return resolveTaskGameId(t.gameId, candidates, new Set(games.map((g) => g.id)));
           }}
           onToggle={(id) => updatePlan({ ...plan, done: { ...plan.done, [id]: !plan.done[id] } })}
-          onRebuild={() => updatePlan(buildWeeklyPlan(insAll, plan))}
+          onRebuild={() => updatePlan(buildWeeklyPlan(insAll, plan, patternsAll.patterns))}
           onStartDrills={(id) => {
             setFilter({ kind: "focus", id });
             setTimeControl("all"); // the plan covers all games, so its drills must not be hidden by a time control

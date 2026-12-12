@@ -8,8 +8,30 @@ import { MISTAKE_LABELS, conversionCaption } from "./insights";
 import { scoreToCp } from "../engine/grading";
 import { LESSONS } from "../data/lessons";
 import { resourcesFor, type Resource } from "../data/resources";
+import type { Pattern } from "./patterns";
+import { nearestStaticFocus, type PatternFocusId, type StaticFocusId } from "./patternFocus";
 
-export type FocusId = "hung_material" | "missed_tactic" | "mates" | "opening" | "endgame" | "positional" | "time_trouble" | "conversion";
+export type FocusId = StaticFocusId | PatternFocusId;
+
+/** Turns off pattern-based focus areas in the weekly Plan (the Insights card is unaffected). */
+export const PATTERN_FOCUS_ENABLED = true;
+/** At most this many pattern focus areas compete with the 8 rule-based ones. */
+export const MAX_PATTERN_FOCUS = 2;
+
+/** Extra fields on a focus area that came from a mined pattern. Absent on every other area and on older saved plans. */
+export interface PatternFocusInfo {
+  patternId: string;
+  explanation: string;
+  lift: number;
+  rate: number;
+  baselineRate: number;
+  costPct: number;
+  mistakes: number;
+  games: number;
+  share: number;
+  reliability: Pattern["reliability"];
+  trend: Pattern["trend"]["status"];
+}
 
 export interface FocusArea {
   id: FocusId;
@@ -23,6 +45,9 @@ export interface FocusArea {
   timeTroubleOnly?: boolean;
   opening?: OpeningStat;
   gameIds?: string[];
+  /** Pattern focus areas: the exact mistakes to drill, and the pattern behind them. */
+  drillIds?: string[];
+  pattern?: PatternFocusInfo;
 }
 
 /** "lesson" is legacy: older saved plans have it (see resolveLegacyLessonTask); new plans use "resource". */
@@ -64,7 +89,35 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 const per = (n: number, games: number) => (games ? (n / games).toFixed(1) : "0");
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-export function rankFocusAreas(ins: Insights): FocusArea[] {
+/**
+ * Up to MAX_PATTERN_FOCUS of the top mined patterns (medium or high reliability, not already improving) as
+ * focus areas. Severity is mistakes per analyzed game x 0.8 (x 0.9 for medium reliability), the same
+ * per-game scale as the rule-based areas (whose weights run 0.5 to 1.2).
+ */
+export function patternFocusAreas(patterns: readonly Pattern[], windowGames: number): FocusArea[] {
+  if (!PATTERN_FOCUS_ENABLED || !windowGames) return [];
+  return patterns
+    .filter((p) => p.reliability !== "low" && p.trend.status !== "improving")
+    .slice(0, MAX_PATTERN_FOCUS)
+    .map((p) => {
+      const near = nearestStaticFocus(p.dimensions);
+      return {
+        id: `pattern:${near}:${p.id}` as FocusId,
+        title: p.title,
+        evidence: p.explanation,
+        severity: (p.mistakes / windowGames) * (p.reliability === "high" ? 0.8 : 0.72),
+        lessonId: near,
+        drillTypes: [],
+        drillIds: p.drillIds,
+        pattern: {
+          patternId: p.id, explanation: p.explanation, lift: p.lift, rate: p.rate, baselineRate: p.baselineRate, costPct: p.costPct,
+          mistakes: p.mistakes, games: p.games, share: p.share, reliability: p.reliability, trend: p.trend.status,
+        },
+      };
+    });
+}
+
+export function rankFocusAreas(ins: Insights, patterns: readonly Pattern[] = []): FocusArea[] {
   const g = ins.windowGames;
   if (!g) return [];
   const c = ins.mistakeCounts;
@@ -156,6 +209,7 @@ export function rankFocusAreas(ins: Insights): FocusArea[] {
     3, c.positional
   );
 
+  areas.push(...patternFocusAreas(patterns, g));
   return areas.sort((a, b) => b.severity - a.severity);
 }
 
@@ -164,10 +218,17 @@ export function rankFocusAreas(ins: Insights): FocusArea[] {
  * the live Insights as games sync. Re-state each focus area's evidence from the current
  * insights (areas that no longer rank keep their saved text). Stored shape is unchanged.
  */
-export function refreshEvidence(plan: WeeklyPlan, ins: Insights): WeeklyPlan {
-  const live = new Map(rankFocusAreas(ins).map((a) => [a.id, a.evidence]));
-  if (!plan.focus.some((f) => live.has(f.id) && live.get(f.id) !== f.evidence)) return plan;
-  return { ...plan, focus: plan.focus.map((f) => (live.has(f.id) ? { ...f, evidence: live.get(f.id)! } : f)) };
+export function refreshEvidence(plan: WeeklyPlan, ins: Insights, patterns: readonly Pattern[] = []): WeeklyPlan {
+  const live = new Map(rankFocusAreas(ins, patterns).map((a) => [a.id, a]));
+  if (!plan.focus.some((f) => live.has(f.id) && live.get(f.id)!.evidence !== f.evidence)) return plan;
+  return {
+    ...plan,
+    focus: plan.focus.map((f) => {
+      const l = live.get(f.id);
+      if (!l) return f;
+      return f.pattern ? { ...f, evidence: l.evidence, drillIds: l.drillIds, pattern: l.pattern } : { ...f, evidence: l.evidence };
+    }),
+  };
 }
 
 /** Pawns' worth (mover's POV) at which a position counts as clearly winning; matches ConversionStats. */
@@ -189,6 +250,10 @@ function conversionDrillEvidence(ins: Insights): string {
 export function drillsFor(area: FocusArea, mistakes: MistakeExample[]): MistakeExample[] {
   // Saved plans keep their stored focus areas, so key on the id rather than a flag.
   if (area.id === "conversion") return mistakes.filter(wasAhead);
+  if (area.drillIds) {
+    const ids = new Set(area.drillIds);
+    return mistakes.filter((m) => ids.has(m.id));
+  }
   return mistakes.filter((m) => area.drillTypes.includes(m.type) && (!area.timeTroubleOnly || m.timeTrouble));
 }
 
@@ -267,9 +332,9 @@ export function withTaskPlies(plan: WeeklyPlan, mistakes: readonly MistakeExampl
 }
 
 /** Create this week's tasks for the top focus areas. Keeps `done` for tasks that still exist. */
-export function buildWeeklyPlan(ins: Insights, previous?: WeeklyPlan | null): WeeklyPlan {
+export function buildWeeklyPlan(ins: Insights, previous?: WeeklyPlan | null, patterns: readonly Pattern[] = []): WeeklyPlan {
   const key = weekKey();
-  const focus = rankFocusAreas(ins).slice(0, 3);
+  const focus = rankFocusAreas(ins, patterns).slice(0, 3);
   const tasks: PlanTask[] = [];
   let day = 0;
   const usedSources = new Set<string>();

@@ -12,7 +12,7 @@ const RELIABILITY: Record<Reliability, { label: string; cls: string; tip: string
 };
 
 /** Trend chip: for mistakes, up is bad (red) and down is good (green). */
-export function trendChip(p: Pattern): { label: string; cls: string; Icon: typeof Minus } | null {
+function trendChip(p: Pattern): { label: string; cls: string; Icon: typeof Minus } | null {
   const t: { status: TrendStatus; changePp: number | null } = p.trend;
   const pp = t.changePp == null ? "" : ` (${t.changePp > 0 ? "+" : ""}${t.changePp.toFixed(0)} points)`;
   switch (t.status) {
