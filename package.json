@@ -11,7 +11,8 @@
     "test": "vitest run",
     "postinstall": "node scripts/sync-engine.mjs",
     "smoke:engine": "node scripts/smoke-engine.mjs",
-    "validate:puzzles": "node scripts/validate-puzzles.mjs"
+    "validate:puzzles": "node scripts/validate-puzzles.mjs",
+    "check:resources": "node scripts/check-resources.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.19.0",

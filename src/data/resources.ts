@@ -76,6 +76,24 @@ const RAW: Raw[] = [
     note: "Know what a piece is worth so you can judge trades and what is safe to leave attacked.",
   },
 
+  {
+    id: "yt-raheem-glaves-common-blunders", focus: ["hung_material"],
+    title: "The ONLY way to Stop common blunders in your chess games", source: "Raheem Glaves Chess (YouTube)", kind: "video",
+    url: "https://www.youtube.com/watch?v=teiVRuNU4Hw", level: "beginner", free: true, verified: "fetched",
+    note: "A coach video on cutting out common blunders in your games.",
+  },
+  {
+    id: "yt-chessgoals-stop-blundering", focus: ["hung_material"],
+    title: "How to Stop Blundering in Chess", source: "ChessGoals (YouTube)", kind: "video",
+    url: "https://www.youtube.com/watch?v=jVJ7L0iQEGk", level: "beginner", free: true, verified: "fetched",
+    note: "A video lesson on how to stop blundering.",
+  },
+  {
+    id: "yt-ccchess-ask-before-every-move", focus: ["hung_material"],
+    title: "Ask This Before Every Move, or You’ll Keep Blundering", source: "CC Chess (YouTube)", kind: "video",
+    url: "https://www.youtube.com/watch?v=nFdC6rKnQlU", level: "intermediate", free: true, verified: "fetched",
+    note: "A video on the question to ask before each move to avoid blunders.",
+  },
   // ---- missed_tactic ----
   {
     id: "yt-stlcc-tactical-challenge-15", focus: ["missed_tactic"],
@@ -102,6 +120,30 @@ const RAW: Raw[] = [
     note: "Graded tactical exercises by motif; the link is a library catalogue record.",
   },
 
+  {
+    id: "yt-plunkett-forks-pins-skewers", focus: ["missed_tactic"],
+    title: "Chess Tactics for Beginners: Forks, Pins & Skewers Explained", source: "Robert Plunkett's Chess Lab (YouTube)", kind: "video",
+    url: "https://www.youtube.com/watch?v=6RQJ8AuIzAE", level: "beginner", free: true, verified: "fetched",
+    note: "Explains the three most common tactical motifs.",
+  },
+  {
+    id: "wiki-fork", focus: ["missed_tactic"],
+    title: "Fork (chess)", source: "Wikipedia", kind: "article",
+    url: "https://en.wikipedia.org/wiki/Fork_(chess)", level: "beginner", free: true, verified: "fetched",
+    note: "Reference on the fork, one of the most common winning tactics.",
+  },
+  {
+    id: "wiki-pin", focus: ["missed_tactic"],
+    title: "Pin (chess)", source: "Wikipedia", kind: "article",
+    url: "https://en.wikipedia.org/wiki/Pin_(chess)", level: "beginner", free: true, verified: "fetched",
+    note: "Reference on absolute and relative pins, with diagrams.",
+  },
+  {
+    id: "wiki-skewer", focus: ["missed_tactic"],
+    title: "Skewer (chess)", source: "Wikipedia", kind: "article",
+    url: "https://en.wikipedia.org/wiki/Skewer_(chess)", level: "beginner", free: true, verified: "fetched",
+    note: "Reference on the skewer, with diagrams.",
+  },
   // ---- mates ----
   {
     id: "yt-chessnetwork-basic-mates", focus: ["mates"],
@@ -128,6 +170,24 @@ const RAW: Raw[] = [
     note: "The most common mate at club level, and how to give luft to avoid it.",
   },
 
+  {
+    id: "yt-michechess-mating-patterns-2", focus: ["mates"],
+    title: "Episode 2: MOST Important Mating Patterns 💯 Backrank, Blind Swine, Hook & Smothered | Chess Tactics", source: "michechess (YouTube)", kind: "video",
+    url: "https://www.youtube.com/watch?v=rjKGq1duYP0", level: "beginner", free: true, verified: "fetched",
+    note: "Covers back-rank, blind swine, hook and smothered mates.",
+  },
+  {
+    id: "yt-mysterious-knight-smothered-mate", focus: ["mates"],
+    title: "Every chess player should know: Smothered Mate", source: "The Mysterious Knight (YouTube)", kind: "video",
+    url: "https://www.youtube.com/watch?v=AALJTAo_8tg", level: "intermediate", free: true, verified: "fetched",
+    note: "A video lesson on the smothered mate pattern.",
+  },
+  {
+    id: "wiki-smothered-mate", focus: ["mates"],
+    title: "Smothered mate", source: "Wikipedia", kind: "article",
+    url: "https://en.wikipedia.org/wiki/Smothered_mate", level: "intermediate", free: true, verified: "fetched",
+    note: "Reference on the knight mate against a king boxed in by its own pieces.",
+  },
   // ---- opening ----
   {
     id: "yt-zenchess-opening-principles", focus: ["opening"],
@@ -160,6 +220,24 @@ const RAW: Raw[] = [
     note: "Annotated complete games with the reasoning for each move; link is a library catalogue record.",
   },
 
+  {
+    id: "yt-epicchess-15-opening-principles", focus: ["opening"],
+    title: "Ultimate Beginner Chess Guide - 15 Must Know Opening Principles", source: "Epic Chess (YouTube)", kind: "video",
+    url: "https://www.youtube.com/watch?v=fjwevrL7hHc", level: "beginner", free: true, verified: "fetched",
+    note: "A beginner video listing opening principles.",
+  },
+  {
+    id: "yt-betterchess-opening-basics", focus: ["opening"],
+    title: "Chess Opening Basics for Beginners | General Opening Principles", source: "Better Chess Training (YouTube)", kind: "video",
+    url: "https://www.youtube.com/watch?v=fAvWROQ-MyI", level: "beginner", free: true, verified: "fetched",
+    note: "A beginner video on general opening principles.",
+  },
+  {
+    id: "chesscom-best-openings-white-beginners", focus: ["opening"],
+    title: "The Best Chess Openings For White For Beginners", source: "Chess.com", kind: "article",
+    url: "https://www.chess.com/article/view/the-best-chess-openings-for-white-for-beginners", level: "beginner", free: true, verified: "search",
+    note: "Chess.com article on openings for White that suit beginners.",
+  },
   // ---- endgame ----
   {
     id: "yt-stlcc-finegold-endgame-studies", focus: ["endgame"],
@@ -204,6 +282,18 @@ const RAW: Raw[] = [
     note: "A compact checklist of the endings worth memorising; link is a library catalogue record.",
   },
 
+  {
+    id: "yt-naroditsky-using-your-king", focus: ["endgame"],
+    title: "Using Your King | Beginner to Master | Principles of Chess Endgames | GM Naroditsky", source: "Daniel Naroditsky (YouTube)", kind: "video",
+    url: "https://www.youtube.com/watch?v=n3FufrVltsc", level: "beginner", free: true, verified: "fetched",
+    note: "Part of Naroditsky’s Principles of Chess Endgames series, on using the king.",
+  },
+  {
+    id: "yt-naroditsky-intro-pawn-endgames", focus: ["endgame"],
+    title: "Introduction to Pawn Endgames | Principles of Chess Endgames | GM Naroditsky", source: "Daniel Naroditsky (YouTube)", kind: "video",
+    url: "https://www.youtube.com/watch?v=QUqq7wSLE78", level: "beginner", free: true, verified: "fetched",
+    note: "Opening lesson of the Principles of Chess Endgames series, on pawn endgames.",
+  },
   // ---- positional ----
   {
     id: "yt-stlcc-seirawan-pawn-structure", focus: ["positional"],
@@ -242,6 +332,30 @@ const RAW: Raw[] = [
     note: "Practical lessons from a strong teacher and player; link is a library catalogue record.",
   },
 
+  {
+    id: "yt-chessvibes-21-positional-concepts", focus: ["positional"],
+    title: "21 Positional Chess Concepts", source: "Chess Vibes (YouTube)", kind: "video",
+    url: "https://www.youtube.com/watch?v=BYtXMJjqfvw", level: "intermediate", free: true, verified: "fetched",
+    note: "A roundup of positional ideas in one video.",
+  },
+  {
+    id: "yt-tricksofchess-worst-piece", focus: ["positional"],
+    title: "Your Worst Piece is Holding You Back", source: "FM Viktor Neustroev, Tricks of Chess (YouTube)", kind: "video",
+    url: "https://www.youtube.com/watch?v=QLzWvLM1xrU", level: "intermediate", free: true, verified: "fetched",
+    note: "A FIDE Master lesson on improving your least active piece.",
+  },
+  {
+    id: "wiki-outpost", focus: ["positional"],
+    title: "Outpost (chess)", source: "Wikipedia", kind: "article",
+    url: "https://en.wikipedia.org/wiki/Outpost_(chess)", level: "beginner", free: true, verified: "fetched",
+    note: "Reference on outposts, the strong squares that pieces (often knights) can occupy.",
+  },
+  {
+    id: "chesscom-study-plan-strategy", focus: ["positional"],
+    title: "Study Plan For Intermediate Players: Strategy!", source: "Chess.com", kind: "article",
+    url: "https://www.chess.com/article/view/study-plan-for-intermediate-players-strategy2", level: "intermediate", free: true, verified: "search",
+    note: "Chess.com study plan for strategy, aimed at intermediate players.",
+  },
   // ---- time_trouble ----
   {
     id: "yt-gothamchess-time-management", focus: ["time_trouble"],
@@ -274,6 +388,24 @@ const RAW: Raw[] = [
     note: "Short background on time trouble (zeitnot) in chess.",
   },
 
+  {
+    id: "chesscom-3-ways-avoid-time-trouble", focus: ["time_trouble"],
+    title: "3 Ways To Avoid Time Trouble", source: "Chess.com", kind: "article",
+    url: "https://www.chess.com/article/view/3-ways-to-avoid-time-trouble", level: "beginner", free: true, verified: "search",
+    note: "Chess.com article on avoiding time trouble.",
+  },
+  {
+    id: "yt-bartholomew-anti-time-trouble", focus: ["time_trouble"],
+    title: "Blitz Chess #492: Anti-Time Trouble Practice", source: "John Bartholomew (YouTube)", kind: "video",
+    url: "https://www.youtube.com/watch?v=LVDa149Ky1o", level: "intermediate", free: true, verified: "fetched",
+    note: "A blitz session played as practice against time trouble.",
+  },
+  {
+    id: "yt-stlcc-managing-time-fast-chess", focus: ["time_trouble"],
+    title: "Managing Time in a Fast Chess Game? | #SuperUnitedRapidBlitzCroatia", source: "Saint Louis Chess Club (YouTube)", kind: "video",
+    url: "https://www.youtube.com/watch?v=qR91y8cdOqc", level: "intermediate", free: true, verified: "fetched",
+    note: "A short Saint Louis Chess Club clip on managing time in fast games.",
+  },
   // ---- conversion ----
   {
     id: "yt-naroditsky-converting-winning", focus: ["conversion"],
@@ -298,6 +430,30 @@ const RAW: Raw[] = [
     title: "Chess Fundamentals", source: "José Raúl Capablanca (book)", kind: "book",
     url: "https://openlibrary.org/works/OL4467962W", level: "beginner", free: false, verified: "fetched",
     note: "A classic, clearly written primer covering opening, middlegame and endgame; link is a library catalogue record.",
+  },
+  {
+    id: "chesscom-how-to-convert-advantage", focus: ["conversion"],
+    title: "How To Convert An Advantage", source: "Chess.com", kind: "article",
+    url: "https://www.chess.com/article/view/how-to-convert-chess-advantage", level: "intermediate", free: true, verified: "search",
+    note: "Chess.com article on converting an advantage.",
+  },
+  {
+    id: "yt-stlcc-lenderman-convert-winning", focus: ["conversion"],
+    title: "Convert Winning Positions! | Grandmaster's Choice - GM Alex Lenderman", source: "Saint Louis Chess Club (YouTube)", kind: "video",
+    url: "https://www.youtube.com/watch?v=OmtVL7NxnhM", level: "intermediate", free: true, verified: "fetched",
+    note: "A grandmaster lesson on converting winning positions.",
+  },
+  {
+    id: "yt-kestony-convert-advantage", focus: ["conversion"],
+    title: "Winning Chess Strategies: How to Convert Your Advantage", source: "Coach Kestony (YouTube)", kind: "video",
+    url: "https://www.youtube.com/watch?v=iyXKM0dHpU4", level: "beginner", free: true, verified: "fetched",
+    note: "A coach lesson on converting an advantage.",
+  },
+  {
+    id: "yt-plunkett-when-to-exchange", focus: ["conversion"],
+    title: "When to Exchange Pieces (The Concept Everyone Gets Wrong)", source: "Robert Plunkett's Chess Lab (YouTube)", kind: "video",
+    url: "https://www.youtube.com/watch?v=hzb5cFrZfz4", level: "intermediate", free: true, verified: "fetched",
+    note: "A video on when exchanging pieces helps.",
   },
 ];
 
@@ -328,4 +484,28 @@ export function resourcesFor(focusIdIn: string, opts: ResourceOpts = {}): Resour
 /** Which Plan focus area a mistake type belongs to. */
 export function focusForMistakeType(t: MistakeType): FocusId {
   return t === "missed_mate" || t === "allowed_mate" ? "mates" : t;
+}
+
+export interface AgeLabel {
+  months: number;
+  /** e.g. "Links checked 2 months ago". */
+  text: string;
+  /** True once the check is older than about 3 months. */
+  stale: boolean;
+  /** Extra sentence shown only when stale. */
+  hint?: string;
+}
+
+/** How long ago the links were checked, in whole calendar months. Bad or future dates read as "this month". */
+export function ageLabel(checkedOn: string, now: Date = new Date()): AgeLabel {
+  const [y, m, d] = checkedOn.split("-").map(Number);
+  const then = new Date(y, (m || 1) - 1, d || 1);
+  let months = Number.isNaN(then.getTime()) ? 0 : (now.getFullYear() - then.getFullYear()) * 12 + now.getMonth() - then.getMonth();
+  if (months > 0 && now.getDate() < then.getDate()) months--;
+  months = Math.max(0, months);
+  const text = months === 0 ? "Links checked this month" : `Links checked ${months} ${months === 1 ? "month" : "months"} ago`;
+  const stale = months > 3 || (months === 3 && now.getDate() >= then.getDate() && !Number.isNaN(then.getTime()));
+  return stale
+    ? { months, text, stale, hint: "That is older than 3 months, so some links may have changed." }
+    : { months, text, stale };
 }

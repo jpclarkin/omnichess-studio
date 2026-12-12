@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { BookOpen, ChevronDown, ChevronUp, ExternalLink, Library, Newspaper, PlayCircle, Puzzle } from "lucide-react";
-import { RESOURCES_CHECKED_ON, resourcesFor, type ResourceKind } from "../../data/resources";
+import { ageLabel, RESOURCES_CHECKED_ON, resourcesFor, type ResourceKind } from "../../data/resources";
 import type { FocusId } from "../../services/coachPlan";
 
 const KIND_ICON: Record<ResourceKind, typeof BookOpen> = { article: Newspaper, video: PlayCircle, interactive: Puzzle, book: Library };
@@ -11,6 +11,7 @@ export function ResourceList({ focusId }: { focusId: FocusId }) {
   const [open, setOpen] = useState(false);
   const items = resourcesFor(focusId);
   if (!items.length) return null;
+  const age = ageLabel(RESOURCES_CHECKED_ON);
   return (
     <div className="border-t border-[#232733] pt-2">
       <button
@@ -54,8 +55,9 @@ export function ResourceList({ focusId }: { focusId: FocusId }) {
               );
             })}
           </ul>
-          <p className="text-[11px] text-slate-500 mt-2">
-            Links were checked on {RESOURCES_CHECKED_ON}; sites change, so tell me if one is broken.
+          <p className={`text-[11px] mt-2 ${age.stale ? "text-amber-400/90" : "text-slate-500"}`}>
+            Links were checked on {RESOURCES_CHECKED_ON}; sites change, so tell me if one is broken. {age.text}.
+            {age.hint && ` ${age.hint}`}
           </p>
         </div>
       )}
