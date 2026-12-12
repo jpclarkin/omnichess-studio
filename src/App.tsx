@@ -11,7 +11,7 @@ const PuzzlesView = lazy(() => import("./components/PuzzlesView").then((m) => ({
 const OpeningExplorer = lazy(() => import("./components/OpeningExplorer").then((m) => ({ default: m.OpeningExplorer })));
 const ImproveView = lazy(() => import("./components/improve/ImproveView").then((m) => ({ default: m.ImproveView })));
 import { AiCoachDrawer } from "./components/AiCoachDrawer";
-import { COACH_ROOT_RESERVE, REVIEW_TAB_ENGINE_ID, coachPlacement, loadReviewTab, saveReviewTab, type ReviewTab } from "./components/coachLayout";
+import { COACH_ROOT_RESERVE, REVIEW_TAB_ENGINE_ID, openAfterTabChange, resolveCoachView, saveReviewTab, type ReviewTab } from "./components/coachLayout";
 import { useViewportWidth } from "./components/useViewportWidth";
 import { Navbar } from "./components/Navbar";
 import { NewGameModal } from "./components/NewGameModal";
@@ -98,7 +98,6 @@ export function App() {
   const [isNewGameModalOpen, setIsNewGameModalOpen] = useState(false);
   const [isAiCoachOpen, setIsAiCoachOpen] = useState(false);
   // Game Review at 1024-1399px docks the coach as a tab in the Review panel instead of the overlay drawer.
-  const [reviewTab, setReviewTabState] = useState<ReviewTab>(loadReviewTab);
   const [coachSlot, setCoachSlot] = useState<HTMLDivElement | null>(null);
   const viewportWidth = useViewportWidth();
   const [engineReady, setEngineReady] = useState(stockfishService.isReady());
@@ -150,11 +149,14 @@ export function App() {
   const [dismissedBannerFor, setDismissedBannerFor] = useState<string | null>(null);
   /** True while a live game is underway: Review hides engine help (lines, previews, book, eval). */
   const helpLocked = engineHelpLocked({ liveMode, gameOver: !!gameOverReason, openedForReview: !!storedGameId });
-  const coachInTab = coachPlacement(viewportWidth, mode === "analysis" && analysisReport ? "analysis" : mode) === "tab";
-  // "Open" means the Coach tab is showing in the tab placement, otherwise the drawer is open.
-  const coachOpen = coachInTab ? reviewTab === "coach" : isAiCoachOpen;
+  // ONE open flag (isAiCoachOpen); placement (tab / docked drawer / bottom sheet) and the active Review tab are derived from it,
+  // so crossing 1024 or 1400 changes where the coach is shown, never whether it is open.
+  const coachView = resolveCoachView(viewportWidth, mode === "analysis" && analysisReport ? "analysis" : mode, isAiCoachOpen);
+  const coachInTab = coachView.placement === "tab";
+  const coachOpen = coachView.open;
+  const reviewTab = coachView.tab;
   const setReviewTab = (tab: ReviewTab, opts?: { focus?: boolean }) => {
-    setReviewTabState(tab);
+    setIsAiCoachOpen(openAfterTabChange(tab));
     saveReviewTab(tab);
     // Leaving the Coach tab by Esc/Close: put focus on the Engine tab button (the Coach tab's contents are gone).
     if (tab === "engine" && opts?.focus !== false) requestAnimationFrame(() => document.getElementById(REVIEW_TAB_ENGINE_ID)?.focus());
@@ -823,9 +825,9 @@ export function App() {
           </div>
         ) : (
           /* Play / Analysis View */
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Left: Board & Evaluation Bar */}
-            <div className="lg:col-span-7 flex flex-col items-center">
+          <div className={`grid grid-cols-1 gap-6 items-start ${mode === "analysis" ? "lg:grid-cols-[max-content_minmax(0,1fr)]" : "lg:grid-cols-12"}`}>
+            {/* Left: Board & Evaluation Bar. In Review the board column hugs the board (the panel takes the rest), so a height-limited board leaves no gap. */}
+            <div className={`${mode === "analysis" ? "" : "lg:col-span-7 "}flex flex-col items-center`}>
               {/* Active Opening Banner: fixed-height slot, always rendered so the board never shifts
                   when the name appears, changes, or disappears (undo, lazy ECO table load). */}
               <div
@@ -960,7 +962,7 @@ export function App() {
             </div>
 
             {/* Right: Controls, Move History, or Analysis Report */}
-            <div className="lg:col-span-5 flex flex-col gap-4">
+            <div className={`${mode === "analysis" ? "min-w-0 " : "lg:col-span-5 "}flex flex-col gap-4`}>
               {mode === "analysis" && analysisReport ? (
                 <AnalysisPanel
                   report={analysisReport}
