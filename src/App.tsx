@@ -50,6 +50,7 @@ import { confirmLog } from "./services/confirmSearch";
 import { setLiveGameInProgress } from "./services/confirmWorker";
 import { setConfirmContext } from "./services/confirmSchedule";
 import { storedGameBanner, storedResultLine, reviewSideLabel, type PlayersByColor } from "./services/gameLabels";
+import { botThinkMs } from "./services/botThinkTime";
 import { flagMessage, chargeElapsed, recordMoveClocks, restoreClocksAfterTakeback, type ClockSnapshots } from "./services/clock";
 import { BOT_PROFILES, TIME_CONTROLS } from "./data/bots";
 import { backToSourceLabel, botForLevel, buildPositionGame, latestRatingsByClass, pickPlayItOutElo, positionGamePayload, resolvePlayItOutBot, saveReturnTo, setPlayItOutHandler, type PlayItOutRequest, type PositionGameInfo } from "./services/playItOut";
@@ -422,10 +423,21 @@ export function App() {
     let isCancelled = false;
 
     const executeMove = async () => {
+      const botColor = playerColor === "w" ? "b" : "w";
+      const botSecs = clocksRef.current[botColor];
+      const movetime = botThinkMs({
+        baseMs: bot.engine.movetime,
+        timeControl,
+        remainingMs: timeControl.category === "unlimited" || !Number.isFinite(botSecs) ? null : botSecs * 1000,
+        opponentRemainingMs: clocksRef.current[playerColor] * 1000,
+        ply: game.history().length,
+        isEngineFull: bot.engine.elo == null && bot.engine.skill == null,
+        legalMoveCount: game.moves().length,
+      });
       const res = await stockfishService
         .analyze(
           game.fen(),
-          { movetime: bot.engine.movetime, elo: bot.engine.elo ?? null, skill: bot.engine.skill ?? null },
+          { movetime, elo: bot.engine.elo ?? null, skill: bot.engine.skill ?? null },
           { priority: "high", key: "bot-move" }
         )
         .catch(() => null);
@@ -445,7 +457,7 @@ export function App() {
       isCancelled = true;
       isBotThinkingRef.current = false;
     };
-  }, [game, mode, gameOverReason, playerColor, bot, makeMove]);
+  }, [game, mode, gameOverReason, playerColor, bot, timeControl, makeMove]);
 
   // Jump to Ply in Move History
   const handleSelectPly = (ply: number, sans: string[] = moves.map((m) => m.san), startFen?: string) => {
