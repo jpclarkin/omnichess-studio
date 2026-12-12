@@ -582,7 +582,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
           onOpenGame={(id) => onOpenGame(id)}
         />
       ) : (
-        <GamesTab games={tcGames} allGames={games} onOpenGame={(id) => onOpenGame(id)} />
+        <GamesTab games={tcGames} allGames={games} onOpenGame={onOpenGame} />
       )}
     </div>
   );

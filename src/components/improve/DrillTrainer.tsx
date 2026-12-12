@@ -3,6 +3,7 @@ import { coachBoards } from "../../services/coachContext";
 import { Chess } from "chess.js";
 import { Lightbulb, Eye, ChevronRight, ExternalLink, Loader2, CheckCircle2, XCircle } from "lucide-react";
 import { Chessboard } from "../Chessboard";
+import { MoveNoteControl } from "../MoveNoteControl";
 import type { BoardTheme } from "../../types/chess";
 import { MISTAKE_LABELS, type MistakeExample } from "../../services/insights";
 import { recordDrillAttempt, recordDrillSolved, type DrillProgress } from "../../services/coachPlan";
@@ -205,6 +206,9 @@ export function DrillTrainer({ drill, confirm, progress, theme, onNext, onProgre
             {deeper && <span className="ml-2 text-[10px] text-slate-500">depth {deeper.depth}</span>}
           </div>
         )}
+
+        {/* Only after the answer is out: the note may contain it. */}
+        {(revealed || solved) && <MoveNoteControl key={drill.id} heading="Your note from the review" target={{ gameId: drill.gameId, ply: drill.ply, fen: drill.fen, san: drill.playedSan }} />}
 
         {(revealed || solved) && (
           <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400" role="group" aria-label="How was this drill?">

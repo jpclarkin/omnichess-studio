@@ -56,6 +56,7 @@ import { resignBanner, resigningSide } from "./components/resignConfirm";
 import { retrySide } from "./engine/retryEligibility";
 import { readLastTab, saveLastTab } from "./services/lastTab";
 import { accountsRequest } from "./services/accountsRequest";
+import { coachNoteLine, moveNotes, noteKey } from "./services/moveNotes";
 
 // Read once: the tab to reopen on reload (see lastTab.ts). Never Review, never a tab that needs a game.
 const initialTab = readLastTab();
@@ -1023,6 +1024,7 @@ export function App() {
                   clockUser={{ side: retrySide({ liveMode, storedGameId, playerColor }), initialSeconds: storedGameId ? reviewInitialSeconds : null }}
                   coachTab={coachInTab ? { active: reviewTab, onChange: setReviewTab } : undefined}
                   onCoachSlot={setCoachSlot}
+                  noteGameId={storedGameId}
                 />
               ) : (
                 <>
@@ -1197,6 +1199,7 @@ export function App() {
             reviewSan: showing ? m.san : undefined,
             playedMove: open ? { san: m.san, grade: displayGrade(m), eval: m.evalAfter, explanation: m.explanation, color: m.color } : undefined,
             engineMove: open ? { san: m.bestMoveSan, eval: m.evalBefore } : undefined,
+            moveNote: showing && !helpLocked ? coachNoteLine(moveNotes.peek(noteKey({ gameId: storedGameId, ply: m.ply, fen: m.fenBefore, san: m.san }))) ?? undefined : undefined,
             weaknesses: planFocusLines(),
             // Published by the Engine match tab only after the guess is in.
             engineMatch: mode === "engine-match" ? engineMatchRounds.current() ?? undefined : undefined,
