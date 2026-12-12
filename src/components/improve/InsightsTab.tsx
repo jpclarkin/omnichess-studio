@@ -5,7 +5,11 @@ import { MIN_ESTIMATED_GAMES, PERF_WINDOW, insufficientLine } from "../../servic
 import { TC_LABELS, type TcFilter, type TcKey } from "../../services/timeControlFilter";
 import { LOW_SAMPLE_GAMES, MIN_COLUMN_GAMES, type TimeControlComparison } from "../../services/timeControlCompare";
 import { EXPECTED_LOW_SAMPLE, expectedHeadline, gapPoints, gapTone, isLowSample } from "../../services/openingExpected";
+import { TacticsCard } from "./TacticsCard";
+import type { MotifId } from "../../services/tacticMotifs";
 import { plural } from "../../services/plural";
+import { PatternsCard } from "./PatternsCard";
+import type { Pattern, PatternResult } from "../../services/patterns";
 import { fmtDate, fmtPawns, fmtPct } from "./hooks";
 
 function Stat({ label, value, sub, title }: { label: string; value: string; sub?: string; title?: string }) {
@@ -210,7 +214,7 @@ function ExpectedCells({ o }: { o: OpeningStat }) {
   );
 }
 
-export function InsightsTab({ ins, timeControl = "all", comparison, onOpenGame }: { ins: Insights; timeControl?: TcFilter; comparison?: TimeControlComparison; onOpenGame: (id: string) => void }) {
+export function InsightsTab({ ins, timeControl = "all", comparison, patterns, onPractisePattern, onPractiseMotif, onOpenGame }: { ins: Insights; timeControl?: TcFilter; comparison?: TimeControlComparison; patterns?: PatternResult; onPractisePattern?: (p: Pattern) => void; onPractiseMotif?: (id: MotifId) => void; onOpenGame: (id: string) => void }) {
   const compare = comparison ? <CompareByTimeControl cmp={comparison} /> : null;
   if (!ins.windowGames) {
     return (
@@ -240,6 +244,8 @@ export function InsightsTab({ ins, timeControl = "all", comparison, onOpenGame }
         />
       </div>
 
+      {patterns && onPractisePattern && <PatternsCard result={patterns} onPractise={onPractisePattern} />}
+
       {ins.ratings.length > 0 && (
         <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-4">
           <h3 className="text-white font-bold text-sm mb-3">Ratings (from Chess.com / Lichess)</h3>
@@ -265,6 +271,8 @@ export function InsightsTab({ ins, timeControl = "all", comparison, onOpenGame }
       )}
 
       <PerformanceTrendCard data={ins.perfTrends} />
+
+      {onPractiseMotif && <TacticsCard mistakes={ins.mistakes} onPractise={onPractiseMotif} />}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-4">

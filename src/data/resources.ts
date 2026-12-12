@@ -8,7 +8,8 @@
  *    back from a web search result but the page itself was not opened.
  * Nothing here is an affiliate or tracking link. Links go stale; re-check before trusting them.
  */
-import type { FocusId } from "../services/coachPlan";
+import type { StaticFocusId as FocusId } from "../services/patternFocus";
+import { staticFocusOf } from "../services/patternFocus";
 import type { MistakeType } from "../services/insights";
 
 export const RESOURCES_CHECKED_ON = "2026-12-11";
@@ -469,7 +470,9 @@ export interface ResourceOpts {
 const KIND_ORDER: Record<ResourceKind, number> = { interactive: 0, video: 1, article: 2, book: 3 };
 
 /** Resources for a focus area: interactive first, then videos, articles, books; beginner before intermediate. */
-export function resourcesFor(focusId: FocusId, opts: ResourceOpts = {}): Resource[] {
+/** A pattern focus id uses the resources of its nearest static focus area. */
+export function resourcesFor(focusIdIn: string, opts: ResourceOpts = {}): Resource[] {
+  const focusId = staticFocusOf(focusIdIn);
   let out = RESOURCES.filter((r) => r.focus.includes(focusId));
   if (opts.kind) out = out.filter((r) => r.kind === opts.kind);
   if (opts.level) out = out.filter((r) => r.level === opts.level);

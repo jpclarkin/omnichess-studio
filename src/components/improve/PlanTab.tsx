@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { BookOpen, ExternalLink, CheckSquare, Square, ChevronDown, ChevronUp, RotateCcw, CalendarDays } from "lucide-react";
+import { BookOpen, ExternalLink, CheckSquare, Square, ChevronDown, ChevronUp, RotateCcw, CalendarDays, Settings2 } from "lucide-react";
 import { LESSONS } from "../../data/lessons";
 import { ResourceList } from "./ResourceList";
+import { CoachingPrefsDialog } from "./CoachingPrefsDialog";
 import {
   chipModels, isOverdue, liveDetail, nextChipIndex, priorityColor, priorityIndexFor, priorityShortName, resolveSelectedDay,
   taskLabel, tasksForDay, todaySummary, weekDays, weekRangeLabel, type ChipModel, type WeekDay,
@@ -169,10 +170,10 @@ function PriorityCard({ f, rank, drillCount, dueCount, target, solved, open, onT
           onClick={onToggleLesson}
           aria-expanded={open}
           aria-controls="plan-lesson-panel"
-          aria-label={`Lesson: ${f.title}`}
+          aria-label={`${f.pattern ? "Pattern" : "Lesson"}: ${f.title}`}
           className={SECONDARY_BTN}
         >
-          <BookOpen className="w-3.5 h-3.5" aria-hidden /> Lesson
+          <BookOpen className="w-3.5 h-3.5" aria-hidden /> {f.pattern ? "Why" : "Lesson"}
         </button>
       </div>
       {drillCount === 0 && <span className="text-[11px] text-slate-500">No drills from your games for this yet.</span>}
@@ -180,7 +181,41 @@ function PriorityCard({ f, rank, drillCount, dueCount, target, solved, open, onT
   );
 }
 
+/** Replaces the lesson for a pattern focus area: what the pattern is and why it was picked. */
+function PatternPanel({ f, rank }: { f: FocusArea; rank: number }) {
+  const p = f.pattern!;
+  const c = priorityColor(rank);
+  const trend = p.trend === "worsening" ? "It has been getting worse lately." : p.trend === "new" ? "It has shown up only recently." : p.trend === "steady" ? "It has stayed about the same recently." : "";
+  return (
+    <section
+      id="plan-lesson-panel"
+      aria-label={`Pattern: ${f.title}`}
+      className="bg-[#151822] border border-[#2b3142] rounded-xl p-4 md:p-5 text-sm text-slate-300"
+      style={{ borderTop: `3px solid ${c.color}` }}
+    >
+      <div className="grid grid-cols-1 min-[900px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-5">
+        <div className="space-y-3 min-w-0">
+          <h4 className="text-white font-bold">{f.title}</h4>
+          <p className="text-slate-300">{f.evidence}</p>
+          <div className="bg-[#11131a] rounded-lg p-3">
+            <h5 className="text-emerald-300 font-semibold text-xs uppercase tracking-wide mb-1">Why this pattern</h5>
+            <p>
+              It is {p.lift.toFixed(1)}x your usual mistake rate and holds {Math.round(p.share * 100)}% of your mistakes ({p.mistakes} in {p.games} games).
+              {" "}{trend} Patterns are statistical hints from your own games, not certainties ({p.reliability} confidence).
+            </p>
+          </div>
+          <p className="text-xs text-slate-400">The drills for this priority are exactly the mistakes in this pattern.</p>
+        </div>
+        <div className="space-y-3 min-w-0">
+          <ResourceList focusId={f.id} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function LessonPanel({ f, rank }: { f: FocusArea; rank: number }) {
+  if (f.pattern) return <PatternPanel f={f} rank={rank} />;
   const l = LESSONS[f.lessonId];
   const c = priorityColor(rank);
   if (!l) return null;
@@ -245,12 +280,27 @@ export function PlanTab({ plan, drillProgressFor, drillCountFor, dueCountFor, ga
   const [view, setView] = useState(readPlanViewState);
   useEffect(() => { savePlanViewState(view); }, [view]);
   const chipRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [prefsOpen, setPrefsOpen] = useState(false);
+  const prefsButton = (
+    <button
+      type="button"
+      onClick={() => setPrefsOpen(true)}
+      className={`px-2.5 py-1.5 text-xs bg-[#212634] text-slate-200 rounded-lg border border-[#30384c] cursor-pointer hover:bg-[#2a3042] inline-flex items-center gap-1.5 whitespace-nowrap ${BTN_FOCUS}`}
+      title="Practice time and coaching preferences"
+      aria-haspopup="dialog"
+    >
+      <Settings2 className="w-3.5 h-3.5" aria-hidden /> Preferences
+    </button>
+  );
+  const prefsDialog = prefsOpen ? <CoachingPrefsDialog onClose={() => setPrefsOpen(false)} /> : null;
 
   if (!plan.focus.length) {
     return (
       <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-6 text-sm text-slate-300">
         Not enough analyzed games yet to build a plan. Once a few games are synced and analyzed, this page will show the
         two or three things costing you the most games, a lesson for each, and a week of exercises.
+        <div className="mt-3">{prefsButton}</div>
+        {prefsDialog}
       </div>
     );
   }
@@ -305,6 +355,7 @@ export function PlanTab({ plan, drillProgressFor, drillCountFor, dueCountFor, ga
             ))}
           </ul>
           <div className="ml-auto flex items-center gap-2">
+            {prefsButton}
             <button
               type="button"
               onClick={onRebuild}
@@ -387,6 +438,7 @@ export function PlanTab({ plan, drillProgressFor, drillCountFor, dueCountFor, ga
         })}
       </div>
       {openLesson && openRank >= 0 && <LessonPanel f={plan.focus[openRank]} rank={openRank} />}
+      {prefsDialog}
     </div>
   );
 }

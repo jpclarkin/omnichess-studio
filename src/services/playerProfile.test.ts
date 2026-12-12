@@ -191,3 +191,21 @@ describe("profile sample-size and per-time-control lines", () => {
     expect(t).toMatch(/Bullet: .*top mistake [^,]+ \(\d+\)/);
   });
 });
+
+describe("patterns line", () => {
+  it("adds a compact Patterns line within the token cap when a pattern exists", () => {
+    const games = Array.from({ length: 30 }, (_, i) => {
+      const g = game(i);
+      g.analysis!.moves.forEach((m, k) => {
+        Object.assign(m, { san: k % 4 === 0 ? "Qd2" : "e4", grade: k % 4 === 0 ? "blunder" : "good", winDrop: k % 4 === 0 ? 0.2 : 0 });
+      });
+      return g;
+    });
+    const p = buildPlayerProfile(games);
+    const t = formatPlayerProfile(p);
+    expect(p.patterns.length).toBeGreaterThan(0);
+    expect(t).toMatch(/Patterns: queen moves/);
+    expect(p.patterns.length).toBeLessThanOrEqual(2);
+    expect(t.length / 4).toBeLessThan(350);
+  });
+});

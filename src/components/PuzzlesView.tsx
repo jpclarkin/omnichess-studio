@@ -1,3 +1,4 @@
+import { logPractice } from "../services/practiceLog";
 import React, { useState, useEffect, useRef } from "react";
 import { Chess, type Square } from "chess.js";
 import confetti from "canvas-confetti";
@@ -63,6 +64,9 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
   // True once the user asked for the solution. No rating change is recorded.
   const [isRevealed, setIsRevealed] = useState(false);
   const timers = useRef<number[]>([]);
+  // Practice log: when the current puzzle appeared, and whether its attempt was already logged (once per try).
+  const shownAtRef = useRef(Date.now());
+  const attemptLoggedRef = useRef(false);
   const clearTimers = () => {
     timers.current.forEach((t) => window.clearTimeout(t));
     timers.current = [];
@@ -92,6 +96,8 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
     } catch {
       console.warn("Invalid puzzle FEN:", puz.fen);
     }
+    shownAtRef.current = Date.now();
+    attemptLoggedRef.current = false;
     setGame(newGame);
     setCurrentPuzzle(puz);
     setMoveStep(0);
@@ -171,6 +177,20 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
     }
   };
 
+  /** Practice log only: the first outcome of each try. hintsUsed is 0 or 1 (the view tracks whether any hint was used). */
+  const logAttempt = (puzzle: TacticalPuzzle, correct: boolean) => {
+    if (attemptLoggedRef.current) return;
+    attemptLoggedRef.current = true;
+    logPractice("puzzle_attempt", {
+      puzzleId: puzzle.id,
+      correct,
+      hintsUsed: hintUsed ? 1 : 0,
+      ms: Date.now() - shownAtRef.current,
+      theme: puzzle.theme,
+      rating: puzzle.rating,
+    });
+  };
+
   const handlePlayerMove = ({ from, to, promotion }: { from: string; to: string; promotion?: string }) => {
     if (!currentPuzzle || isSolved || isFailed || isRevealed) return;
 
@@ -208,6 +228,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
       // Check if puzzle is completed
       if (nextStep >= currentPuzzle.moves.length) {
         setIsSolved(true);
+        logAttempt(currentPuzzle, true);
         soundManager.playSuccess();
         // A solve that used a hint is practice: no rating or streak change (same rule as "Solve for me").
         // The Lichess Daily is never rated (third argument), whether or not a hint was used.
@@ -239,6 +260,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
     } else {
       soundManager.playBlunder();
       setIsFailed(true);
+      logAttempt(currentPuzzle, false);
       const updatedStats = puzzleService.recordResult(currentPuzzle.id, false, mode !== "daily");
       setStats(updatedStats);
       void showRefutation(gameCopy, moveObj.san);
@@ -249,6 +271,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
   const handleSolveForMe = () => {
     if (!currentPuzzle || isSolved || isRevealed) return;
     clearTimers();
+    logAttempt(currentPuzzle, false);
     setIsRevealed(true);
     setIsFailed(false);
     setHintTier(0);
