@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyEndgameResult, betterResult, goalAchieved, parseEndgameProgress } from "./endgameProgress";
-import { buildPlayPosition, endgameDoneCount, endgameStatus, endgameSummaryTitle, groupByCategory } from "../components/improve/EndgameSet";
+import { buildPlayPosition, endgameDoneCount, endgameStatus, endgameSummaryTitle, groupByCategory } from "./endgameSetView";
 import { ENDGAMES } from "../data/endgames";
 
 describe("endgame progress", () => {

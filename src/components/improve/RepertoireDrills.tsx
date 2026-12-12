@@ -36,7 +36,9 @@ export function RepertoireDrills({ data, progress, theme, onProgress, onOpenOpen
   const [color, setColor] = useState<RepertoireColor>(() => (data.drills.w.length || !data.drills.b.length ? "w" : "b"));
   const [showAll, setShowAll] = useState(false);
   const [pinned, setPinned] = useState<string | null>(null);
-  const now = useMemo(() => Date.now(), [progress, color, showAll, pinned]); // eslint-disable-line react-hooks/exhaustive-deps
+  // "Now" is taken when progress or the view changes (an attempt moves a drill's due date).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const now = useMemo(() => Date.now(), [progress, color, showAll, pinned]);
   const pool = useMemo(() => {
     let all = data.drills[color];
     if (sessionIds) {
