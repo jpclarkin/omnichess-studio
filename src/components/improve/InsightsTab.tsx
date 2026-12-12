@@ -1,9 +1,10 @@
 import { TrendingUp, TrendingDown, Minus } from "lucide-react";
-import { MISTAKE_LABELS, conversionCaption, type Insights, type MistakeType, type RatingSeries } from "../../services/insights";
+import { MISTAKE_LABELS, conversionCaption, type Insights, type OpeningStat, type MistakeType, type RatingSeries } from "../../services/insights";
 import type { PerfTrend, PerfTrends } from "../../services/performanceTrend";
 import { MIN_ESTIMATED_GAMES, PERF_WINDOW, insufficientLine } from "../../services/performanceTrend";
 import { TC_LABELS, type TcFilter, type TcKey } from "../../services/timeControlFilter";
 import { LOW_SAMPLE_GAMES, MIN_COLUMN_GAMES, type TimeControlComparison } from "../../services/timeControlCompare";
+import { EXPECTED_LOW_SAMPLE, expectedHeadline, gapPoints, gapTone, isLowSample } from "../../services/openingExpected";
 import { fmtDate, fmtPawns, fmtPct } from "./hooks";
 
 function Stat({ label, value, sub, title }: { label: string; value: string; sub?: string; title?: string }) {
@@ -188,6 +189,26 @@ function CompareByTimeControl({ cmp }: { cmp: TimeControlComparison }) {
   );
 }
 
+const TONE_CLASS = { good: "text-emerald-400", bad: "text-rose-400", neutral: "" } as const;
+
+function ExpectedCells({ o }: { o: OpeningStat }) {
+  const gap = gapPoints(o.score, o.expectedScore);
+  const low = isLowSample(o.expectedGames);
+  const tip = o.expectedScore == null
+    ? "No analyzed game in this opening reached move 12."
+    : `Expected is based on ${o.expectedGames} of ${o.games} games (analyzed and reaching move 12).${low ? ` Low sample (fewer than ${EXPECTED_LOW_SAMPLE} games).` : ""}`;
+  const dim = low ? "opacity-60 italic" : "";
+  return (
+    <>
+      <td className={`text-right font-mono ${dim}`} title={tip}>{o.expectedScore == null ? "—" : fmtPct(o.expectedScore * 100)}</td>
+      <td className="text-right font-mono">{fmtPct(o.score * 100)}</td>
+      <td className={`text-right font-mono ${dim} ${TONE_CLASS[low ? "neutral" : gapTone(gap)]}`} title={tip}>
+        {gap == null ? "—" : `${gap > 0 ? "+" : ""}${Math.round(gap)}`}
+      </td>
+    </>
+  );
+}
+
 export function InsightsTab({ ins, timeControl = "all", comparison, onOpenGame }: { ins: Insights; timeControl?: TcFilter; comparison?: TimeControlComparison; onOpenGame: (id: string) => void }) {
   const compare = comparison ? <CompareByTimeControl cmp={comparison} /> : null;
   if (!ins.windowGames) {
@@ -198,6 +219,7 @@ export function InsightsTab({ ins, timeControl = "all", comparison, onOpenGame }
       </div>
     );
   }
+  const openingHeadline = expectedHeadline(ins.openings.map((o) => ({ name: o.name, score: o.score, expected: o.expectedScore, expectedGames: o.expectedGames })));
   const maxMistakes = Math.max(1, ...Object.values(ins.mistakeCounts));
   const types = (Object.keys(MISTAKE_LABELS) as MistakeType[]).filter((t) => ins.mistakeCounts[t] > 0).sort((a, b) => ins.mistakeCounts[b] - ins.mistakeCounts[a]);
 
@@ -294,13 +316,14 @@ export function InsightsTab({ ins, timeControl = "all", comparison, onOpenGame }
 
       <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-4 overflow-x-auto">
         <h3 className="text-white font-bold text-sm mb-1">Your openings</h3>
-        <p className="text-xs text-slate-500 mb-3">"After move 12" is the engine evaluation from your side; negative means you came out of the opening worse.</p>
+        <p className="text-xs text-slate-500 mb-3">"After move 12" is the engine evaluation from your side; negative means you came out of the opening worse. "Expected" is the average win probability that evaluation gives you, per game; the gap is your actual score minus it, in points.</p>
+        {openingHeadline && <p className="text-sm text-slate-200 bg-[#11131a] border border-[#232733] rounded-lg p-2.5 mb-3">{openingHeadline}</p>}
         <table className="w-full text-xs">
           <thead className="text-slate-500">
             <tr>
               <th className="text-left font-normal pb-1">Opening</th><th className="text-left font-normal">As</th>
               <th className="text-right font-normal">Games</th><th className="text-right font-normal">Score</th>
-              <th className="text-right font-normal">After move 12</th><th className="text-right font-normal">Accuracy (moves 1–12)</th><th className="text-right font-normal">Latest game</th>
+              <th className="text-right font-normal">After move 12</th><th className="text-right font-normal" title="Average win probability after move 12, per game">Expected</th><th className="text-right font-normal">Actual</th><th className="text-right font-normal" title="Actual minus expected, in percentage points">Gap</th><th className="text-right font-normal">Accuracy (moves 1–12)</th><th className="text-right font-normal">Latest game</th>
             </tr>
           </thead>
           <tbody className="text-slate-200">
@@ -311,6 +334,7 @@ export function InsightsTab({ ins, timeControl = "all", comparison, onOpenGame }
                 <td className="text-right font-mono">{o.games}</td>
                 <td className="text-right font-mono">{fmtPct(o.score * 100)}</td>
                 <td className={`text-right font-mono ${(o.avgEvalAt12 ?? 0) <= -60 ? "text-rose-400" : (o.avgEvalAt12 ?? 0) >= 60 ? "text-emerald-400" : ""}`}>{fmtPawns(o.avgEvalAt12)}</td>
+                <ExpectedCells o={o} />
                 <td className="text-right font-mono">{fmtPct(o.openingAccuracy)}</td>
                 <td className="text-right">
                   <button onClick={() => onOpenGame(o.latestGameId)} title="Open your most recent game in this opening" className="text-sky-300 hover:text-sky-200 cursor-pointer">{fmtDate(o.latestEndTime)}</button>

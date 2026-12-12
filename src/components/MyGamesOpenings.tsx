@@ -12,6 +12,7 @@ import {
   subscribeRepertoire,
   type BookStatus,
 } from "../services/repertoire";
+import { EXPECTED_LOW_SAMPLE, gapPoints, gapTone, isLowSample, moveExpected } from "../services/openingExpected";
 import { RepertoireImport, RepertoireReport } from "./RepertoirePanel";
 import { useGames } from "./improve/hooks";
 
@@ -62,6 +63,22 @@ function BookBadge({ status, by, expected }: { status: BookStatus; by: MoveStat[
   );
 }
 
+function ExpectedBadge({ m }: { m: MoveStat }) {
+  const e = moveExpected(m);
+  if (!e) return null;
+  const low = isLowSample(e.games);
+  const tone = low ? "neutral" : gapTone(gapPoints(e.actual, e.expected));
+  const color = tone === "good" ? "text-emerald-400" : tone === "bad" ? "text-rose-400" : "text-slate-400";
+  return (
+    <span
+      className={`text-[10px] font-mono whitespace-nowrap ${color} ${low ? "opacity-60 italic" : ""}`}
+      title={`Expected score from the engine eval after move 12 (average win probability over ${e.games} analyzed ${e.games === 1 ? "game" : "games"} that reached it) vs your actual score in this line.${low ? ` Low sample (fewer than ${EXPECTED_LOW_SAMPLE} games).` : ""}`}
+    >
+      exp {pct(e.expected)} / act {pct(e.actual)}
+    </span>
+  );
+}
+
 function MoveRow({ m, onPlay, status, expected }: { m: MoveStat; onPlay: (san: string) => void; status: BookStatus; expected: string[] }) {
   const best = [...m.bestAlternatives.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
   return (
@@ -87,6 +104,7 @@ function MoveRow({ m, onPlay, status, expected }: { m: MoveStat; onPlay: (san: s
       </div>
       <div className="flex items-center gap-2 shrink-0">
         <ResultBar m={m} />
+        <ExpectedBadge m={m} />
         <span className="font-mono text-[11px] text-slate-300 w-9 text-right">{pct(moveScore(m))}</span>
       </div>
     </div>

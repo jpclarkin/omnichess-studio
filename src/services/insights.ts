@@ -6,6 +6,7 @@
 import { Chess } from "chess.js";
 import type { AnalyzedMove, GamePhase } from "../types/chess";
 import { materialBalance } from "../engine/grading";
+import { aggregateExpected, expectedScoreAfterMove12 } from "./openingExpected";
 import { uciLineFens } from "../engine/stockfishService";
 import type { GameRecord, Outcome, Platform, TimeClass } from "./gameStore";
 import { computePerformanceTrends, type PerfTrends } from "./performanceTrend";
@@ -59,6 +60,10 @@ export interface OpeningStat {
   games: number;
   score: number; // 0..1
   avgEvalAt12: number | null; // centipawns from your side
+  /** Mean win probability (0..1) after move 12 over games that reach it; null if none. */
+  expectedScore: number | null;
+  /** Games the expected score is based on (analyzed and reaching move 12). */
+  expectedGames: number;
   openingAccuracy: number | null;
   sampleGameIds: string[];
   /** Most recent game in this group (by endTime). */
@@ -260,7 +265,7 @@ export function computeInsights(games: GameRecord[], window = 100): Insights {
   const mistakeCounts = Object.fromEntries(Object.keys(MISTAKE_LABELS).map((k) => [k, 0])) as Record<MistakeType, number>;
   let timeTroubleMistakes = 0;
   const conversion: ConversionStats = { windowGames: win.length, winningGames: 0, converted: 0, thrown: [] as string[] };
-  const openingMap = new Map<string, { stat: OpeningStat; evals: number[]; accs: number[]; scores: number[] }>();
+  const openingMap = new Map<string, { stat: OpeningStat; evals: number[]; accs: number[]; scores: number[]; exps: (number | null)[] }>();
   const accAll: number[] = [];
 
   for (const g of win) {
@@ -317,8 +322,8 @@ export function computeInsights(games: GameRecord[], window = 100): Insights {
     const key = `${g.playerColor}|${family}`;
     if (!openingMap.has(key)) {
       openingMap.set(key, {
-        stat: { key, color: g.playerColor, name: family, eco: g.eco, games: 0, score: 0, avgEvalAt12: null, openingAccuracy: null, sampleGameIds: [], latestGameId: g.id, latestEndTime: g.endTime },
-        evals: [], accs: [], scores: [],
+        stat: { key, color: g.playerColor, name: family, eco: g.eco, games: 0, score: 0, avgEvalAt12: null, expectedScore: null, expectedGames: 0, openingAccuracy: null, sampleGameIds: [], latestGameId: g.id, latestEndTime: g.endTime },
+        evals: [], accs: [], scores: [], exps: [],
       });
     }
     const o = openingMap.get(key)!;
@@ -328,16 +333,22 @@ export function computeInsights(games: GameRecord[], window = 100): Insights {
     if (o.stat.sampleGameIds.length < 5) o.stat.sampleGameIds.push(g.id);
     const at12 = a.moves.find((m) => m.ply === 24) ?? a.moves[a.moves.length - 1];
     if (at12 && Math.abs(at12.evalAfter) < 9000) o.evals.push(s * at12.evalAfter);
+    o.exps.push(expectedScoreAfterMove12(a.moves, g.playerColor));
     mine.filter((m) => m.moveNumber <= 12 && m.accuracy != null).forEach((m) => o.accs.push(m.accuracy!));
   }
 
   const openings = [...openingMap.values()]
-    .map(({ stat, evals, accs, scores }) => ({
+    .map(({ stat, evals, accs, scores, exps }) => {
+      const agg = aggregateExpected(exps);
+      return {
       ...stat,
+      expectedScore: agg.expected,
+      expectedGames: agg.games,
       score: mean(scores) ?? 0,
       avgEvalAt12: evals.length ? Math.round(mean(evals)!) : null,
       openingAccuracy: accs.length ? Math.round(mean(accs)!) : null,
-    }))
+      };
+    })
     .sort((a, b) => b.games - a.games);
 
   const phase = Object.fromEntries(
