@@ -2,7 +2,7 @@ import type { EndgamePlayPosition } from "./EndgameSet";
 import { logPractice } from "../../services/practiceLog";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TodayBanner } from "./TodayBanner";
-import { advance, buildSession, completeTask, currentStep, dueHeaderText, dueTomorrow, endSession, loadToday, recordDrill, saveToday, todayMinutes, type TodayState, type TodayTask } from "../../services/todaySession";
+import { advance, buildSession, completeTask, currentStep, drillsLeft, dueHeaderText, dueTomorrow, endSession, loadToday, recordDrill, saveToday, todayMinutes, type TodayState, type TodayTask } from "../../services/todaySession";
 import { ListChecks, Target, BarChart3, History, SlidersHorizontal, BookOpen } from "lucide-react";
 import type { BoardTheme } from "../../types/chess";
 import { SyncPanel } from "./SyncPanel";
@@ -221,6 +221,8 @@ export function ImproveView({ theme, onOpenGame, onOpenOpenings, onPlayEndgame }
   const totalInFilter = drills.length;
   // Due now is always re-check-aware, even while the All view is open (it names what the Due now view would show).
   const dueCount = useMemo(() => dueNowCount(ins, { ...scope, grade, hidden: hiddenAlways.size ? hiddenAlways : undefined }, progress, now), [ins, scope, grade, progress, now, hiddenAlways]);
+  // Everything due now under the user's own filters, ignoring the Today session's limit (same set as the tab badge by default).
+  const dueTotal = useMemo(() => dueNowCount(ins, { ...scope, ids: patternIds, grade, hidden: hiddenAlways.size ? hiddenAlways : undefined }, progress, now), [ins, scope, patternIds, grade, progress, now, hiddenAlways]);
   // The drill on screen stays in the due list (pinned) until Next, even once solved.
   const shown = useMemo(() => visibleDrills(drills, progress, showAll, drillId, now), [drills, progress, showAll, drillId, now]);
   const captionN = captionCount(showAll || !hiddenAlways.size ? drills : drills.filter((d) => !hiddenAlways.has(d.id)), progress, showAll, now);
@@ -458,7 +460,7 @@ export function ImproveView({ theme, onOpenGame, onOpenOpenings, onPlayEndgame }
       ) : tab === "drills" ? (
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <span className="text-sm font-semibold text-white" aria-live="polite">{dueHeaderText(dueCount, today && !today.ended && currentStep(today).kind === "drills" ? today.drillIds.length : null)}</span>
+            <span className="text-sm font-semibold text-white" aria-live="polite">{dueHeaderText(dueTotal, today && !today.ended && currentStep(today).kind === "drills" ? { left: drillsLeft(today) } : null)}</span>
             <button
               type="button"
               disabled={!firstDueId}
