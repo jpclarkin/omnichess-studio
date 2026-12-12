@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { defaultPrefs } from "../services/coachingPrefs";
 import type { GameRecord } from "../services/gameTypes";
 import {
+  autoBotName,
+  autoOptionLabel,
   backToSourceLabel,
+  levelBasisText,
   botForLevel,
   buildPositionGame,
   canPlayItOut,
@@ -160,5 +163,25 @@ describe("backToSourceLabel", () => {
     expect(backToSourceLabel({ source: "endgame_set", returnTo: { kind: "improve", tab: "plan" } })).toBe("Back to endgames");
     expect(backToSourceLabel({ source: "drill", returnTo: { kind: "improve", tab: "drills" } })).toBe("Back to drill");
     expect(backToSourceLabel({ source: "review", returnTo: { kind: "review", gameId: "g" } })).toBe("Back to review");
+  });
+});
+
+describe("auto level is transparent", () => {
+  it("names the resolved level and where it came from", () => {
+    const skill = pickPlayItOutElo(defaultPrefs(), { byClass: { bullet: 1187 }, latest: 1187 }, "bullet", "hold");
+    expect(autoOptionLabel(skill)).toBe("About your rating: Skill Level 4 (your bullet rating 1187)");
+    const elo = pickPlayItOutElo(defaultPrefs(), { byClass: { blitz: 1461 }, latest: 1461 }, "blitz", "hold");
+    expect(autoOptionLabel(elo)).toBe("About your rating: about 1450 Elo (your blitz rating 1461)");
+    expect(levelBasisText(pickPlayItOutElo(defaultPrefs(), { byClass: {}, latest: 1250 }, "rapid", "hold"))).toBe("your latest rating 1250");
+    expect(autoOptionLabel(pickPlayItOutElo(defaultPrefs(), null, null, "hold"))).toBe("About your rating: about 1400 Elo (no rating found, using the default)");
+  });
+  it("the in-game bot says 'about your level', keeping the preset id; explicit presets keep their name", () => {
+    const skill = pickPlayItOutElo(defaultPrefs(), { byClass: { bullet: 1187 }, latest: 1187 }, "bullet", "hold");
+    const bot = resolvePlayItOutBot("auto", skill);
+    expect(bot.name).toBe("Stockfish, about your level (Skill Level 4)");
+    expect(bot.name).not.toMatch(/Casual/);
+    expect(bot.id).toBe("sf-skill-4");
+    expect(autoBotName({ elo: 1450 })).toBe("Stockfish, about your level (about 1450 Elo)");
+    expect(resolvePlayItOutBot("sf-skill-4", skill).name).toBe("Stockfish — Casual");
   });
 });
