@@ -25,6 +25,11 @@ export interface DrillFilterSpec {
   inaccuracies?: boolean;
   /** Keep only these drill ids (a mined pattern's mistakes). */
   ids?: ReadonlySet<string>;
+  /**
+   * Drill ids to leave out everywhere (badge, captions, Grade / Show counts, the list): mistakes a
+   * deeper re-search showed were noise. Pass nothing in the All view, where they stay visible.
+   */
+  hidden?: ReadonlySet<string>;
 }
 
 export interface DueSpec {
@@ -59,22 +64,22 @@ export function gradeCounts(ins: Source, scope: Omit<DrillFilterSpec, "grade"> =
 }
 
 /** Counts per mistake type for the current grade selection. */
-export function typeCounts(ins: Source, grade: GradeFilter, due?: DueSpec, inaccuracies = false): Record<MistakeType, number> {
+export function typeCounts(ins: Source, grade: GradeFilter, due?: DueSpec, inaccuracies = false, hidden?: ReadonlySet<string>): Record<MistakeType, number> {
   const c = {} as Record<MistakeType, number>;
-  for (const m of filterDrills(ins, { grade, due, inaccuracies })) c[m.type] = (c[m.type] ?? 0) + 1;
+  for (const m of filterDrills(ins, { grade, due, inaccuracies, hidden })) c[m.type] = (c[m.type] ?? 0) + 1;
   return c;
 }
 
 /** Counts per primary tactical motif for the current grade selection (tagged drills only). */
-export function motifCounts(ins: Source, grade: GradeFilter, due?: DueSpec, inaccuracies = false): Partial<Record<MotifId, number>> {
+export function motifCounts(ins: Source, grade: GradeFilter, due?: DueSpec, inaccuracies = false, hidden?: ReadonlySet<string>): Partial<Record<MotifId, number>> {
   const c: Partial<Record<MotifId, number>> = {};
-  for (const m of filterDrills(ins, { grade, due, inaccuracies })) if (m.motif) c[m.motif] = (c[m.motif] ?? 0) + 1;
+  for (const m of filterDrills(ins, { grade, due, inaccuracies, hidden })) if (m.motif) c[m.motif] = (c[m.motif] ?? 0) + 1;
   return c;
 }
 
 /** Number of drills in a focus area for the current grade selection. */
-export function focusCount(ins: Source, grade: GradeFilter, area: FocusArea, due?: DueSpec, inaccuracies = false): number {
-  return filterDrills(ins, { grade, area, due, inaccuracies }).length;
+export function focusCount(ins: Source, grade: GradeFilter, area: FocusArea, due?: DueSpec, inaccuracies = false, hidden?: ReadonlySet<string>): number {
+  return filterDrills(ins, { grade, area, due, inaccuracies, hidden }).length;
 }
 
 /** Pure drill filtering: grade first, then the existing type / focus filter. Order is preserved. */
@@ -84,6 +89,7 @@ export function filterDrills(ins: Source, spec: DrillFilterSpec): MistakeExample
   else if (spec.grade === "inaccuracy") list = ins.inaccuracies;
   else list = ins.mistakes.filter((m) => m.grade === spec.grade);
   if (spec.ids) list = list.filter((m) => spec.ids!.has(m.id));
+  if (spec.hidden?.size) list = list.filter((m) => !spec.hidden!.has(m.id));
   if (spec.type) list = list.filter((m) => m.type === spec.type);
   if (spec.motif) list = list.filter((m) => m.motif === spec.motif);
   if (spec.area) list = drillsFor(spec.area, list);
