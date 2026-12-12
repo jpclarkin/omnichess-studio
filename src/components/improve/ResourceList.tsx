@@ -37,6 +37,9 @@ export function ResourceList({ focusId }: { focusId: FocusId }) {
                       {r.source} · {r.level === "beginner" ? "Beginner" : "Intermediate"} · {r.free ? "Free" : "Paid or library"}
                     </span>
                     <span className="block text-xs text-slate-400">{r.note}</span>
+                    {r.kind === "book" && r.url?.includes("openlibrary.org") && (
+                      <span className="block text-[11px] text-slate-500">Open Library may ask you to confirm you&apos;re human.</span>
+                    )}
                   </span>
                 </>
               );

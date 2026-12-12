@@ -23,7 +23,7 @@ describe("compareTimeControls mistakes", () => {
     const r = compareTimeControls(by);
     const row = r.mistakes.find((m) => m.type === "hung_material")!;
     expect(row.flag).toMatchObject({ worse: "blitz", better: "rapid", ratio: 2 });
-    expect(r.mistakeHeadline).toBe("You hang material about twice as often in blitz (1.8 per game) than in rapid (0.9).");
+    expect(r.mistakeHeadline).toBe("You hang material about twice as often in blitz (1.8 per game) as in rapid (0.9).");
     expect(r.columns.find((c) => c.key === "blitz")!.timeTroubleShare).toBeCloseTo(0.25);
     expect(profileComparisonLine(r)).toBe("Blitz vs rapid: hangs material about twice as often in blitz");
   });

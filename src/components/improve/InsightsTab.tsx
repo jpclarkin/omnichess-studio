@@ -62,7 +62,7 @@ function PerformanceTrendCard({ data }: { data: PerfTrends }) {
     <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-4">
       <h3 className="text-white font-bold text-sm mb-1">Playing level vs your rating</h3>
       <p className="text-xs text-slate-500 mb-3">
-        Rolling average of the performance estimate Game Review shows (last {PERF_WINDOW} analyzed games), against the rating you had in each game.
+        Rolling average of the performance estimate Game Review shows (up to the last {PERF_WINDOW} analyzed games; the first points use fewer), against the rating you had in each game.
         Single-game estimates are noisy and always use the Lichess scale (no adjustment to your own rating), so watch the trend, not one point.
       </p>
       {data.trends.length === 0 && (
@@ -82,7 +82,7 @@ function PerformanceTrendCard({ data }: { data: PerfTrends }) {
               <PerfChart t={t} />
               <div className="flex gap-4 text-[11px] text-slate-400">
                 <span><span className="text-sky-400">&#9472;</span> Your rating</span>
-                <span><span className="text-amber-400">- -</span> Performance (rolling {t.window})</span>
+                <span><span className="text-amber-400">- -</span> Performance (rolling avg, up to {PERF_WINDOW} games)</span>
               </div>
             </div>
           ))}
@@ -193,10 +193,10 @@ const TONE_CLASS = { good: "text-emerald-400", bad: "text-rose-400", neutral: ""
 
 function ExpectedCells({ o }: { o: OpeningStat }) {
   const gap = gapPoints(o.score, o.expectedScore);
-  const low = isLowSample(o.expectedGames);
+  const low = o.expectedScore != null && isLowSample(o.expectedGames);
   const tip = o.expectedScore == null
     ? "No analyzed game in this opening reached move 12."
-    : `Expected is based on ${o.expectedGames} of ${o.games} games (analyzed and reaching move 12).${low ? ` Low sample (fewer than ${EXPECTED_LOW_SAMPLE} games).` : ""}`;
+    : `Expected is based on ${o.expectedGames} of ${o.games} games (analyzed and reaching move 12).${low ? ` Low sample (fewer than ${EXPECTED_LOW_SAMPLE} games with an expected figure).` : ""}`;
   const dim = low ? "opacity-60 italic" : "";
   return (
     <>
@@ -316,7 +316,7 @@ export function InsightsTab({ ins, timeControl = "all", comparison, onOpenGame }
 
       <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-4 overflow-x-auto">
         <h3 className="text-white font-bold text-sm mb-1">Your openings</h3>
-        <p className="text-xs text-slate-500 mb-3">"After move 12" is the engine evaluation from your side; negative means you came out of the opening worse. "Expected" is the average win probability that evaluation gives you, per game; the gap is your actual score minus it, in points.</p>
+        <p className="text-xs text-slate-500 mb-3">"After move 12" is the engine evaluation from your side; negative means you came out of the opening worse. "Expected" is the average win probability that evaluation gives you, per game; the gap is your actual score minus it, in points. Openings with an expected figure from fewer than {EXPECTED_LOW_SAMPLE} games are dimmed as low sample, and "—" means no analyzed game reached move 12.</p>
         {openingHeadline && <p className="text-sm text-slate-200 bg-[#11131a] border border-[#232733] rounded-lg p-2.5 mb-3">{openingHeadline}</p>}
         <table className="w-full text-xs">
           <thead className="text-slate-500">
@@ -333,7 +333,7 @@ export function InsightsTab({ ins, timeControl = "all", comparison, onOpenGame }
                 <td>{o.color === "w" ? "White" : "Black"}</td>
                 <td className="text-right font-mono">{o.games}</td>
                 <td className="text-right font-mono">{fmtPct(o.score * 100)}</td>
-                <td className={`text-right font-mono ${(o.avgEvalAt12 ?? 0) <= -60 ? "text-rose-400" : (o.avgEvalAt12 ?? 0) >= 60 ? "text-emerald-400" : ""}`}>{fmtPawns(o.avgEvalAt12)}</td>
+                <td className={`text-right font-mono ${o.expectedGames === 0 ? "" : (o.avgEvalAt12 ?? 0) <= -60 ? "text-rose-400" : (o.avgEvalAt12 ?? 0) >= 60 ? "text-emerald-400" : ""}`}>{fmtPawns(o.expectedGames > 0 ? o.avgEvalAt12 : null)}</td>
                 <ExpectedCells o={o} />
                 <td className="text-right font-mono">{fmtPct(o.openingAccuracy)}</td>
                 <td className="text-right">
