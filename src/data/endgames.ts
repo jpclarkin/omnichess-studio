@@ -230,7 +230,7 @@ export const ENDGAMES: readonly Endgame[] = [
     category: "Minor pieces",
     fen: "8/8/8/8/8/4k3/b7/R3K3 b - - 0 1",
     userColor: "black", goal: "draw", difficulty: 3,
-    idea: "Rook against bishop is a draw with accurate play. The rook already attacks your bishop, so it must move away along its diagonal, at least as far as c4 (Bc4 here); a shorter move loses. Then keep your king and bishop together and head for a corner of your bishop's own colour, where the rook cannot force mate; the corners of the other colour are the dangerous ones.",
+    idea: "Rook against bishop is a draw with accurate play. The rook already attacks your bishop, so it must move away along its diagonal, at least as far as c4 (Bc4 here); a shorter move loses. Then keep your king and bishop together and head for a corner of the OPPOSITE colour to your bishop, where the rook cannot force mate; a corner of the same colour as your bishop is the losing one (the bishop can't help your king there), so never let the rook herd you into it.",
     keyMoves: ["Bc4","Ba2"],
     line: ["Bc4","Rb1","Ba2","Ra1"],
     expectedResult: "draw",
