@@ -109,6 +109,30 @@ describe("syncPractice", () => {
     expect(ok.rows.size).toBe(250);
   });
 
+  it("keeps engine_match events local when the cloud rejects the new kind, without breaking sync", async () => {
+    const log = makeLog();
+    await log.record("feedback", fb(1));
+    await log.record("engine_match", { matched: true, strict: false, goal: 3, streak: 1, source: "game", phase: "opening", ms: 100 });
+    const cloud = fakeCloud();
+    const upload = cloud.upload;
+    cloud.upload = async (batch) => {
+      if (batch.some((r) => r.kind === "engine_match")) throw new Error('new row violates check constraint "practice_events_kind_check"');
+      return upload(batch);
+    };
+    const res = await syncPractice(cloud, log, memCursor());
+    expect(res.uploaded).toBe(1);
+    expect((await log.unsent()).map((e) => e.kind)).toEqual(["engine_match"]);
+    expect(await log.count()).toBe(2);
+  });
+
+  it("uploads engine_match events once the cloud accepts them", async () => {
+    const log = makeLog();
+    await log.record("engine_match", { matched: false, strict: true, goal: 3, streak: 0, source: "puzzle", phase: "endgame", ms: 100 });
+    const cloud = fakeCloud();
+    expect((await syncPractice(cloud, log, memCursor())).uploaded).toBe(1);
+    expect(await log.unsent()).toHaveLength(0);
+  });
+
   it("merges events from another device by id and sets the cursor", async () => {
     const other = makeLog(1);
     await other.record("drill_attempt", { drillId: "g:1", correct: true, firstTry: true, hintsUsed: 0, ms: 900, revealed: false });

@@ -12,6 +12,7 @@ export interface DrillAttemptPayload { drillId: string; correct: boolean; firstT
 export interface TaskDonePayload { taskId: string; done: boolean; weekKey: string; kind: string; focusId: string }
 export interface BotGamePayload { botId: string; elo?: number; result: "win" | "loss" | "draw"; plies: number; timeControl: string }
 export interface PuzzleAttemptPayload { puzzleId: string; correct: boolean; hintsUsed: number; ms: number; theme: string; rating: number }
+export interface EngineMatchPayload { matched: boolean; strict: boolean; goal: number; streak: number; source: "game" | "puzzle" | "opening"; phase: "opening" | "middlegame" | "endgame"; ms: number }
 export interface PlanBuiltPayload { weekKey: string; focusIds: string[] }
 export interface FeedbackPayload { target: "drill" | "task"; id: string; value: "too_easy" | "too_hard" | "ok" }
 
@@ -20,11 +21,12 @@ export interface PracticePayloads {
   task_done: TaskDonePayload;
   bot_game: BotGamePayload;
   puzzle_attempt: PuzzleAttemptPayload;
+  engine_match: EngineMatchPayload;
   plan_built: PlanBuiltPayload;
   feedback: FeedbackPayload;
 }
 export type PracticeKind = keyof PracticePayloads;
-export const PRACTICE_KINDS: PracticeKind[] = ["drill_attempt", "task_done", "bot_game", "puzzle_attempt", "plan_built", "feedback"];
+export const PRACTICE_KINDS: PracticeKind[] = ["drill_attempt", "task_done", "bot_game", "puzzle_attempt", "engine_match", "plan_built", "feedback"];
 
 export interface PracticeEvent<K extends PracticeKind = PracticeKind> {
   /** Client-generated; also the primary key in the cloud, so uploads are idempotent. */
@@ -48,6 +50,8 @@ const text = (v: unknown, max = MAX_TEXT) => (typeof v === "string" ? v.slice(0,
 const bool = (v: unknown) => v === true;
 const count = (v: unknown, max: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(0, Math.round(v))) : 0);
 const RESULTS = ["win", "loss", "draw"] as const;
+const MATCH_SOURCES = ["game", "puzzle", "opening"] as const;
+const MATCH_PHASES = ["opening", "middlegame", "endgame"] as const;
 const FEEDBACK = ["too_easy", "too_hard", "ok"] as const;
 
 /**
@@ -80,6 +84,12 @@ export function shapePayload<K extends PracticeKind>(kind: K, raw: PracticePaylo
       const puzzleId = text(p.puzzleId);
       if (!puzzleId) return null;
       return out({ puzzleId, correct: bool(p.correct), hintsUsed: count(p.hintsUsed, 3), ms: count(p.ms, MAX_MS), theme: text(p.theme, 80), rating: count(p.rating, 4000) });
+    }
+    case "engine_match": {
+      const source = MATCH_SOURCES.find((v) => v === p.source);
+      const phase = MATCH_PHASES.find((v) => v === p.phase);
+      if (!source || !phase) return null;
+      return out({ matched: bool(p.matched), strict: bool(p.strict), goal: count(p.goal, 10), streak: count(p.streak, 1000), source, phase, ms: count(p.ms, MAX_MS) });
     }
     case "plan_built": {
       const weekKey = text(p.weekKey, 20);

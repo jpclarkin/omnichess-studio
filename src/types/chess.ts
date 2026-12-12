@@ -1,4 +1,4 @@
-export type GameMode = "vs-computer" | "pass-play" | "analysis" | "training" | "puzzles" | "openings";
+export type GameMode = "vs-computer" | "pass-play" | "analysis" | "training" | "puzzles" | "engine-match" | "openings";
 
 export type BoardTheme = "emerald" | "wood" | "slate" | "cyberpunk";
 

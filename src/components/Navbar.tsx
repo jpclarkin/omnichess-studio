@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useRef } from "react";
 import { COACH_DRAWER_ID, COACH_HEADER_VAR, COACH_TOGGLE_ID } from "./coachLayout";
 import { scrollChildIntoContainerX } from "../services/scrollIntoContainer";
 import type { GameMode, BoardTheme } from "../types/chess";
-import { Cpu, Users, BarChart2, Target, BookOpen, GraduationCap, Volume2, VolumeX, Palette, Bot } from "lucide-react";
+import { Cpu, Users, BarChart2, Target, Crosshair, BookOpen, GraduationCap, Volume2, VolumeX, Palette, Bot } from "lucide-react";
 
 interface NavbarProps {
   currentMode: GameMode;
@@ -65,6 +65,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     { id: "analysis", label: "Game Review", icon: <BarChart2 className="w-4 h-4" /> },
     { id: "training", label: "My Improvement", icon: <GraduationCap className="w-4 h-4" /> },
     { id: "puzzles", label: "Tactics Trainer", icon: <Target className="w-4 h-4" /> },
+    { id: "engine-match", label: "Engine Match", icon: <Crosshair className="w-4 h-4" /> },
     { id: "openings", label: "Opening Explorer", icon: <BookOpen className="w-4 h-4" /> },
   ];
 

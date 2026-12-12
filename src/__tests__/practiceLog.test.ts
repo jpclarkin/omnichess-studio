@@ -45,6 +45,14 @@ describe("event shaping", () => {
     expect(shapePayload("puzzle_attempt", { puzzleId: "p", correct: false, hintsUsed: 1, ms: 900, theme: "fork", rating: 1400 })).toMatchObject({ rating: 1400 });
     expect(shapePayload("plan_built", { weekKey: "w", focusIds: ["a", "b"] })).toEqual({ weekKey: "w", focusIds: ["a", "b"] });
   });
+  it("shapes engine_match events and rejects unknown source or phase", () => {
+    const ok = { matched: true, strict: false, goal: 3, streak: 2, source: "game" as const, phase: "middlegame" as const, ms: 4200 };
+    expect(shapePayload("engine_match", ok)).toEqual(ok);
+    expect(shapePayload("engine_match", { ...ok, goal: 99, streak: -1, ms: 1e12 })).toMatchObject({ goal: 10, streak: 0, ms: 3_600_000 });
+    expect(shapePayload("engine_match", { ...ok, source: "x" as never })).toBeNull();
+    expect(shapePayload("engine_match", { ...ok, phase: "x" as never })).toBeNull();
+    expect(parseEvent({ id: "1", kind: "engine_match", at: 9, payload: ok })).toMatchObject({ kind: "engine_match" });
+  });
   it("parseEvent validates unknown input", () => {
     expect(parseEvent(null)).toBeNull();
     expect(parseEvent({ id: "1", kind: "nope", at: 1, payload: {} })).toBeNull();
