@@ -12,6 +12,7 @@ import { ENGINE_HELP_LOCKED_MESSAGE } from "../engine/engineHelpLock";
 import { formatWhiteEval, resolveEngineBest, explanationForDisplay } from "../engine/reviewDisplay";
 import { WdlLegend } from "./WdlLegend";
 import { reviewKeyStep } from "../services/reviewKeys";
+import { COACH_DRAWER_ID, REVIEW_PANEL_ENGINE_ID, REVIEW_TAB_COACH_ID, REVIEW_TAB_ENGINE_ID, reviewTabKeyTarget, type ReviewTab } from "./coachLayout";
 import { queryLiveOpening, isBookMove, type BookResult } from "../services/cloudOpeningService";
 import {
   Copy,
@@ -57,6 +58,13 @@ interface AnalysisPanelProps {
   onPreviewEngineMove?: (bestMoveSan: string | string[], fenBefore: string) => void;
   /** A live game is in progress: hide engine lines, previews, book and eval (see engineHelpLock). */
   engineHelpLocked?: boolean;
+  /** Present only when the AI Coach docks as a tab here (Game Review at 1024-1399px): shows the Engine | Coach tab control. */
+  coachTab?: {
+    active: ReviewTab;
+    onChange: (tab: ReviewTab) => void;
+  };
+  /** Receives the Coach tab panel element; the coach renders into it (portal) so its state lives in one place. */
+  onCoachSlot?: (el: HTMLDivElement | null) => void;
 }
 
 type Adj = { offset: number; n: number; platform: string } | null | undefined;
@@ -104,6 +112,8 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   onOpenCoach,
   onPreviewEngineMove,
   engineHelpLocked: locked = false,
+  coachTab,
+  onCoachSlot,
   timeClass,
   ratingOffset,
 }) => {
@@ -414,8 +424,53 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
     });
   }
 
+  const coachActive = !!coachTab && coachTab.active === "coach";
+
   return (
     <div className="flex flex-col gap-3.5 w-full bg-[#161821] p-4 rounded-xl border border-[#2d3342] shadow-xl">
+      {coachTab && (
+        <div
+          role="tablist"
+          aria-label="Review panel"
+          className="flex gap-1 p-1 rounded-lg bg-[#11131a] border border-[#242938]"
+          onKeyDown={(e) => {
+            const target = reviewTabKeyTarget(e.key, coachTab.active);
+            if (!target) return;
+            e.preventDefault();
+            // The window-level Left/Right review stepping must not also fire for tab navigation.
+            e.nativeEvent.stopPropagation();
+            // Manual activation: arrows move focus, Enter/Space (click) selects, so focus is not pulled into the message box.
+            document.getElementById(target === "coach" ? REVIEW_TAB_COACH_ID : REVIEW_TAB_ENGINE_ID)?.focus();
+          }}
+        >
+          {([
+            { id: "engine" as const, label: "Engine", tabId: REVIEW_TAB_ENGINE_ID, panelId: REVIEW_PANEL_ENGINE_ID },
+            { id: "coach" as const, label: "Coach", tabId: REVIEW_TAB_COACH_ID, panelId: COACH_DRAWER_ID },
+          ]).map((t) => (
+            <button
+              key={t.id}
+              id={t.tabId}
+              type="button"
+              role="tab"
+              aria-selected={coachTab.active === t.id}
+              aria-controls={t.panelId}
+              tabIndex={coachTab.active === t.id ? 0 : -1}
+              onClick={() => coachTab.onChange(t.id)}
+              className={`flex-1 px-3 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-300 ${
+                coachTab.active === t.id ? "bg-emerald-700 text-white shadow-inner" : "text-slate-300 hover:text-white hover:bg-[#1c2130]"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
+      <div
+        id={REVIEW_PANEL_ENGINE_ID}
+        role={coachTab ? "tabpanel" : undefined}
+        aria-label={coachTab ? "Engine analysis" : undefined}
+        className={coachActive ? "hidden" : "flex flex-col gap-3.5"}
+      >
       {/* Top Header */}
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-[#262a36] pb-3">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -1207,6 +1262,16 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
       </div>
 
       {/* PGN Import Modal */}
+      </div>
+      {coachTab && (
+        <div
+          ref={onCoachSlot}
+          id={COACH_DRAWER_ID}
+          role="tabpanel"
+          aria-label="AI Coach"
+          className={coachActive ? "h-[70dvh] min-h-[28rem] rounded-xl border border-[#2e3444] bg-[#141620] overflow-hidden" : "hidden"}
+        />
+      )}
       {showPgnModal && (
         <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-[#171a24] p-5 rounded-xl border border-[#333a4d] shadow-2xl max-w-md w-full animate-in fade-in zoom-in-95 duration-150">
