@@ -85,8 +85,8 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({ theme }) => {
   const chosenTheme = mode === "themes" ? selectedTheme : undefined;
   const coachLabel = currentPuzzle ? puzzleCoachLabel(currentPuzzle, themeRevealed, chosenTheme) : undefined;
   useEffect(
-    () => (currentPuzzle ? coachBoards.publish("puzzles", { fen: coachFen, movesSan: [], orientation: coachFlipped ? "b" : "w", label: coachLabel, threadId: currentPuzzle.id }) : undefined),
-    [currentPuzzle, coachFen, coachFlipped, coachLabel]
+    () => (currentPuzzle ? coachBoards.publish("puzzles", { fen: coachFen, movesSan: [], orientation: coachFlipped ? "b" : "w", label: coachLabel, threadId: currentPuzzle.id, answered: themeRevealed }) : undefined),
+    [currentPuzzle, coachFen, coachFlipped, coachLabel, themeRevealed]
   );
 
   const setupBoard = (puz: TacticalPuzzle) => {

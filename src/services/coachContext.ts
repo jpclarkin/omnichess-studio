@@ -29,6 +29,11 @@ export interface CoachContext {
   threadId?: string;
   /** Game Review is showing a previewed engine line, not a position from the game. */
   preview?: boolean;
+  /**
+   * Puzzle and drill boards: false until the student has solved or revealed it, so the coach
+   * offers hints only. Absent (every other source) means "answered": nothing changes.
+   */
+  answered?: boolean;
 }
 
 /** What a tab publishes about its own board. */
@@ -40,6 +45,8 @@ export interface PublishedBoard {
   label?: string;
   /** Stable id for the coach thread; see CoachContext.threadId. */
   threadId?: string;
+  /** Puzzles and drills: has the student solved or revealed it? See CoachContext.answered. */
+  answered?: boolean;
 }
 
 export interface BoardSnapshot {
@@ -108,7 +115,7 @@ export function selectCoachContext(tab: GameMode, inputs: CoachContextInputs): C
     case "training": {
       const b = inputs.published[tab];
       if (!b) return null;
-      return { tab, fen: b.fen, movesSan: b.movesSan, orientation: b.orientation, source: tab === "puzzles" ? "puzzle" : "drill", ...(b.label ? { label: b.label } : {}), ...(b.threadId ? { threadId: b.threadId } : {}) };
+      return { tab, fen: b.fen, movesSan: b.movesSan, orientation: b.orientation, source: tab === "puzzles" ? "puzzle" : "drill", ...(b.label ? { label: b.label } : {}), ...(b.threadId ? { threadId: b.threadId } : {}), ...(b.answered === undefined ? {} : { answered: b.answered }) };
     }
   }
 }

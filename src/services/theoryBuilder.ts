@@ -7,7 +7,7 @@
  */
 import { Chess } from "chess.js";
 import type { BookDatabase, BookMove, BookResult } from "./cloudOpeningService";
-import { familyAllowsAt, type Colour, type FamilyTrie } from "./openingFamilies";
+import { familyAllowsAt, roleOfSan, shortFamily, systemMoves, type Colour, type FamilyTrie, type SystemMove } from "./openingFamilies";
 import { MAX_REPERTOIRE_CHARS } from "./repertoire";
 import { toPgn, type RecNode } from "./lineRecorder";
 
@@ -34,6 +34,8 @@ export interface TheoryNode {
   /** Why this branch ends here, when it is not simply the depth limit. */
   stop?: string;
   flag?: SoundnessFlag;
+  /** Set when, out of the family's book, no system move was a master move and the most popular move was taken instead. */
+  leftSystem?: { usual?: string };
 }
 
 export interface TheoryTree {
@@ -135,6 +137,8 @@ interface Item {
   parent: TheoryNode | null;
   /** Games that reached this position (Infinity for the start). */
   games: number;
+  /** Roles (piece->square) the user has already played on this line. */
+  played: ReadonlySet<string>;
 }
 
 const MESSAGES: Record<PartialReason, string> = {
@@ -175,7 +179,7 @@ export async function buildTheoryRepertoire(opts: BuildOptions): Promise<TheoryR
   let usedFallback = false;
 
   const root: TheoryNode[] = [];
-  const queue: Item[] = [{ fen: START_FEN, ply: 0, into: root, parent: null, games: Infinity }];
+  const queue: Item[] = [{ fen: START_FEN, ply: 0, into: root, parent: null, games: Infinity, played: new Set() }];
   let nodes = 0;
   let requests = 0;
   let reason: PartialReason | null = null;
@@ -249,8 +253,29 @@ export async function buildTheoryRepertoire(opts: BuildOptions): Promise<TheoryR
       const allowed = (m: BookMove) => !trie || familyAllowsAt(trie, fenNow, m.san);
       let pool = enough.filter((m) => total > 0 && m.games / total >= minShare && allowed(m));
       if (!pool.length && constrained) pool = enough.filter((m) => m.games / total >= familyMinShare && allowed(m));
-      if (pool.length) {
-        chosen.push(make(rankUserCandidates(pool, total, colour, popular)[0], "me", book.source));
+      const sys: readonly SystemMove[] = trie && !constrained ? systemMoves(trie, colour) : [];
+      const legal = (san: string) => {
+        try {
+          new Chess(fenNow).move(san);
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      const sysRoles = new Set(sys.map((s) => s.role));
+      // Out of the family's book: stay in the system by preferring its own kinds of move.
+      const sysPool = sys.length
+        ? enough.filter((m) => total > 0 && m.games / total >= familyMinShare && sysRoles.has(roleOfSan(m.san)) && !item.played.has(roleOfSan(m.san)) && legal(m.san))
+        : [];
+      if (sysPool.length) {
+        chosen.push(make(rankUserCandidates(sysPool, total, colour, popular)[0], "me", book.source));
+      } else if (pool.length) {
+        const node = make(rankUserCandidates(pool, total, colour, popular)[0], "me", book.source);
+        if (sys.length) {
+          const usual = sys.find((s) => !item.played.has(s.role) && legal(s.san));
+          node.leftSystem = { usual: usual?.san };
+        }
+        chosen.push(node);
       } else if (item.parent) {
         item.parent.stop = enough.length && constrained ? "out of family" : "too few master games";
       } else if (!enough.length) {
@@ -276,7 +301,8 @@ export async function buildTheoryRepertoire(opts: BuildOptions): Promise<TheoryR
       if (node.ply < depth && node.games >= minNode) {
         const c = new Chess(fenNow);
         c.move({ from: node.uci.slice(0, 2), to: node.uci.slice(2, 4), promotion: node.uci.slice(4) || undefined });
-        queue.push({ fen: c.fen(), ply: node.ply, into: node.children, parent: node, games: node.games });
+        const played = node.by === "me" ? new Set([...item.played, roleOfSan(node.san)]) : item.played;
+        queue.push({ fen: c.fen(), ply: node.ply, into: node.children, parent: node, games: node.games, played });
       } else if (node.ply < depth) {
         node.stop = "few games";
       }
@@ -450,7 +476,30 @@ export interface ReviewSummary {
   lines: number;
   /** Distinct positions (transpositions merged). */
   positions: number;
+  /** Markers shown in the review (see nodeMarkers) on the kept moves. Equals what the list renders. */
   flagged: number;
+  /** Of `flagged`, how many are "leaves the system" markers. */
+  leftSystem: number;
+}
+
+export interface NodeMarker {
+  kind: "check" | "system";
+  text: string;
+}
+
+/** The markers the review list shows for a node: soundness flag and/or "leaves the system". One source for the list and the count. */
+export function nodeMarkers(n: TheoryNode, family: string): NodeMarker[] {
+  const out: NodeMarker[] = [];
+  if (n.flag) out.push({ kind: "check", text: flagText(n.flag) });
+  if (n.leftSystem) out.push({ kind: "system", text: leftSystemText(family, n) });
+  return out;
+}
+
+export function leftSystemText(family: string, n: Pick<TheoryNode, "san" | "leftSystem">): string {
+  const fam = shortFamily(family);
+  return n.leftSystem?.usual
+    ? `Leaves the ${fam} here: the usual system move ${n.leftSystem.usual} wasn't a master move; chose ${n.san}`
+    : `Leaves the ${fam} here: no system move was a master move; chose ${n.san}`;
 }
 
 export function reviewSummary(tree: TheoryTree): ReviewSummary {
@@ -459,12 +508,15 @@ export function reviewSummary(tree: TheoryTree): ReviewSummary {
   let opponentMoves = 0;
   let lines = 0;
   let flagged = 0;
+  let leftSystem = 0;
   const seen = new Set<string>();
   const rec = (ns: TheoryNode[], fen: string) => {
     for (const n of ns) {
       if (n.by === "me") userMoves++;
       else opponentMoves++;
-      if (n.flag) flagged++;
+      const markers = nodeMarkers(n, tree.family);
+      flagged += markers.length;
+      leftSystem += markers.filter((m) => m.kind === "system").length;
       const next = fenAfter(fen, n.uci);
       seen.add(next.split(" ").slice(0, 4).join(" "));
       if (!n.children.length) lines++;
@@ -472,7 +524,28 @@ export function reviewSummary(tree: TheoryTree): ReviewSummary {
     }
   };
   rec(kids, START_FEN);
-  return { userMoves, opponentMoves, lines, positions: seen.size, flagged };
+  return { userMoves, opponentMoves, lines, positions: seen.size, flagged, leftSystem };
+}
+
+export interface RenderedRow {
+  node: TheoryNode;
+  /** True when this node or an ancestor was unticked: it is shown dimmed and its markers are not shown or counted. */
+  dropped: boolean;
+  markers: NodeMarker[];
+}
+
+/** Every row the review list renders (all branches expanded), in order. */
+export function renderedRows(tree: TheoryTree, dropped: ReadonlySet<string>): RenderedRow[] {
+  const out: RenderedRow[] = [];
+  const rec = (ns: TheoryNode[], prefix: number[], parentDropped: boolean) =>
+    ns.forEach((n, i) => {
+      const path = [...prefix, i];
+      const d = parentDropped || dropped.has(nodeId(path));
+      out.push({ node: n, dropped: d, markers: d ? [] : nodeMarkers(n, tree.family) });
+      rec(n.children, path, d);
+    });
+  rec(tree.children, [], false);
+  return out;
 }
 
 const num = (n: number) => n.toLocaleString("en-US");
