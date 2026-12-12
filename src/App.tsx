@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } fro
 import { Chess, type Square } from "chess.js";
 import { Chessboard } from "./components/Chessboard";
 import { EvaluationBar } from "./components/EvaluationBar";
+import { evalBarForGame } from "./engine/evalBar";
 import { MaterialBar } from "./components/MaterialBar";
 import { MoveHistory, type MoveHistoryItem } from "./components/MoveHistory";
 import { GameControls, BoardClock } from "./components/GameControls";
@@ -90,12 +91,9 @@ export function App() {
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
   const [evalScore, setEvalScore] = useState<number>(0);
   const [evalMate, setEvalMate] = useState<number | null>(null);
-  const [showEvalBar, setShowEvalBar] = useState<boolean>(() => localStorage.getItem("omnichess.showEvalBar") !== "false");
-  const toggleEvalBar = () =>
-    setShowEvalBar((v) => {
-      localStorage.setItem("omnichess.showEvalBar", String(!v));
-      return !v;
-    });
+  const [evalBarPref, setEvalBarPref] = useState<boolean>(() => localStorage.getItem("omnichess.showEvalBar") !== "false");
+  // A position game (Retry, Play it out, Endgames) starts with the bar off; this is the user's choice for that game only.
+  const [evalBarGameChoice, setEvalBarGameChoice] = useState<boolean | null>(null);
 
   // Time & Clocks
   const [timeControl, setTimeControl] = useState<TimeControl>(TIME_CONTROLS[3]); // 10 min
@@ -148,6 +146,17 @@ export function App() {
   const [gameSetUp, setGameSetUp] = useState(false);
   /** Set while the board holds a "Play it out" game; cleared by any new game. Feeds Back to drill and the practice log. */
   const [positionGame, setPositionGame] = useState<PositionGameInfo | null>(null);
+  const showEvalBar = evalBarForGame({ positionGame: positionGame !== null, userPref: evalBarPref, gameChoice: evalBarGameChoice });
+  const toggleEvalBar = () => {
+    if (positionGame) {
+      setEvalBarGameChoice(!showEvalBar);
+      return;
+    }
+    setEvalBarPref((v) => {
+      localStorage.setItem("omnichess.showEvalBar", String(!v));
+      return !v;
+    });
+  };
   // Endgame practice: "Claim the win/draw" offer (tablebase-backed) and what the user claimed, if anything.
   const [claimable, setClaimable] = useState<"win" | "draw" | null>(null);
   const claimedRef = useRef<"win" | "draw" | null>(null);
@@ -707,6 +716,7 @@ export function App() {
     setIsFlipped(built.isFlipped);
     if (botProfile) setBot(botProfile);
     setPositionGame(info);
+    setEvalBarGameChoice(null);
     // Always an untimed game against the engine.
     const untimedTc = TIME_CONTROLS.find((t) => t.category === "unlimited") ?? timeControl;
     setTimeControl(untimedTc);
@@ -738,7 +748,7 @@ export function App() {
       label: p.label,
       source: "endgame_set",
       endgameId: p.endgameId,
-      returnTo: { kind: "improve", tab: "plan" },
+      returnTo: { kind: "improve", tab: "plan", endgameId: p.endgameId },
     });
   };
   const playItOutRef = useRef(handlePlayItOut);

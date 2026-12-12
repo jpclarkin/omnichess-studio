@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronUp, Eye, EyeOff, Play } from "lucide-react";
 import {
   buildPlayPosition, endgameStatus, endgameSummaryTitle, groupByCategory, readEndgamesOpen, readVariantSeeds, shownKeyMoves, writeEndgamesOpen, writeVariantSeeds,
@@ -26,16 +26,25 @@ export interface EndgameSetProps {
   botElo?: number;
   /** Start expanded (default collapsed). */
   defaultOpen?: boolean;
+  /** The endgame just played ("Back to endgames"): the card opens, scrolls it into view once, opens "Show me" and rings it for a moment. */
+  focusEndgameId?: string;
+  /** Called once the ring has faded, so the caller stops passing `focusEndgameId` (a later remount must not scroll again). */
+  onFocusDone?: () => void;
 }
 
 const DIFFICULTY_LABEL = ["", "Easy", "Medium", "Hard"] as const;
 
 const BTN = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400";
 
-export function EndgameSet({ onPlay, botElo, defaultOpen = false }: EndgameSetProps) {
+/** How long the returned-to endgame keeps its ring. */
+export const ENDGAME_HIGHLIGHT_MS = 2000;
+
+export function EndgameSet({ onPlay, botElo, defaultOpen = false, focusEndgameId, onFocusDone }: EndgameSetProps) {
   // Open/closed is remembered for the session, so the card is still open after a practice game ("Back to endgames").
-  const [open, setOpen] = useState(() => readEndgamesOpen() ?? defaultOpen);
-  const [shown, setShown] = useState<Record<string, boolean>>({});
+  const [open, setOpen] = useState(() => !!focusEndgameId || (readEndgamesOpen() ?? defaultOpen));
+  const [shown, setShown] = useState<Record<string, boolean>>(() => (focusEndgameId ? { [focusEndgameId]: true } : {}));
+  const [ringed, setRinged] = useState<string | null>(focusEndgameId ?? null);
+  const rowRefs = useRef<Record<string, HTMLLIElement | null>>({});
   // The variant started most recently for each position (a seed, so it can be rebuilt after returning from the game).
   const [seeds, setSeeds] = useState<Record<string, number>>(() => readVariantSeeds());
   const [progress, setProgress] = useState<EndgameProgress>(() => readEndgameProgress());
@@ -49,6 +58,19 @@ export function EndgameSet({ onPlay, botElo, defaultOpen = false }: EndgameSetPr
       window.removeEventListener("storage", refresh);
     };
   }, []);
+
+  // Once, on arrival: bring the endgame just played into view, then drop the ring.
+  useEffect(() => {
+    if (!focusEndgameId) return;
+    rowRefs.current[focusEndgameId]?.scrollIntoView({ block: "center" });
+    const t = window.setTimeout(() => {
+      setRinged(null);
+      onFocusDone?.();
+    }, ENDGAME_HIGHLIGHT_MS);
+    return () => window.clearTimeout(t);
+    // Only a new focus target matters; the callback is a plain state clearer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusEndgameId]);
 
   return (
     <section className="rounded-xl border border-[#30384c] bg-[#161a24]">
@@ -76,7 +98,11 @@ export function EndgameSet({ onPlay, botElo, defaultOpen = false }: EndgameSetPr
                   const variant = seeds[e.id] !== undefined ? makeVariant(e, seeds[e.id]) : null;
                   const key = shownKeyMoves(e, variant);
                   return (
-                    <li key={e.id} className="rounded-lg border border-[#30384c] bg-[#1a1e2b] p-3">
+                    <li
+                      key={e.id}
+                      ref={(el) => { rowRefs.current[e.id] = el; }}
+                      className={`rounded-lg border border-[#30384c] bg-[#1a1e2b] p-3 ${ringed === e.id ? "ring-2 ring-sky-400" : ""}`}
+                    >
                       <div className="flex flex-wrap items-center gap-2">
                         {done && <Check className="w-4 h-4 text-emerald-400 shrink-0" aria-label="Goal achieved" />}
                         <span className="text-sm font-medium text-slate-100">{e.title}</span>
@@ -114,12 +140,24 @@ export function EndgameSet({ onPlay, botElo, defaultOpen = false }: EndgameSetPr
                       {status && <div className={`mt-1 text-xs ${done ? "text-emerald-300" : "text-amber-300"}`}>{status}</div>}
                       {isShown && (
                         <div className="mt-2 text-xs text-slate-300 space-y-1">
-                          <p>{e.idea}</p>
+                          <p>{key.idea}</p>
                           <p className="text-slate-400">
-                            You play {variant?.userColor ?? e.userColor}.{" "}
-                            {key.moves.length > 0 && <>Key moves: <span className="font-mono text-slate-200">{key.moves.join(" ")}</span></>}
+                            You play {key.userColor}.{" "}
+                            {key.moves.length > 0 && <>Your moves: <span className="font-mono text-slate-200">{key.moves.join(" ")}</span></>}
                             {key.note && <span>{key.note}</span>}
                           </p>
+                          {key.line.length > 0 && (
+                            <p className="text-slate-400">
+                              Line:{" "}
+                              {key.line.map((m, i) => (
+                                <span key={i} className={`font-mono ${m.mine ? "font-semibold text-slate-100" : "text-slate-400"}`}>
+                                  {m.number && <span className="font-normal text-slate-400">{m.number} </span>}
+                                  {m.san}{" "}
+                                </span>
+                              ))}
+                              <span className="text-slate-400">(your moves in bold; the replies are the tablebase's best)</span>
+                            </p>
+                          )}
                         </div>
                       )}
                     </li>

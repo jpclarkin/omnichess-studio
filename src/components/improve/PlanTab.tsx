@@ -40,6 +40,9 @@ interface Props {
   onOpenGame: (gameId: string, ply?: number) => void;
   /** Starts a must-know endgame as a game against Stockfish; the card is hidden when absent. */
   onPlayEndgame?: (position: EndgamePlayPosition) => void;
+  /** The endgame just played (from the return record): its row is scrolled into view and opened. */
+  focusEndgameId?: string;
+  onEndgameFocusDone?: () => void;
 }
 
 const BTN_FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400";
@@ -326,7 +329,7 @@ function DayPanel({ d, plan, children }: { d: WeekDay; plan: WeeklyPlan; childre
   );
 }
 
-export function PlanTab({ plan, drillProgressFor, drillCountFor, dueCountFor, gameIdFor, goalFor, onToggle, onRebuild, onStartToday, todayActive, onStartDrills, onOpenGame, onPlayEndgame }: Props) {
+export function PlanTab({ plan, drillProgressFor, drillCountFor, dueCountFor, gameIdFor, goalFor, onToggle, onRebuild, onStartToday, todayActive, onStartDrills, onOpenGame, onPlayEndgame, focusEndgameId, onEndgameFocusDone }: Props) {
   const [view, setView] = useState(readPlanViewState);
   useEffect(() => { savePlanViewState(view); }, [view]);
   const chipRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -492,7 +495,7 @@ export function PlanTab({ plan, drillProgressFor, drillCountFor, dueCountFor, ga
         })}
       </div>
       {openLesson && openRank >= 0 && <LessonPanel f={plan.focus[openRank]} rank={openRank} />}
-      {onPlayEndgame && <EndgameSet onPlay={onPlayEndgame} />}
+      {onPlayEndgame && <EndgameSet onPlay={onPlayEndgame} focusEndgameId={focusEndgameId} onFocusDone={onEndgameFocusDone} />}
       {prefsDialog}
     </div>
   );

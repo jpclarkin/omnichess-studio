@@ -142,6 +142,15 @@ describe("returnTo record", () => {
     expect(parseReturnTo({ kind: "review" })).toBeNull();
     expect(parseReturnTo({ kind: "improve", tab: "nope" })).toEqual({ kind: "improve" });
   });
+
+  it("keeps the endgame to scroll back to (Back to endgames), and drops junk ids", () => {
+    const r = { kind: "improve" as const, tab: "plan" as const, endgameId: "lucena" };
+    expect(parseStoredReturnTo(serializeReturnTo(r, 1000), 2000)).toEqual(r);
+    expect(parseReturnTo({ kind: "improve", tab: "plan", endgameId: 7 })).toEqual({ kind: "improve", tab: "plan" });
+    expect(parseReturnTo({ kind: "improve", endgameId: "" })).toEqual({ kind: "improve" });
+    expect(parseReturnTo({ kind: "improve", endgameId: "x".repeat(500) })).toEqual({ kind: "improve", endgameId: "x".repeat(200) });
+    expect(parseReturnTo({ kind: "review", gameId: "g", endgameId: "lucena" })).toEqual({ kind: "review", gameId: "g" });
+  });
 });
 
 describe("practice log payload", () => {
