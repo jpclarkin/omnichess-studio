@@ -14,6 +14,8 @@ export interface ImproveState {
   timeControl: TcFilter;
   /** My mistakes: false = only drills that are due (default), true = every drill. */
   showAll: boolean;
+  /** My mistakes: "Include inaccuracies" box (default off). */
+  inaccuracies: boolean;
 }
 
 export const IMPROVE_STATE_KEY = "omnichess_improve_state_v1";
@@ -21,7 +23,7 @@ export const IMPROVE_STATE_KEY = "omnichess_improve_state_v1";
 const TABS: readonly ImproveTab[] = ["plan", "drills", "insights", "games"];
 const GRADES: readonly GradeFilter[] = ["all", "inaccuracy", "mistake", "blunder", "missed_win"];
 
-export const DEFAULT_IMPROVE_STATE: ImproveState = { tab: "plan", filter: { kind: "all" }, grade: "all", timeControl: "all", showAll: false };
+export const DEFAULT_IMPROVE_STATE: ImproveState = { tab: "plan", filter: { kind: "all" }, grade: "all", timeControl: "all", showAll: false, inaccuracies: false };
 
 /** Parse a saved value defensively; anything unrecognised falls back to defaults. */
 export function parseImproveState(raw: string | null | undefined): ImproveState {
@@ -34,7 +36,7 @@ export function parseImproveState(raw: string | null | undefined): ImproveState 
     let filter: ShowFilter = { kind: "all" };
     if (f && (f.kind === "focus" || f.kind === "type") && typeof f.id === "string") filter = { kind: f.kind, id: f.id } as ShowFilter;
     const timeControl = TC_FILTERS.includes(o?.timeControl as TcFilter) ? (o!.timeControl as TcFilter) : "all";
-    return { tab, filter, grade, timeControl, showAll: o?.showAll === true };
+    return { tab, filter, grade, timeControl, showAll: o?.showAll === true, inaccuracies: o?.inaccuracies === true };
   } catch {
     return DEFAULT_IMPROVE_STATE;
   }
