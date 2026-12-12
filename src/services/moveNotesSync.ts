@@ -124,7 +124,7 @@ export const isMissingNotesTable = (message: string) => /relation .*move_notes|s
 
 /** "Notes: N waiting" (empty when nothing waits and nothing is wrong). */
 export function notesStatusText(s: { notesError: string | null; notesUnsent: number }): string {
-  if (s.notesError) return `Notes: ${s.notesError}`;
   const n = Math.max(0, Math.floor(s.notesUnsent || 0));
+  if (s.notesError) return `Notes: ${s.notesError}${n ? ` · ${n} waiting` : ""}`;
   return n ? `Notes: ${n} waiting` : "";
 }

@@ -1,23 +1,31 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Chess } from "chess.js";
-import { Flame, Loader2, ChevronRight, Check, X, Target, AlertTriangle } from "lucide-react";
+import { Flame, Loader2, ChevronRight, Check, X, Target, AlertTriangle, Square } from "lucide-react";
 import { Chessboard } from "./Chessboard";
-import { gameStore } from "../services/gameStore";
 import { coachBoards } from "../services/coachContext";
 import { logPractice } from "../services/practiceLog";
 import { EngineCancelled } from "../engine/stockfishService";
 import { soundManager } from "../audio/soundManager";
 import { analyzeWithStockfish } from "../services/engineMatchLive";
 import {
-  addRecent, advanceLine, chainPosition, clampGoal, createLineCache, displayEvals, loadRecent, loadStats, MAX_GOAL, pickEngineMatchPositions, recordGuess,
-  resolveGuess, saveRecent, saveStats, suggestedGoal, vetPosition, type EngineMatchPosition, type EngineMatchStats, type GuessResult, type PickGame, type PickPuzzle,
+  addRecent, clampGoal, createLineCache, displayEvals, loadRecent, loadStats, MAX_GOAL, moverCp, recordGuess,
+  resolveGuess, saveRecent, saveStats, suggestedGoal, vetPosition, type EngineMatchPosition, type EngineMatchStats, type GuessResult, type MatchLine,
 } from "../services/engineMatch";
-import { ENGINE_MATCH_BOARD_SIZE, flameLevel, formatMoverEval, formatPv, matchPercent, progressText, resultHeadline, sideToMoveLabel } from "../services/engineMatchDisplay";
+import { buildSourceQueue, effectiveSource, findStartPosition, type MatchData, type MatchSource } from "../services/engineMatchSource";
+import { useMatchData } from "./useMatchData";
+import { ENGINE_MATCH_BOARD_SIZE, flameLevel, formatMoverEval, formatPv, matchConfirmation, matchPercent, plyText, progressText, sideRatesText, sideToMoveLabel } from "../services/engineMatchDisplay";
+import {
+  applyGuessToSequence, endHeadline, matchedLine, MIN_START_PLIES, missNote, nextGuessInfo, promptText, sequencePlies, sequenceRecord, startSequence, stopSequence, type SequenceEndReason, type SequenceState,
+} from "../services/engineMatchSequence";
 import { buildEngineMatchRound, engineMatchRounds } from "../services/engineMatchCoach";
 import type { BoardTheme } from "../types/chess";
 
 interface Props {
   theme: BoardTheme;
+  /** Position source (default Mixed). */
+  source?: MatchSource;
+  /** Shared loaded data; when omitted the view loads its own. */
+  data?: MatchData | null;
 }
 
 type Phase = "loading" | "asking" | "checking" | "answered" | "unavailable";
@@ -31,34 +39,47 @@ const FLAME_COLOR = ["text-slate-500", "text-amber-400", "text-orange-400", "tex
 
 const MAX_SKIPS = 20;
 
-interface BankRow {
-  i: string;
-  f: string;
-  t: string;
+/** What is shown once a sequence is over. */
+interface Reveal {
+  reason: SequenceEndReason;
+  state: SequenceState;
+  /** The position the lines belong to (the missed position, or the position after the last match). */
+  fen: string;
+  lines: MatchLine[];
+  /** The judged guess, for a miss. */
+  result: GuessResult | null;
 }
 
-export const EngineMatchView: React.FC<Props> = ({ theme }) => {
+export const EngineMatchView: React.FC<Props> = ({ theme, source = "mixed", data }) => {
+  const own = useMatchData(data === undefined);
+  const md = data === undefined ? own : data;
   const [stats, setStats] = useState<EngineMatchStats>(() => loadStats());
+  /** Matched run in the CURRENT line (one sequence); it restarts with every new starting position. */
   const [streak, setStreak] = useState(0);
   const [phase, setPhase] = useState<Phase>("loading");
   const [pos, setPos] = useState<EngineMatchPosition | null>(null);
+  const [seq, setSeq] = useState<SequenceState | null>(null);
   const [game, setGame] = useState<Chess>(() => new Chess());
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
   const [playedSan, setPlayedSan] = useState("");
-  const [result, setResult] = useState<GuessResult | null>(null);
-  const [chain, setChain] = useState<{ replySan: string; next: EngineMatchPosition } | null>(null);
+  const [checkLabel, setCheckLabel] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [announce, setAnnounce] = useState("");
+  const [reveal, setReveal] = useState<Reveal | null>(null);
   const [goalPrompt, setGoalPrompt] = useState(false);
+  const [sourceNote, setSourceNote] = useState("");
 
   const queue = useRef<EngineMatchPosition[]>([]);
-  const sources = useRef<{ games: PickGame[]; bank: PickPuzzle[] } | null>(null);
+  const dataRef = useRef<MatchData | null>(null);
+  const sourceRef = useRef<MatchSource>(source);
   const recent = useRef<string[]>(loadRecent());
   const cache = useRef(createLineCache());
   const token = useRef(0);
   const shownAt = useRef(0);
-  const depth = useRef(0);
   const nextRef = useRef<HTMLButtonElement>(null);
   const statsRef = useRef(stats);
   const streakRef = useRef(streak);
+  const seqRef = useRef<SequenceState | null>(null);
   useEffect(() => {
     statsRef.current = stats;
     streakRef.current = streak;
@@ -71,105 +92,126 @@ export const EngineMatchView: React.FC<Props> = ({ theme }) => {
 
   const show = useCallback((p: EngineMatchPosition) => {
     token.current++;
-    const g = new Chess(p.fen);
+    const st = startSequence(p.fen);
+    seqRef.current = st;
     shownAt.current = Date.now();
+    setSeq(st);
     setPos(p);
-    setGame(g);
+    setGame(new Chess(p.fen));
     setLastMove(null);
-    setResult(null);
-    setChain(null);
+    setReveal(null);
     setPlayedSan("");
+    setConfirm("");
+    setAnnounce("");
+    setStreak(0);
+    streakRef.current = 0;
+    setGoalPrompt(false);
     setPhase("asking");
   }, []);
 
   const refill = useCallback(() => {
-    const src = sources.current ?? { games: [], bank: [] };
-    queue.current = pickEngineMatchPositions(src.games, src.bank, { seed: (Date.now() ^ (Math.random() * 0xffffffff)) >>> 0, recent: recent.current });
+    const d = dataRef.current ?? { games: [], bank: [], missed: [] };
+    queue.current = buildSourceQueue(sourceRef.current, d, (Date.now() ^ (Math.random() * 0xffffffff)) >>> 0, recent.current);
   }, []);
 
   /**
-   * Show `p` once a live MultiPV 3 search confirms it has a clear best move; otherwise move silently to the next
-   * queued position (nothing is counted). Up to MAX_SKIPS positions are tried; when the engine cannot run the
-   * position is shown as is (the guess then reports "Stockfish is not available").
+   * Show a position once a live MultiPV 3 search confirms it has a clear best move and an engine line long enough to
+   * play out (for "Forcing lines" also a forcing one); otherwise move silently to the next queued position (nothing
+   * is counted). Only the STARTING position of a sequence is vetted: follow-up positions are never skipped. Up to
+   * MAX_SKIPS positions are tried; when the engine cannot run the position is shown as is (the guess then reports
+   * "Stockfish is not available").
    */
-  const present = useCallback(async (first: EngineMatchPosition, fromQueue: boolean) => {
+  const present = useCallback(async (first: EngineMatchPosition) => {
     const my = ++token.current;
     setPhase("loading");
-    let p: EngineMatchPosition | undefined = first;
-    for (let tries = 0; p; tries++) {
-      let status: "clear" | "unclear" | "unavailable" = "unavailable";
-      try {
-        status = (await vetPosition(p.fen, analyzeWithStockfish, cache.current)).status;
-      } catch (e) {
-        if (e instanceof EngineCancelled) return;
-      }
-      if (my !== token.current) return;
-      if (status !== "unclear" || tries >= MAX_SKIPS) break;
-      if (!queue.current.length) refill();
-      p = queue.current.shift();
-      fromQueue = true;
-    }
-    if (!p) return;
-    if (fromQueue) {
-      recent.current = addRecent(recent.current, p.id);
-      saveRecent(recent.current);
-      depth.current = 0;
-    }
-    show(p);
+    let pending: EngineMatchPosition | undefined = first;
+    const next = () => {
+      const p = pending;
+      pending = undefined;
+      return p;
+    };
+    const found = await findStartPosition({
+      source: sourceRef.current,
+      next: () => {
+        const p = next();
+        if (p) return p;
+        if (!queue.current.length) refill();
+        return queue.current.shift();
+      },
+      vet: (p) => vetPosition(p.fen, analyzeWithStockfish, cache.current, { minPlies: MIN_START_PLIES }),
+      maxTries: sourceRef.current === "forcing" ? MAX_SKIPS * 2 : MAX_SKIPS,
+      cancelled: () => my !== token.current,
+    });
+    if (!found || my !== token.current) return;
+    setSourceNote(found.note ?? effectiveSource(sourceRef.current, dataRef.current?.missed.length ?? 0).note ?? "");
+    recent.current = addRecent(recent.current, found.position.id);
+    saveRecent(recent.current);
+    show(found.position);
   }, [refill, show]);
 
   const nextPosition = useCallback(() => {
     if (!queue.current.length) refill();
     const p = queue.current.shift();
     if (!p) return;
-    setGoalPrompt(false);
-    void present(p, true);
+    void present(p);
   }, [refill, present]);
 
-  // Load the user's analysed games and the offline puzzle bank once.
+  // (Re)start whenever the data has loaded or the position source changes.
   useEffect(() => {
-    let dead = false;
-    void (async () => {
-      let games: PickGame[] = [];
-      try {
-        games = (await gameStore.all()).filter((g) => g.analysis).map((g) => ({ id: g.id, playerColor: g.playerColor, analysis: g.analysis }));
-      } catch {
-        /* no archive: puzzle and opening positions only */
-      }
-      let bank: PickPuzzle[] = [];
-      try {
-        bank = ((await import("../data/puzzleBank.json")).default as BankRow[]).map((b) => ({ id: b.i, fen: b.f, theme: b.t }));
-      } catch {
-        /* bank unavailable: own games and openings only */
-      }
-      if (dead) return;
-      sources.current = { games, bank };
-      nextPosition();
-    })();
-    return () => {
-      dead = true;
-    };
-  }, [nextPosition]);
+    if (!md) return;
+    dataRef.current = md;
+    sourceRef.current = source;
+    queue.current = [];
+    nextPosition();
+  }, [md, source, nextPosition]);
 
-  // The coach may see the board and the round only once the guess is in (it must not see the engine's answer first).
-  const answered = phase === "answered";
-  const coachFen = pos?.fen ?? "";
-  const coachColor = pos ? (new Chess(pos.fen).turn() === "b" ? "b" : "w") : "w";
+  // The coach may see the board and the round only once the sequence is revealed (it must not see the engine's answer first).
+  const answered = phase === "answered" && reveal !== null;
+  const coachFen = reveal?.fen ?? "";
+  const coachColor = reveal ? (new Chess(reveal.fen).turn() === "b" ? "b" : "w") : "w";
   useEffect(() => {
-    if (!answered || !pos || !result) return undefined;
+    if (!answered || !pos || !reveal) return undefined;
     const clearBoard = coachBoards.publish("engine-match", { fen: coachFen, movesSan: [], orientation: coachColor, label: "Engine match", threadId: pos.id });
-    const clearRound = engineMatchRounds.publish(buildEngineMatchRound({ fen: coachFen, playedSan, result, strict: stats.strict, streak, goal: stats.goal }));
+    let clearRound = () => {};
+    const st = reveal.state;
+    if (reveal.lines.length) {
+      const result: GuessResult = reveal.result ?? {
+        status: "ok", matched: true, lines: reveal.lines, matchIndexes: [], playedIndex: -1, bestCp: moverCp(reveal.lines[0], coachColor), playedCp: null, replyUci: null, searched: true,
+      };
+      const san = reveal.reason === "miss" ? (st.missSan ?? "") : (st.steps[st.steps.length - 1]?.san ?? "");
+      clearRound = engineMatchRounds.publish(buildEngineMatchRound({
+        fen: coachFen, playedSan: san, result, strict: stats.strict, streak, goal: stats.goal,
+        sequence: { startFen: st.startFen, matchedLine: matchedLine(st), matchedPlies: st.steps.length, outcome: reveal.reason },
+      }));
+    }
     return () => {
       clearBoard();
       clearRound();
     };
-  }, [answered, pos, result, playedSan, stats.strict, stats.goal, streak, coachFen, coachColor]);
+  }, [answered, pos, reveal, stats.strict, stats.goal, streak, coachFen, coachColor]);
 
-  const color = pos ? new Chess(pos.fen).turn() : "w";
+  /** Reveal everything: the miss with its lines, or (stop, cap, terminal) the engine's line from the last position. */
+  const finish = useCallback(async (st: SequenceState, r: GuessResult | null, my: number) => {
+    let lines: MatchLine[] = r?.lines ?? [];
+    if (st.end !== "miss" && st.end !== "unavailable" && !new Chess(st.fen).isGameOver()) {
+      setCheckLabel("Asking Stockfish for the engine's line…");
+      setPhase("checking");
+      try {
+        lines = (await vetPosition(st.fen, analyzeWithStockfish, cache.current)).lines;
+      } catch (e) {
+        if (e instanceof EngineCancelled) return;
+        lines = [];
+      }
+      if (my !== token.current) return;
+    }
+    setReveal({ reason: st.end ?? "stop", state: st, fen: st.fen, lines, result: st.end === "miss" ? r : null });
+    setPhase("answered");
+  }, []);
 
   const handleMove = ({ from, to, promotion }: { from: string; to: string; promotion?: string }) => {
-    if (!pos || phase !== "asking") return;
-    const base = new Chess(pos.fen);
+    const cur = seqRef.current;
+    if (!pos || !cur || phase !== "asking") return;
+    const base = new Chess(cur.fen);
     let m;
     try {
       m = base.move({ from, to, promotion: promotion || "q" });
@@ -180,29 +222,48 @@ export const EngineMatchView: React.FC<Props> = ({ theme }) => {
     const uci = m.from + m.to + (m.promotion ?? "");
     if (m.captured) soundManager.playCapture();
     else soundManager.playMove();
+    const info = nextGuessInfo(cur);
     const my = ++token.current;
     setGame(new Chess(base.fen()));
     setLastMove({ from: m.from, to: m.to });
     setPlayedSan(m.san);
+    setCheckLabel(`Asking Stockfish about ${m.san}…`);
     setPhase("checking");
     const ms = Date.now() - shownAt.current;
-    resolveGuess({ fen: pos.fen, played: { uci, san: m.san }, stored: pos.lines, strict: stats.strict, analyze: analyzeWithStockfish, cache: cache.current })
+    const san = m.san;
+    resolveGuess({ fen: cur.fen, played: { uci, san }, stored: cur.steps.length === 0 ? pos.lines : undefined, strict: stats.strict, analyze: analyzeWithStockfish, cache: cache.current })
       .then((r) => {
         if (my !== token.current) return;
-        setResult(r);
-        if (r.status === "engine_unavailable") {
+        if (r.status === "engine_unavailable" && cur.steps.length === 0) {
           setPhase("unavailable");
           return;
         }
-        const rec = recordGuess(statsRef.current, streakRef.current, r.matched, pos.phase);
+        const out = applyGuessToSequence(cur, { uci, san }, r);
+        seqRef.current = out.state;
+        setSeq(out.state);
+        if (r.status === "engine_unavailable") {
+          void finish(out.state, null, my);
+          return;
+        }
+        const rec = recordGuess(statsRef.current, streakRef.current, r.matched, pos.phase, new Date(), info.own);
         update(rec.stats);
         setStreak(rec.streak);
-        setGoalPrompt(rec.goalReached);
-        logPractice("engine_match", { matched: r.matched, strict: stats.strict, goal: stats.goal, streak: rec.streak, source: pos.source, phase: pos.phase, ms });
-        const step = r.matched ? advanceLine(pos.fen, uci, r.replyUci) : null;
-        setChain(step ? { replySan: step.replySan, next: chainPosition(pos, step, ++depth.current) } : null);
-        setPhase("answered");
-        if (r.matched) soundManager.playMove();
+        streakRef.current = rec.streak;
+        if (rec.goalReached) setGoalPrompt(true);
+        logPractice("engine_match", { matched: r.matched, strict: stats.strict, goal: stats.goal, streak: rec.streak, source: pos.source, phase: pos.phase, ms, seqIndex: info.seqIndex, side: info.side });
+        if (r.matched) {
+          soundManager.playMove();
+          const top = r.playedIndex === 0;
+          setConfirm(matchConfirmation(san, top, r.lines[0]?.san ?? san));
+          setAnnounce(`Match. ${san}. ${plyText(out.state.steps.length)} in this line.`);
+        } else {
+          setAnnounce(`Not a match. ${san}.`);
+        }
+        if (out.ended) void finish(out.state, r, my);
+        else {
+          setPhase("asking");
+          shownAt.current = Date.now();
+        }
       })
       .catch((e) => {
         if (my !== token.current || e instanceof EngineCancelled) return;
@@ -214,49 +275,74 @@ export const EngineMatchView: React.FC<Props> = ({ theme }) => {
     if (pos) show(pos);
   };
 
-  const goOn = useCallback(() => {
-    setGoalPrompt(false);
-    if (chain) void present(chain.next, false);
-    else nextPosition();
-  }, [chain, present, nextPosition]);
+  const stop = useCallback(() => {
+    const cur = seqRef.current;
+    if (phase !== "asking" || !cur || !cur.steps.length) return;
+    const st = stopSequence(cur);
+    seqRef.current = st;
+    setSeq(st);
+    void finish(st, null, ++token.current);
+  }, [phase, finish]);
 
-  // Keyboard: Enter or N moves on once answered (unless typing in a field).
+  const canStop = phase === "asking" && !!seq && seq.steps.length > 0;
+
+  // Keyboard: N = next position once revealed, S = stop and reveal (unless typing in a field).
   useEffect(() => {
-    if (!answered) return;
-    nextRef.current?.focus({ preventScroll: true });
+    if (!answered && !canStop) return;
+    if (answered) nextRef.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === "n" || e.key === "N") {
+      if (answered && (e.key === "n" || e.key === "N")) {
         e.preventDefault();
-        goOn();
+        nextPosition();
+      } else if (canStop && (e.key === "s" || e.key === "S")) {
+        e.preventDefault();
+        stop();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [answered, goOn]);
+  }, [answered, canStop, nextPosition, stop]);
 
   const skip = () => {
-    if (phase === "asking") nextPosition();
+    if (phase === "asking" && seq && !seq.steps.length) nextPosition();
   };
 
   const raiseTo = suggestedGoal(stats.goal);
   const level = flameLevel(streak);
+  const startColor = pos ? new Chess(pos.fen).turn() : "w";
+  const revealColor = reveal ? new Chess(reveal.fen).turn() : "w";
+  const result = reveal?.result ?? null;
   const matchSet = useMemo(() => new Set(result?.matchIndexes ?? []), [result]);
   const shown = result ? displayEvals(result.bestCp, result.playedCp) : null;
+  const rates = sideRatesText(stats);
+  const goalPromptBox = goalPrompt && (
+    <div className="rounded-lg border border-amber-600/50 bg-amber-950/30 px-3 py-2 text-sm text-amber-100 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <span className="font-semibold flex items-center gap-1.5"><Target className="w-4 h-4" aria-hidden="true" /> Goal reached! {raiseTo ? `Raise it to ${raiseTo}?` : "That is the top goal."}</span>
+      {raiseTo && (
+        <span className="flex gap-2">
+          <button type="button" onClick={() => { update({ ...stats, goal: raiseTo }); setGoalPrompt(false); }} className="px-2.5 py-1 bg-amber-700 hover:bg-amber-600 text-white text-xs font-semibold rounded-lg cursor-pointer">Raise to {raiseTo}</button>
+          <button type="button" onClick={() => setGoalPrompt(false)} className="px-2.5 py-1 bg-[#212634] hover:bg-[#2b3245] text-slate-200 text-xs font-semibold rounded-lg border border-[#30384c] cursor-pointer">Keep {stats.goal}</button>
+        </span>
+      )}
+    </div>
+  );
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 w-full max-w-6xl mx-auto items-start overflow-x-clip" style={{ "--board-size": ENGINE_MATCH_BOARD_SIZE } as React.CSSProperties}>
       <div className="lg:col-span-7 flex flex-col items-center gap-2">
         <div className="w-full flex items-center justify-between text-xs text-slate-400 px-1">
-          <span data-testid="side-to-move">{sideToMoveLabel(pos ? game.fen() : null)}</span>
-          {pos && <span>{SOURCE_TEXT[pos.source]}{pos.id.includes("+") ? " · continuing the line" : ""}</span>}
+          <span data-testid="side-to-move" className="text-sm font-semibold text-slate-100">{sideToMoveLabel(pos ? game.fen() : null)}</span>
+          {pos && <span>{SOURCE_TEXT[pos.source]}</span>}
         </div>
-        <Chessboard game={game} onMove={handleMove} isFlipped={color === "b"} theme={theme} lastMove={lastMove} interactive={phase === "asking"} />
-        {phase === "asking" && (
-          <p className="text-xs text-slate-400 text-center">Play the move you think Stockfish would choose.</p>
-        )}
+        <Chessboard game={game} onMove={handleMove} isFlipped={startColor === "b"} theme={theme} lastMove={lastMove} interactive={phase === "asking"} />
+        <p className="text-xs text-slate-400 text-center min-h-4" data-testid="prompt">
+          {phase === "asking" && seq ? `${promptText(seq)} ${seq.steps.length === 0 ? "Play the move you think Stockfish would choose." : "Play the engine's best move for this side."}` : ""}
+        </p>
+        <p className="text-[11px] text-slate-500 text-center min-h-4" data-testid="source-note">{sourceNote}</p>
+        <div className="sr-only" role="status" aria-live="polite">{announce}</div>
       </div>
 
       <div className="lg:col-span-5 flex flex-col gap-3.5 w-full min-w-0">
@@ -265,13 +351,13 @@ export const EngineMatchView: React.FC<Props> = ({ theme }) => {
             <div className="flex items-center gap-2" aria-live="polite">
               <Flame className={`w-7 h-7 ${FLAME_COLOR[level]} ${level >= 2 ? "drop-shadow-[0_0_6px_rgba(251,146,60,0.7)]" : ""}`} aria-hidden="true" />
               <div>
-                <div className="text-lg font-bold text-slate-100 leading-none">{streak}<span className="sr-only"> matches in a row</span></div>
-                <div className="text-[11px] text-slate-400">current streak</div>
+                <div className="text-lg font-bold text-slate-100 leading-none">{streak}<span className="sr-only"> plies calculated in this line</span></div>
+                <div className="text-[11px] text-slate-400">plies in this line</div>
               </div>
             </div>
             <div className="text-right text-xs text-slate-300">
               <div className="font-semibold" data-testid="goal-progress">{progressText(streak, stats.goal)}</div>
-              <div className="text-slate-400">Best {stats.best} · Today {stats.todayMatches}</div>
+              <div className="text-slate-400">Longest line: {plyText(stats.best)} · Today {stats.todayMatches}</div>
             </div>
           </div>
           <div className="h-1.5 w-full bg-[#202534] rounded-full overflow-hidden" role="progressbar" aria-label="Goal progress" aria-valuemin={0} aria-valuemax={stats.goal} aria-valuenow={Math.min(streak, stats.goal)}>
@@ -285,23 +371,41 @@ export const EngineMatchView: React.FC<Props> = ({ theme }) => {
                 <span className="px-2.5 py-1 font-mono text-slate-100 min-w-8 text-center" aria-live="polite">{stats.goal}</span>
                 <button type="button" aria-label="Raise goal" disabled={stats.goal >= MAX_GOAL} onClick={() => update({ ...stats, goal: clampGoal(stats.goal + 1) })} className="px-2.5 py-1 bg-[#212634] hover:bg-[#2b3245] disabled:opacity-40 cursor-pointer">+</button>
               </div>
+              <span className="text-slate-400">{stats.goal === 1 ? "ply" : "plies"} in a row</span>
             </div>
             <label className="flex items-center gap-2 cursor-pointer text-slate-300">
               <input type="checkbox" className="accent-emerald-500 w-4 h-4" checked={stats.strict} onChange={(e) => update({ ...stats, strict: e.target.checked })} />
               Strict: top move only
             </label>
           </div>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-[11px] text-slate-500 min-h-[2.5rem]">
             {stats.strict ? "Only the engine's first choice counts." : "Any move within 0.15 pawns of the engine's best counts."}{" "}
-            All time: {stats.totalMatches} / {stats.totalGuesses} ({matchPercent(stats.totalMatches, stats.totalGuesses)}).
+            All time: {stats.totalMatches} / {stats.totalGuesses} ({matchPercent(stats.totalMatches, stats.totalGuesses)}). Goals today: {stats.todayGoals}.
+            {rates ? ` ${rates}.` : ""}
           </p>
         </div>
 
-        {phase === "loading" && <div className="text-sm text-slate-400 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Picking a position…</div>}
-
-        {phase === "checking" && (
-          <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-4 text-sm text-slate-300 flex items-center gap-2" role="status">
-            <Loader2 className="w-4 h-4 animate-spin text-emerald-400" /> Asking Stockfish about {playedSan}…
+        {(phase === "loading" || phase === "asking" || phase === "checking") && (
+          <div className="min-h-[168px] flex flex-col gap-2.5">
+            {phase === "loading" && <div className="text-sm text-slate-400 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Picking a position…</div>}
+            {phase === "checking" && (
+              <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-4 text-sm text-slate-300 flex items-center gap-2" role="status">
+                <Loader2 className="w-4 h-4 animate-spin text-emerald-400" /> {checkLabel || `Asking Stockfish about ${playedSan}…`}
+              </div>
+            )}
+            {phase === "asking" && seq && seq.steps.length > 0 && (
+              <div className="rounded-xl border border-emerald-700/50 bg-emerald-950/30 p-3 flex flex-col gap-2">
+                <div className="flex items-center gap-2 text-sm text-slate-100" data-testid="match-confirmation"><Check className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" /> {confirm}</div>
+                <div className="text-xs text-slate-300" data-testid="running-count">Matched {seq.steps.length} in a row · {sideToMoveLabel(game.fen())}</div>
+                {goalPromptBox}
+                <button type="button" onClick={stop} className="self-start px-3 py-1.5 bg-[#212634] hover:bg-[#2b3245] text-slate-100 text-xs font-semibold rounded-lg border border-[#30384c] flex items-center gap-1.5 cursor-pointer">
+                  <Square className="w-3 h-3" aria-hidden="true" /> Stop here and reveal <kbd className="ml-1 text-[10px] opacity-70 border border-white/30 rounded px-1">S</kbd>
+                </button>
+              </div>
+            )}
+            {phase === "asking" && seq && seq.steps.length === 0 && (
+              <button type="button" onClick={skip} className="self-start text-xs text-slate-400 hover:text-slate-200 underline cursor-pointer">Skip this position</button>
+            )}
           </div>
         )}
 
@@ -316,65 +420,62 @@ export const EngineMatchView: React.FC<Props> = ({ theme }) => {
           </div>
         )}
 
-        {phase === "answered" && result && (
-          <div className={`rounded-xl border p-4 flex flex-col gap-3 ${result.matched ? "bg-emerald-950/30 border-emerald-700/50" : "bg-[#151822] border-[#2b3142]"}`}>
+        {phase === "answered" && reveal && (
+          <div className={`rounded-xl border p-4 flex flex-col gap-3 ${reveal.reason === "miss" ? "bg-[#151822] border-[#2b3142]" : "bg-emerald-950/30 border-emerald-700/50"}`}>
             <div role="status" aria-live="polite" className="flex items-center gap-2">
-              {result.matched ? <Check className="w-5 h-5 text-emerald-400" aria-hidden="true" /> : <X className="w-5 h-5 text-rose-400" aria-hidden="true" />}
+              {reveal.reason === "miss" ? <X className="w-5 h-5 text-rose-400" aria-hidden="true" /> : reveal.reason === "unavailable" ? <AlertTriangle className="w-5 h-5 text-amber-400" aria-hidden="true" /> : <Check className="w-5 h-5 text-emerald-400" aria-hidden="true" />}
               <div>
-                <div className="font-bold text-slate-100">{resultHeadline(result.matched, result.playedIndex === 0)}</div>
-                <div className="text-xs text-slate-400">You played {playedSan}.{result.searched ? " Checked live with Stockfish." : ""}</div>
+                <div className="font-bold text-slate-100">{endHeadline(reveal.reason, reveal.state.steps.length)}</div>
+                {reveal.reason === "miss" && <div className="text-xs text-slate-400">You played {reveal.state.missSan}.{result?.searched ? " Checked live with Stockfish." : ""}</div>}
+                {reveal.reason === "unavailable" && <div className="text-xs text-slate-400">The engine could not judge your last move; it was not counted.</div>}
               </div>
             </div>
-            <ol className="flex flex-col gap-1.5" aria-label="Engine's top moves">
-              {result.lines.map((l, i) => (
-                <li key={l.uci} className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm border ${i === result.playedIndex ? "border-emerald-500/60 bg-emerald-900/20" : "border-[#2b3142] bg-[#1a1e2b]"}`}>
-                  <span className="flex items-center gap-2 min-w-0">
-                    <span className="text-slate-500 text-xs w-4">{i + 1}.</span>
-                    <span className="font-semibold text-slate-100 truncate">{l.san}</span>
-                  </span>
-                  <span className="flex items-center gap-1.5 flex-wrap justify-end">
-                    {i === result.playedIndex && <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-900/60 text-sky-200 border border-sky-700/50">You</span>}
-                    {matchSet.has(i) && <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-900/60 text-emerald-200 border border-emerald-700/50">{i === 0 ? "Top" : "Match"}</span>}
-                    <span className="font-mono text-xs text-slate-300">{formatMoverEval(l, color)}</span>
-                  </span>
+            <div className="text-xs text-slate-300" data-testid="sequence-record">{sequenceRecord(reveal.state)}</div>
+            <ol className="flex flex-wrap gap-1.5" aria-label="Your sequence, ply by ply">
+              {sequencePlies(reveal.state).map((p, i) => (
+                <li key={i} className={`text-xs font-mono rounded px-1.5 py-0.5 border ${p.matched ? "border-emerald-700/50 bg-emerald-900/30 text-emerald-100" : "border-rose-700/50 bg-rose-900/30 text-rose-100"}`}>
+                  {p.label} <span className="sr-only">{p.matched ? "match" : "miss"}</span><span aria-hidden="true">{p.matched ? "✓" : "✗"}</span>
                 </li>
               ))}
             </ol>
-            {shown && shown.playedCp !== null && (
+            {missNote(reveal.state) && <div className="text-xs text-slate-300" data-testid="miss-note">{missNote(reveal.state)}</div>}
+            {reveal.lines.length > 0 && (
+              <>
+                <div className="text-[11px] uppercase tracking-wide text-slate-500">{reveal.reason === "miss" ? "Engine's top moves at the miss" : "Engine's top moves from here"}</div>
+                <ol className="flex flex-col gap-1.5" aria-label="Engine's top moves">
+                  {reveal.lines.map((l, i) => (
+                    <li key={l.uci} className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm border ${result && i === result.playedIndex ? "border-emerald-500/60 bg-emerald-900/20" : "border-[#2b3142] bg-[#1a1e2b]"}`}>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <span className="text-slate-500 text-xs w-4">{i + 1}.</span>
+                        <span className="font-semibold text-slate-100 truncate">{l.san}</span>
+                      </span>
+                      <span className="flex items-center gap-1.5 flex-wrap justify-end">
+                        {result && i === result.playedIndex && <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-900/60 text-sky-200 border border-sky-700/50">You</span>}
+                        {result && matchSet.has(i) && <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-900/60 text-emerald-200 border border-emerald-700/50">{i === 0 ? "Top" : "Match"}</span>}
+                        <span className="font-mono text-xs text-slate-300">{formatMoverEval(l, revealColor)}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </>
+            )}
+            {result && shown && shown.playedCp !== null && (
               <div className="text-xs text-slate-300" data-testid="your-move-eval">
-                Your move: <span className="font-semibold">{playedSan}</span> ({formatMoverEval({ cp: color === "w" ? shown.playedCp : -shown.playedCp, mate: null }, color)}
-                {shown.alsoBest ? (result.playedIndex === 0 ? ", the top move" : ", also best") : `, best ${formatMoverEval({ cp: color === "w" ? shown.bestCp : -shown.bestCp, mate: null }, color)}`}).
+                Your move: <span className="font-semibold">{reveal.state.missSan}</span> ({formatMoverEval({ cp: revealColor === "w" ? shown.playedCp : -shown.playedCp, mate: null }, revealColor)}
+                {shown.alsoBest ? (result.playedIndex === 0 ? ", the top move" : ", also best") : `, best ${formatMoverEval({ cp: revealColor === "w" ? shown.bestCp : -shown.bestCp, mate: null }, revealColor)}`}).
               </div>
             )}
-            {result.lines[0] && pos && formatPv(pos.fen, result.lines[0].pvSan) && (
+            {reveal.lines[0] && formatPv(reveal.fen, reveal.lines[0].pvSan) && (
               <div className="text-xs text-slate-400" data-testid="engine-line">
-                Engine line: <span className="font-mono text-slate-300">{formatPv(pos.fen, result.lines[0].pvSan)}</span>
+                {reveal.reason === "miss" ? "Engine line from the miss" : "Engine line from here"}: <span className="font-mono text-slate-300">{formatPv(reveal.fen, reveal.lines[0].pvSan)}</span>
               </div>
             )}
-            {result.matched && chain && <div className="text-xs text-emerald-300">The engine's line continues: it replies {chain.replySan}. Keep the streak going.</div>}
-            {result.matched && !chain && <div className="text-xs text-slate-400">That line ends here. Next, a fresh position.</div>}
-
-            {goalPrompt && (
-              <div className="rounded-lg border border-amber-600/50 bg-amber-950/30 p-3 text-sm text-amber-100 flex flex-col gap-2">
-                <div className="font-semibold flex items-center gap-1.5"><Target className="w-4 h-4" aria-hidden="true" /> Goal reached! {raiseTo ? `Raise it to ${raiseTo}?` : "That is the top goal."}</div>
-                {raiseTo && (
-                  <div className="flex gap-2">
-                    <button type="button" onClick={() => { update({ ...stats, goal: raiseTo }); setGoalPrompt(false); }} className="px-3 py-1.5 bg-amber-700 hover:bg-amber-600 text-white text-xs font-semibold rounded-lg cursor-pointer">Raise to {raiseTo}</button>
-                    <button type="button" onClick={() => setGoalPrompt(false)} className="px-3 py-1.5 bg-[#212634] hover:bg-[#2b3245] text-slate-200 text-xs font-semibold rounded-lg border border-[#30384c] cursor-pointer">Keep {stats.goal}</button>
-                  </div>
-                )}
-              </div>
-            )}
-
-            <button ref={nextRef} type="button" onClick={goOn} className="self-start px-4 py-2 bg-emerald-700 hover:bg-emerald-600 text-white text-sm font-semibold rounded-lg border border-emerald-500/50 flex items-center gap-1.5 cursor-pointer">
-              {chain ? "Continue the line" : "Next position"} <ChevronRight className="w-4 h-4" aria-hidden="true" />
+            {goalPromptBox}
+            <button ref={nextRef} type="button" onClick={nextPosition} className="self-start px-4 py-2 bg-emerald-700 hover:bg-emerald-600 text-white text-sm font-semibold rounded-lg border border-emerald-500/50 flex items-center gap-1.5 cursor-pointer">
+              Next position <ChevronRight className="w-4 h-4" aria-hidden="true" />
               <kbd className="ml-1 text-[10px] opacity-70 border border-white/30 rounded px-1">N</kbd>
             </button>
           </div>
-        )}
-
-        {phase === "asking" && (
-          <button type="button" onClick={skip} className="self-start text-xs text-slate-400 hover:text-slate-200 underline cursor-pointer">Skip this position</button>
         )}
       </div>
     </div>

@@ -12,8 +12,17 @@ export function formatMoverEval(line: Pick<MatchLine, "cp" | "mate">, color: "w"
   return `${v > 0 ? "+" : ""}${v.toFixed(2)}`;
 }
 
-export function progressText(streak: number, goal: number): string {
-  return `${Math.min(streak, goal)} / ${goal} in a row`;
+/** Progress of the run in the current line, in plies. */
+export function progressText(run: number, goal: number): string {
+  return `In this line: ${Math.min(run, goal)} / ${goal} ${goal === 1 ? "ply" : "plies"}`;
+}
+
+export const plyText = (n: number) => `${n} ${n === 1 ? "ply" : "plies"}`;
+
+/** "Your moves 78% \u00b7 opponent's replies 54%" once there are enough of each; otherwise null. */
+export function sideRatesText(s: { ownMatched: number; ownTotal: number; oppMatched: number; oppTotal: number }, min = 10): string | null {
+  if (s.ownTotal < min || s.oppTotal < min) return null;
+  return `Your moves ${matchPercent(s.ownMatched, s.ownTotal)} \u00b7 opponent's replies ${matchPercent(s.oppMatched, s.oppTotal)}`;
 }
 
 /** Flame intensity 0-3 for the streak indicator. */
@@ -24,6 +33,11 @@ export function flameLevel(streak: number): 0 | 1 | 2 | 3 {
 export function resultHeadline(matched: boolean, isTop: boolean): string {
   if (!matched) return "Not quite";
   return isTop ? "Match! Engine's top move" : "Match! Within 0.15 of the best";
+}
+
+/** One-line confirmation after a match; says nothing about the engine's other moves. */
+export function matchConfirmation(san: string, isTop: boolean, bestSan: string): string {
+  return isTop ? `Match: ${san} was the engine's choice` : `Match: ${san} (within 0.15 of the engine's best ${bestSan})`;
 }
 
 export function matchPercent(matches: number, guesses: number): string {

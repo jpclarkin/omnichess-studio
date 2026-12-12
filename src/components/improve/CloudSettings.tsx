@@ -1,3 +1,4 @@
+import { friendlyCloudError } from "../../services/cloudErrors";
 import { useEffect, useState } from "react";
 import { Cloud, Loader2 } from "lucide-react";
 import { cloudSync, type CloudState } from "../../services/cloudSync";
@@ -40,7 +41,7 @@ export function CloudSettings() {
       const msg = await fn();
       if (msg) setNote(msg);
     } catch (e) {
-      setNote((e as Error).message);
+      setNote(friendlyCloudError(e));
     } finally {
       setBusy(false);
     }

@@ -6,11 +6,16 @@ export interface ReplayedPosition {
 }
 
 /**
- * Replay the first `ply` moves of `sans` on a fresh board. Pure: never touches
+ * Replay the first `ply` moves of `sans` on a fresh board (from `startFen` for a game that began from a custom position). Pure: never touches
  * any live game, so Game Review can keep its own view of a position.
  */
-export function replayToPly(sans: readonly string[], ply: number): ReplayedPosition {
-  const game = new Chess();
+export function replayToPly(sans: readonly string[], ply: number, startFen?: string): ReplayedPosition {
+  let game: Chess;
+  try {
+    game = startFen ? new Chess(startFen) : new Chess();
+  } catch {
+    game = new Chess();
+  }
   for (const san of sans.slice(0, Math.max(0, ply))) {
     try {
       game.move(san);

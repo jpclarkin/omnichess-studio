@@ -40,7 +40,7 @@ function PatternRow({ p, onPractise, dueCount }: { p: Pattern; onPractise: (p: P
       </div>
       <p className="text-xs text-slate-300">
         {pct(p.rate)} of these moves are mistakes versus {pct(p.baselineRate)} overall
-        {" "}(<span className="font-semibold text-amber-300">{p.lift.toFixed(1)}x your average</span>).
+        {" "}(<span className="font-semibold text-amber-300">{p.lift.toFixed(1)}x your average</span>).{" "}
         <span title={COST_TIP}>{costSentence(p.costPct)}</span>
       </p>
       <div className="flex flex-wrap items-center justify-between gap-2">

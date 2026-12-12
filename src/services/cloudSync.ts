@@ -7,6 +7,7 @@
  *  - games and Stockfish analysis from this browser are pushed up.
  * Without a connection the app works exactly as before, browser only.
  */
+import { friendlyCloudError } from "./cloudErrors";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { gameStore, type GameRecord } from "./gameStore";
 import { supabaseRepertoireCloud, syncRepertoire } from "./repertoireSync";
@@ -254,7 +255,7 @@ class CloudSync {
         const msg = (e as Error).message;
         this.repertoireError = /relation .*repertoires|schema cache|does not exist/i.test(msg)
           ? "The cloud repertoire table is missing. Apply the newest file in supabase/migrations to your project."
-          : msg;
+          : friendlyCloudError(e);
         console.warn("[cloud] repertoire sync failed; keeping the local copy", e);
       }
       this.emit();
@@ -307,7 +308,7 @@ class CloudSync {
         if (errors.length) {
           this.practiceError = errors.some((m) => /relation .*(practice_events|coaching_prefs)|schema cache|does not exist/i.test(m))
             ? "The cloud practice tables are missing. Apply the newest file in supabase/migrations to your project."
-            : errors[0];
+            : friendlyCloudError(errors[0]);
         } else {
           this.practiceError = null;
           this.practiceLastSyncAt = Date.now();
@@ -354,7 +355,7 @@ class CloudSync {
         } catch (e) {
           const msg = (e as Error).message;
           console.warn("[cloud] notes sync failed; notes stay local", e);
-          this.notesError = isMissingNotesTable(msg) ? "cloud table missing (apply the newest migration)" : msg;
+          this.notesError = isMissingNotesTable(msg) ? "cloud table missing (apply the newest migration)" : friendlyCloudError(e);
         }
         this.notesUnsent = (await moveNotes.unsent()).length;
       } catch (e) {

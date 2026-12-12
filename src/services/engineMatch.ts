@@ -306,7 +306,7 @@ function safeSan(fen: string, san: string) {
 // ---- Streak and goal ----
 
 export interface StreakState {
-  /** Consecutive matched user moves (across rounds). */
+  /** Consecutive matched moves in the current line (one sequence); reset by the caller for each new line. */
   streak: number;
   best: number;
   /** Matches made today. */
@@ -352,6 +352,13 @@ export interface EngineMatchStats {
   todayGuesses: number;
   totalGuesses: number;
   totalMatches: number;
+  /** Sequence plies on the starting side's own moves / on the opponent's replies. */
+  ownMatched: number;
+  ownTotal: number;
+  oppMatched: number;
+  oppTotal: number;
+  /** Goals reached today (a run of `goal` matches in one line). */
+  todayGoals: number;
   phases: Record<GamePhase, PhaseCounts>;
 }
 
@@ -366,7 +373,7 @@ const cnt = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >=
 export function defaultStats(now: Date = new Date()): EngineMatchStats {
   return {
     v: 1, goal: DEFAULT_GOAL, strict: false, best: 0, dayKey: localDateKey(now), todayMatches: 0, todayGuesses: 0,
-    totalGuesses: 0, totalMatches: 0,
+    totalGuesses: 0, totalMatches: 0, ownMatched: 0, ownTotal: 0, oppMatched: 0, oppTotal: 0, todayGoals: 0,
     phases: { opening: { guesses: 0, matches: 0 }, middlegame: { guesses: 0, matches: 0 }, endgame: { guesses: 0, matches: 0 } },
   };
 }
@@ -394,6 +401,11 @@ export function parseStats(raw: string | null | undefined, now: Date = new Date(
     todayGuesses: cnt(r.todayGuesses),
     totalGuesses: cnt(r.totalGuesses),
     totalMatches: cnt(r.totalMatches),
+    ownTotal: cnt(r.ownTotal),
+    ownMatched: Math.min(cnt(r.ownMatched), cnt(r.ownTotal)),
+    oppTotal: cnt(r.oppTotal),
+    oppMatched: Math.min(cnt(r.oppMatched), cnt(r.oppTotal)),
+    todayGoals: cnt(r.todayGoals),
     phases: { ...base.phases },
   };
   for (const ph of PHASES) out.phases[ph] = { guesses: cnt(phases[ph]?.guesses), matches: Math.min(cnt(phases[ph]?.matches), cnt(phases[ph]?.guesses)) };
@@ -403,7 +415,7 @@ export function parseStats(raw: string | null | undefined, now: Date = new Date(
 /** A new local day starts today's counts from zero. */
 export function rollDay(s: EngineMatchStats, now: Date): EngineMatchStats {
   const key = localDateKey(now);
-  return s.dayKey === key ? s : { ...s, dayKey: key, todayMatches: 0, todayGuesses: 0 };
+  return s.dayKey === key ? s : { ...s, dayKey: key, todayMatches: 0, todayGuesses: 0, todayGoals: 0 };
 }
 
 export function loadStats(now: Date = new Date()): EngineMatchStats {
@@ -422,13 +434,18 @@ export function saveStats(s: EngineMatchStats): void {
   }
 }
 
-/** Fold one guess into the stats and the running streak. */
+/**
+ * Fold one guess into the stats and the running run. `streak` is the matched run IN THE CURRENT LINE (the caller resets
+ * it to 0 when a new starting position is shown); `best` is the longest such run. `own` says whether the guess was for
+ * the side that started the sequence (true), the opponent's reply (false), or unknown (omitted: not counted by side).
+ */
 export function recordGuess(
   stats: EngineMatchStats,
   streak: number,
   matched: boolean,
   phase: GamePhase,
   now: Date = new Date(),
+  own?: boolean,
 ): { stats: EngineMatchStats; streak: number; goalReached: boolean } {
   const s = rollDay(stats, now);
   const u = applyGuess({ streak, best: s.best, daily: s.todayMatches }, matched, s.goal);
@@ -443,6 +460,11 @@ export function recordGuess(
       todayGuesses: s.todayGuesses + 1,
       totalGuesses: s.totalGuesses + 1,
       totalMatches: s.totalMatches + (matched ? 1 : 0),
+      todayGoals: s.todayGoals + (u.goalReached ? 1 : 0),
+      ownTotal: s.ownTotal + (own === true ? 1 : 0),
+      ownMatched: s.ownMatched + (own === true && matched ? 1 : 0),
+      oppTotal: s.oppTotal + (own === false ? 1 : 0),
+      oppMatched: s.oppMatched + (own === false && matched ? 1 : 0),
       phases: { ...s.phases, [phase]: { guesses: ph.guesses + 1, matches: ph.matches + (matched ? 1 : 0) } },
     },
   };
@@ -658,39 +680,6 @@ export function pickEngineMatchPositions(games: PickGame[], bank: PickPuzzle[], 
   return out;
 }
 
-// ---- Chain: continue the same line after a match ----
-
-export interface ChainStep {
-  replyUci: string;
-  replySan: string;
-  fen: string;
-}
-
-/**
- * Play the user's move and the engine's reply on `fen`. Null when the line has no reply, the reply
- * is illegal, or the resulting position has fewer than two legal moves (nothing left to predict).
- */
-export function advanceLine(fen: string, playedUci: string, replyUci: string | null): ChainStep | null {
-  if (!replyUci) return null;
-  const g = new Chess(fen);
-  if (!moveFromUci(g, playedUci)) return null;
-  const reply = moveFromUci(g, replyUci);
-  if (!reply) return null;
-  if (g.isGameOver() || g.moves().length < 2) return null;
-  return { replyUci, replySan: reply.san, fen: g.fen() };
-}
-
-/** A chain position: same source and phase, searched live (it was not in the user's game). */
-export function chainPosition(base: EngineMatchPosition, step: ChainStep, depth: number): EngineMatchPosition {
-  return {
-    id: `${base.id.split("+")[0]}+${depth}`,
-    fen: step.fen,
-    source: base.source,
-    phase: gamePhase(step.fen, Number.parseInt(step.fen.split(" ")[5] ?? "20", 10) || 20),
-    label: base.label,
-  };
-}
-
 // ---- Vetting before a position is shown ----
 
 export interface VetResult {
@@ -701,9 +690,9 @@ export interface VetResult {
 
 /**
  * Check a position with a live MultiPV 3 search (cached by FEN) before it is shown, so the clear-best-move test
- * applies to every source, chain positions included. The lines stay in the cache and are reused to judge the guess.
+ * applies to every source; it is used for the STARTING position of a sequence only. The lines stay in the cache and are reused to judge the guess.
  */
-export async function vetPosition(fen: string, analyze: AnalyzeLines, cache?: LineCache): Promise<VetResult> {
+export async function vetPosition(fen: string, analyze: AnalyzeLines, cache?: LineCache, opts: { minPlies?: number } = {}): Promise<VetResult> {
   const color = new Chess(fen).turn();
   let lines = cache?.get(fen) ?? [];
   if (lines.length < Math.min(LIVE_MULTIPV, new Chess(fen).moves().length)) {
@@ -712,5 +701,7 @@ export async function vetPosition(fen: string, analyze: AnalyzeLines, cache?: Li
     lines = r.lines.slice(0, LIVE_MULTIPV);
     cache?.set(fen, lines);
   }
-  return { status: hasClearBestMove(lines, { color }) ? "clear" : "unclear", lines };
+  // A sequence needs a line to play along: a too-short top line is skipped like an unclear position.
+  const longEnough = !opts.minPlies || (lines[0]?.pvUci.length ?? 0) >= opts.minPlies;
+  return { status: longEnough && hasClearBestMove(lines, { color }) ? "clear" : "unclear", lines };
 }

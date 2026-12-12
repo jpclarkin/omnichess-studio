@@ -15,8 +15,8 @@ describe("practiceStatusText", () => {
   it("says not synced yet, still with the count", () => {
     expect(practiceStatusText({ practiceError: null, practiceLastSyncAt: null, practiceUnsent: 3 }, fmt)).toBe("not synced yet, 3 waiting to upload");
   });
-  it("shows an error instead", () => {
-    expect(practiceStatusText({ practiceError: "boom", practiceLastSyncAt: 5, practiceUnsent: 3 }, fmt)).toBe("boom");
+  it("shows an error instead, with the count", () => {
+    expect(practiceStatusText({ practiceError: "boom", practiceLastSyncAt: 5, practiceUnsent: 3 }, fmt)).toBe("boom · 3 waiting to upload");
   });
 });
 

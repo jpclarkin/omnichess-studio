@@ -1,4 +1,6 @@
+import { pairMoveRows } from "../engine/moveNumbering";
 import { PlayItOutButton } from "./PlayItOutButton";
+import { ACTION_ROW, ACTION_GROUP, ACTION_BTN } from "./reviewLayout";
 import { MoveNoteControl } from "./MoveNoteControl";
 import { canRetryMove } from "../engine/retryEligibility";
 import React, { useState, useEffect, useRef, useMemo } from "react";
@@ -424,14 +426,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   }, "");
 
   // Pair moves into rows for the score sheet table
-  const moveRows: { moveNumber: number; white?: AnalyzedMove; black?: AnalyzedMove }[] = [];
-  for (let i = 0; i < report.moves.length; i += 2) {
-    moveRows.push({
-      moveNumber: Math.floor(i / 2) + 1,
-      white: report.moves[i],
-      black: report.moves[i + 1],
-    });
-  }
+  const moveRows = pairMoveRows(report.moves);
 
   const coachActive = !!coachTab && coachTab.active === "coach";
 
@@ -1008,11 +1003,11 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
             )}
 
             {/* Action Bar for Selected Move */}
-            <div className="flex items-center justify-between pt-1 gap-2 border-t border-[#232733]">
+            <div className={ACTION_ROW}>
               {!locked && (
               <button
                 onClick={handleToggleEnginePreview}
-                className={`px-2.5 py-1 text-xs font-semibold rounded-lg border flex items-center gap-1.5 transition cursor-pointer ${
+                className={`${ACTION_BTN} px-2.5 py-1 text-xs font-semibold rounded-lg border flex items-center gap-1.5 transition cursor-pointer ${
                   isPreviewingEngine
                     ? "bg-emerald-700 text-white border-emerald-500"
                     : "bg-[#1f2432] text-slate-300 hover:text-white border-[#2f3647]"
@@ -1024,13 +1019,13 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
               </button>
               )}
 
-              <div className="flex items-center gap-1.5">
+              <div className={ACTION_GROUP}>
                 {!locked && canRetryMove(selectedMove.color, retrySide) && !isEngineTopFlagged(selectedMove) && (selectedMove.grade === "blunder" ||
                   selectedMove.grade === "mistake" ||
                   selectedMove.grade === "missed_win") && (
                   <button
                     onClick={() => onRetryBlunder(selectedMove)}
-                    className="px-2.5 py-1 text-xs font-semibold bg-[#1f2432] hover:bg-slate-700 text-slate-200 hover:text-white rounded-lg border border-[#2f3647] flex items-center gap-1 transition cursor-pointer"
+                    className={`${ACTION_BTN} px-2.5 py-1 text-xs font-semibold bg-[#1f2432] hover:bg-slate-700 text-slate-200 hover:text-white rounded-lg border border-[#2f3647] flex items-center gap-1 transition cursor-pointer`}
                     title="Retry this position against the engine"
                   >
                     <RotateCcw className="w-3 h-3 text-amber-400" />
@@ -1043,7 +1038,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                 {onOpenCoach && (
                   <button
                     onClick={onOpenCoach}
-                    className="px-2.5 py-1 text-xs font-semibold bg-emerald-950/60 hover:bg-emerald-900 text-emerald-300 rounded-lg border border-emerald-600/40 flex items-center gap-1 transition cursor-pointer"
+                    className={`${ACTION_BTN} px-2.5 py-1 text-xs font-semibold bg-emerald-950/60 hover:bg-emerald-900 text-emerald-300 rounded-lg border border-emerald-600/40 flex items-center gap-1 transition cursor-pointer`}
                     title="Ask AI Coach for detailed explanation"
                   >
                     <Bot className="w-3 h-3 text-emerald-400" />
@@ -1243,19 +1238,21 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
             </div>
             )}
           </div>
-          <ClockUseCard
-            moves={report.moves}
-            userSide={clockUser?.side ?? null}
-            initialSeconds={clockUser?.initialSeconds ?? null}
-            selectedPly={selectedPly}
-            onSelectPly={(ply) => {
-              setIsPreviewingEngine(false);
-              onSelectPly(ply);
-            }}
-            hidden={locked}
-          />
         </div>
       )}
+
+      {/* Time per move: its own collapsed card, not inside the Evaluation Timeline tab */}
+      <ClockUseCard
+        moves={report.moves}
+        userSide={clockUser?.side ?? null}
+        initialSeconds={clockUser?.initialSeconds ?? null}
+        selectedPly={selectedPly}
+        onSelectPly={(ply) => {
+          setIsPreviewingEngine(false);
+          onSelectPly(ply);
+        }}
+        hidden={locked}
+      />
 
       {/* Add to Personal Training Plan Button */}
       {onAddToTrainingPlan && (
