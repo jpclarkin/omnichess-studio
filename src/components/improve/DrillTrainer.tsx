@@ -13,6 +13,7 @@ import { fmtDate } from "./hooks";
 import { plural } from "../../services/plural";
 import { formatNextReview } from "../../services/drillFilter";
 import { logPractice } from "../../services/practiceLog";
+import { NOT_REALLY_A_MISTAKE, type ConfirmResult } from "../../services/confirmSearch";
 import { MOTIF_LABELS } from "../../services/tacticMotifs";
 import { hintHighlights, hintMoveFor, nextHintTier, hintText, type HintTier } from "../../services/puzzleHints";
 
@@ -24,6 +25,8 @@ type State =
 
 interface Props {
   drill: MistakeExample;
+  /** Deeper re-search of this mistake, when one has finished. Absent = unchecked: the drill behaves as it always did. */
+  confirm?: ConfirmResult;
   progress?: DrillProgress;
   theme: BoardTheme;
   onNext: () => void;
@@ -32,7 +35,7 @@ interface Props {
 }
 
 /** "Find the better move" from a position where you made a mistake. Keyed by drill id. */
-export function DrillTrainer({ drill, progress, theme, onNext, onProgress, onOpenGame }: Props) {
+export function DrillTrainer({ drill, confirm, progress, theme, onNext, onProgress, onOpenGame }: Props) {
   const [shownAt] = useState(() => Date.now()); // fixed per drill (component is keyed by drill id)
   const [game, setGame] = useState(() => new Chess(drill.fen));
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
@@ -53,8 +56,11 @@ export function DrillTrainer({ drill, progress, theme, onNext, onProgress, onOpe
     [coachFen, drill.color]
   );
 
-  const bestLine = useMemo(() => drill.bestLineSan.slice(0, 6).join(" "), [drill]);
-  const hintMove = useMemo(() => hintMoveFor(drill.fen, drill.bestSan), [drill]);
+  // A confirmed mistake shows the deeper best move and line; otherwise the stored depth-12 ones.
+  const deeper = confirm?.status === "confirmed" && confirm.bestLineSan.length > 0 ? confirm : null;
+  const targetSan = deeper?.bestSan ?? drill.bestSan;
+  const bestLine = useMemo(() => (deeper ? deeper.bestLineSan : drill.bestLineSan).slice(0, 6).join(" "), [drill, deeper]);
+  const hintMove = useMemo(() => hintMoveFor(drill.fen, targetSan), [drill, targetSan]);
   const hintSquares = hintHighlights(hintMove, hintTier);
   const hintStyles: Record<string, string> = {};
   if (hintSquares.from) hintStyles[hintSquares.from] = "ring-4 ring-inset ring-amber-400 bg-amber-400/40";
@@ -97,7 +103,7 @@ export function DrillTrainer({ drill, progress, theme, onNext, onProgress, onOpe
     setGame(g);
     setLastMove({ from: played.from, to: played.to });
 
-    if (played.san === drill.bestSan) {
+    if (played.san === drill.bestSan || played.san === targetSan) {
       soundManager.playSuccess();
       setState({ kind: "correct", note: `${played.san} is the engine's top move.` });
       record(!showHint && !revealed);
@@ -114,7 +120,7 @@ export function DrillTrainer({ drill, progress, theme, onNext, onProgress, onOpe
     setState({ kind: "checking" });
     const res = await stockfishService.analyze(g.fen(), { depth: 14 }, { priority: "high", key: "drill-check" }).catch(() => null);
     if (!res || res.source !== "stockfish" || !res.lines[0] || !drill.scoreBefore) {
-      setState({ kind: "wrong", note: `Not the expected move (${drill.bestSan}). The engine couldn't check alternatives right now.` });
+      setState({ kind: "wrong", note: `Not the expected move (${targetSan}). The engine couldn't check alternatives right now.` });
       record(false);
       return;
     }
@@ -157,6 +163,9 @@ export function DrillTrainer({ drill, progress, theme, onNext, onProgress, onOpe
             From your game vs {drill.opponent} ({fmtDate(drill.endTime)}), move {drill.moveNumber}
             {drill.timeTrouble ? " · you were low on time" : ""}.
           </p>
+          {confirm && (confirm.status === "softened" || confirm.status === "reversed") && (
+            <p className="text-[11px] text-amber-300/80 mt-1">{NOT_REALLY_A_MISTAKE}</p>
+          )}
           {progress && progress.attempts === 0 && (
             <p className="text-[11px] text-slate-500 mt-1">Not tried yet</p>
           )}
@@ -193,6 +202,7 @@ export function DrillTrainer({ drill, progress, theme, onNext, onProgress, onOpe
             )}
             <span className="text-slate-500">Engine line: </span>
             <span className="font-mono text-emerald-300">{bestLine}</span>
+            {deeper && <span className="ml-2 text-[10px] text-slate-500">depth {deeper.depth}</span>}
           </div>
         )}
 
