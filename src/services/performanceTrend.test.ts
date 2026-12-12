@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { computePerformanceTrends, perfSummary, rollingMean, MIN_ESTIMATED_GAMES } from "./performanceTrend";
+import { insufficientLine, computePerformanceTrends, perfSummary, rollingMean, MIN_ESTIMATED_GAMES } from "./performanceTrend";
 import type { GameRecord } from "./gameTypes";
 
 // Build a game whose perf estimate depends on acpl via real moves: use many moves with a given loss.
@@ -78,5 +78,20 @@ describe("computePerformanceTrends", () => {
     const base = computePerformanceTrends(gs).trends[0].points[0].perf;
     const shifted = computePerformanceTrends(gs, new Map([["lichess|blitz", { offset: 100, n: 40 }]])).trends[0].points[0].perf;
     expect(shifted - base).toBe(100);
+  });
+});
+
+describe("insufficientLine", () => {
+  it("reports progress toward the minimum", () => {
+    expect(insufficientLine({ platform: "lichess", timeClass: "rapid", estimated: 3, analyzed: 4 })).toBe("Lichess rapid: 3 of 5 estimated games needed (4 analyzed)");
+  });
+  it("says there is no estimate for bullet", () => {
+    expect(insufficientLine({ platform: "chess.com", timeClass: "bullet", estimated: 0, analyzed: 12 })).toContain("no estimate for bullet");
+  });
+  it("lists every analyzed time control that is not charted", () => {
+    const gs = [...Array.from({ length: 6 }, (_, i) => game(i)), ...Array.from({ length: 3 }, (_, i) => game(50 + i, { timeClass: "rapid" }))];
+    const r = computePerformanceTrends(gs);
+    expect(r.trends.map((t) => t.timeClass)).toEqual(["blitz"]);
+    expect(r.insufficient.map((i) => i.timeClass)).toEqual(["rapid"]);
   });
 });

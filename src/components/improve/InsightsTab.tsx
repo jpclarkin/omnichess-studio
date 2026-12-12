@@ -1,7 +1,7 @@
 import { TrendingUp, TrendingDown, Minus } from "lucide-react";
 import { MISTAKE_LABELS, conversionCaption, type Insights, type MistakeType, type RatingSeries } from "../../services/insights";
 import type { PerfTrend, PerfTrends } from "../../services/performanceTrend";
-import { MIN_ESTIMATED_GAMES, PERF_WINDOW } from "../../services/performanceTrend";
+import { MIN_ESTIMATED_GAMES, PERF_WINDOW, insufficientLine } from "../../services/performanceTrend";
 import { fmtDate, fmtPawns, fmtPct } from "./hooks";
 
 function Stat({ label, value, sub, title }: { label: string; value: string; sub?: string; title?: string }) {
@@ -62,12 +62,12 @@ function PerformanceTrendCard({ data }: { data: PerfTrends }) {
         Rolling average of the performance estimate Game Review shows (last {PERF_WINDOW} analyzed games), against the rating you had in each game.
         Single-game estimates are noisy and always use the Lichess scale (no adjustment to your own rating), so watch the trend, not one point.
       </p>
-      {data.trends.length === 0 ? (
-        <div className="text-xs text-slate-400">
-          Not enough analyzed games yet: this needs at least {MIN_ESTIMATED_GAMES} rated games with an estimate in one time control
-          {data.insufficient.length > 0 && <> ({data.insufficient.slice(0, 3).map((i) => `${name(i.platform)} ${i.timeClass}: ${i.estimated}`).join(", ")}; bullet has no estimate)</>}.
+      {data.trends.length === 0 && (
+        <div className="text-xs text-slate-400 mb-2">
+          Not enough analyzed games yet: this needs at least {MIN_ESTIMATED_GAMES} rated games with an estimate in one time control.
         </div>
-      ) : (
+      )}
+      {data.trends.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {data.trends.map((t) => (
             <div key={t.platform + t.timeClass} className="bg-[#11131a] border border-[#232733] rounded-lg px-3 py-2">
@@ -84,6 +84,13 @@ function PerformanceTrendCard({ data }: { data: PerfTrends }) {
             </div>
           ))}
         </div>
+      )}
+      {data.insufficient.length > 0 && (
+        <ul className="mt-3 space-y-1 text-xs text-slate-400" aria-label="Time controls without enough estimates">
+          {data.insufficient.map((i) => (
+            <li key={i.platform + i.timeClass}>{insufficientLine(i)}</li>
+          ))}
+        </ul>
       )}
     </div>
   );
