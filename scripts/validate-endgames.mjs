@@ -210,7 +210,8 @@ async function engineRun(depth = 22) {
         const sign = g.turn() === (e.userColor === "white" ? "w" : "b") ? 1 : -1;
         const cp = sign * (last.kind === "mate" ? (last.v > 0 ? 10000 : -10000) : last.v);
         ev = last.kind === "mate" ? `#${sign * last.v}` : (cp / 100).toFixed(2);
-        if (e.goal === "win" && cp < 300) issues.push(`win goal but eval ${ev}`);
+        // Stockfish alone cannot score the long minor-piece mates (K+B+B, K+B+N) as won: accept any clear plus there.
+        if (e.goal === "win" && cp < (e.random ? 100 : 300)) issues.push(`win goal but eval ${ev}`);
         if (e.goal === "draw" && Math.abs(cp) > 30) issues.push(`draw goal but eval ${ev}`);
       }
       let replay = new Chess(e.fen);
@@ -241,9 +242,9 @@ if (networkDown) {
 }
 
 const pad = (s, n) => String(s).padEnd(n);
-console.log(`\n${pad("position", 22)}${pad("goal", 6)}${pad("tablebase (user)", 18)}${pad("depth", 10)}${pad("line ok", 9)}${pad("variants", 10)}key moves`);
+console.log(`\n${pad("position", 22)}${pad("goal", 6)}${pad("tablebase (user)", 18)}${pad("depth", 10)}${pad("line ok", 11)}${pad("variants", 12)}key moves`);
 for (const r of rows) {
-  console.log(`${pad(r.id, 22)}${pad(r.goal, 6)}${pad(r.view, 18)}${pad(r.depthInfo, 10)}${pad(r.keyOk, 9)}${pad(r.varOk, 10)}${r.keys}${r.issues.length ? "   <-- " + r.issues.join("; ") : ""}`);
+  console.log(`${pad(r.id, 22)}${pad(r.goal, 6)}${pad(r.view, 18)}${pad(r.depthInfo, 10)}${pad(r.keyOk, 11)}${pad(r.varOk, 12)}${r.keys}${r.issues.length ? "   <-- " + r.issues.join("; ") : ""}`);
 }
 const failures = rows.filter((r) => r.issues.length).length;
 console.log(
