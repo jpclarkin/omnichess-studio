@@ -65,7 +65,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     { id: "analysis", label: "Game Review", icon: <BarChart2 className="w-4 h-4" /> },
     { id: "training", label: "My Improvement", icon: <GraduationCap className="w-4 h-4" /> },
     { id: "puzzles", label: "Tactics Trainer", icon: <Target className="w-4 h-4" /> },
-    { id: "engine-match", label: "Engine Match", icon: <Crosshair className="w-4 h-4" /> },
+    { id: "engine-match", label: "Engine Trainer", icon: <Crosshair className="w-4 h-4" /> },
     { id: "openings", label: "Opening Explorer", icon: <BookOpen className="w-4 h-4" /> },
   ];
 

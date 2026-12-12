@@ -9,7 +9,7 @@ import { GameControls, BoardClock } from "./components/GameControls";
 import { AnalysisPanel } from "./components/AnalysisPanel";
 // Secondary views load on demand to keep the initial bundle small.
 const PuzzlesView = lazy(() => import("./components/PuzzlesView").then((m) => ({ default: m.PuzzlesView })));
-const EngineMatchView = lazy(() => import("./components/EngineMatchView").then((m) => ({ default: m.EngineMatchView })));
+const EngineTrainerView = lazy(() => import("./components/EngineTrainerView").then((m) => ({ default: m.EngineTrainerView })));
 const OpeningExplorer = lazy(() => import("./components/OpeningExplorer").then((m) => ({ default: m.OpeningExplorer })));
 const ImproveView = lazy(() => import("./components/improve/ImproveView").then((m) => ({ default: m.ImproveView })));
 import { AiCoachDrawer } from "./components/AiCoachDrawer";
@@ -41,6 +41,7 @@ import { openingLineForView } from "./services/openingLabel";
 import { useEcoTableReady } from "./data/useEcoTableReady";
 import { coachBoards, selectCoachContext, snapshotOf } from "./services/coachContext";
 import { engineMatchRounds } from "./services/engineMatchCoach";
+import { evalGuessRounds } from "./services/evalGuessCoach";
 import { summarizeGameForCoach } from "./services/coachGameSummary";
 import { confirmLog } from "./services/confirmSearch";
 import { setLiveGameInProgress } from "./services/confirmWorker";
@@ -916,7 +917,7 @@ export function App() {
             ) : mode === "puzzles" ? (
               <PuzzlesView theme={theme} />
             ) : mode === "engine-match" ? (
-              <EngineMatchView theme={theme} />
+              <EngineTrainerView theme={theme} />
             ) : (
               <OpeningExplorer theme={theme} onOpenAccounts={() => {
                 accountsRequest.request();
@@ -1285,6 +1286,7 @@ export function App() {
             weaknesses: planFocusLines(),
             // Published by the Engine match tab only after the guess is in.
             engineMatch: mode === "engine-match" ? engineMatchRounds.current() ?? undefined : undefined,
+            evalGuess: mode === "engine-match" ? evalGuessRounds.current() ?? undefined : undefined,
           };
         }}
       />
