@@ -1,5 +1,7 @@
 import { logPractice } from "../../services/practiceLog";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { TodayBanner } from "./TodayBanner";
+import { advance, buildSession, completeTask, currentStep, dueTomorrow, endSession, loadToday, recordDrill, saveToday, todayMinutes, type TodayState, type TodayTask } from "../../services/todaySession";
 import { ListChecks, Target, BarChart3, History, SlidersHorizontal } from "lucide-react";
 import type { BoardTheme } from "../../types/chess";
 import { SyncPanel } from "./SyncPanel";
@@ -13,7 +15,7 @@ import { useGames, useInsights } from "./hooks";
 import { useConfirmations } from "./useConfirmations";
 import { hiddenIds } from "../../services/confirmSearch";
 import { confirmStatusText } from "../../services/confirmWorker";
-import { resolveTaskGameId } from "../../services/planCalendar";
+import { resolveTaskGameId, tasksForDay, weekDays } from "../../services/planCalendar";
 import { pickBadgeSource } from "../../services/timeControlFilter";
 import { TimeControlSelector } from "./TimeControlSelector";
 import { compareTimeControls } from "../../services/timeControlCompare";
@@ -56,6 +58,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
   const [grade, setGrade] = useState<GradeFilter>(() => readImproveState().grade);
   const [showAll, setShowAll] = useState<boolean>(() => readImproveState().showAll);
   const [inacc, setInacc] = useState<boolean>(() => readImproveState().inaccuracies);
+  const [today, setToday] = useState<TodayState | null>(() => loadToday());
   const [filtersOpen, setFiltersOpen] = useState<boolean>(() => readImproveState().filtersOpen);
   // Deeper re-search of mistakes (background, low priority, only while this tab is open). Covers all games.
   const { confirmed, workerState } = useConfirmations(insAll.mistakes, progress, tab === "drills" && !loading);
@@ -111,6 +114,15 @@ export function ImproveView({ theme, onOpenGame }: Props) {
     () => (filter.kind === "pattern" ? new Set(patterns.patterns.find((p) => p.id === filter.id)?.drillIds ?? []) : undefined),
     [filter, patterns],
   );
+  // While Today's drills step is running, the list is limited to the session's drills.
+  const sessionIds = useMemo<ReadonlySet<string> | undefined>(
+    () => (today && currentStep(today).kind === "drills" ? new Set(today.drillIds) : undefined),
+    [today],
+  );
+  const listIds = useMemo<ReadonlySet<string> | undefined>(
+    () => (sessionIds && patternIds ? new Set([...sessionIds].filter((id) => patternIds.has(id))) : sessionIds ?? patternIds),
+    [sessionIds, patternIds],
+  );
   const ordered = useMemo(() => {
     const list = filterDrills(ins, {
       grade,
@@ -118,12 +130,12 @@ export function ImproveView({ theme, onOpenGame }: Props) {
       type: filter.kind === "type" ? filter.id : undefined,
       motif: filter.kind === "motif" ? filter.id : undefined,
       area: filter.kind === "focus" ? plan.focus.find((f) => f.id === filter.id) : undefined,
-      ids: patternIds,
+      ids: listIds,
     });
     return orderDrills(list, progress);
     // progress intentionally excluded: re-ordering mid-session would skip drills.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ins, grade, inacc, filter, plan.focus, patternIds]);
+  }, [ins, grade, inacc, filter, plan.focus, listIds]);
 
   // Re-checked deeper and found not to be real mistakes: hidden by default (the All view keeps them, labelled).
   // The drill on screen is exempt, so a result landing mid-drill never swaps it out.
@@ -149,9 +161,9 @@ export function ImproveView({ theme, onOpenGame }: Props) {
     area: filter.kind === "focus" ? plan.focus.find((f) => f.id === filter.id) : undefined,
     due,
     inaccuracies: inacc,
-    ids: patternIds,
+    ids: listIds,
     hidden: countHidden,
-  }), [filter, plan.focus, due, inacc, patternIds, countHidden]);
+  }), [filter, plan.focus, due, inacc, listIds, countHidden]);
   const counts = useMemo(() => gradeCounts(ins, scope), [ins, scope]);
   const byType = useMemo(() => typeCounts(ins, grade, due, inacc, countHidden), [ins, grade, due, inacc, countHidden]);
   const byMotif = useMemo(() => motifCounts(ins, grade, due, inacc, countHidden), [ins, grade, due, inacc, countHidden]);
@@ -176,6 +188,78 @@ export function ImproveView({ theme, onOpenGame }: Props) {
     if (!area) return 0;
     return solvedThisWeek(progress, new Set(drillsFor(area, insAll.mistakes).map((m) => m.id)), plan.weekKey);
   };
+
+  // ---- Today: guided session (state machine in services/todaySession) ----
+  const gameIdForTask = (t: { focusId: FocusId; gameId?: string }) => {
+    const area = plan.focus.find((f) => f.id === t.focusId);
+    const candidates = area ? [...(area.gameIds ?? []), ...drillsFor(area, insAll.mistakes).map((m) => m.gameId)] : [];
+    return resolveTaskGameId(t.gameId, candidates, new Set(games.map((g) => g.id)));
+  };
+  const updateToday = (s: TodayState | null) => {
+    setToday(s);
+    saveToday(s);
+  };
+  // Put the screen where the step happens: drills on My mistakes (whole list, due view), tasks on the Plan.
+  const enterStep = (s: TodayState) => {
+    updateToday(s);
+    setDrillId(null);
+    const step = currentStep(s);
+    if (step.kind === "drills") {
+      setFilter({ kind: "all" });
+      setGrade("all");
+      setInacc(false);
+      setShowAll(false);
+      setTimeControl("all");
+      setTab("drills");
+    } else if (step.kind === "task") setTab("plan");
+  };
+  const startToday = () => {
+    if (today && !today.ended) return enterStep(today);
+    const at = Date.now();
+    const dueIds = orderDrills(
+      filterDrills(insAll, { grade: "all", hidden: hiddenAlways.size ? hiddenAlways : undefined, due: { progress, now: at } }),
+      progress,
+    ).map((m) => m.id);
+    const day = weekDays(planForView.weekKey).find((d) => d.isToday);
+    const tasks = day
+      ? tasksForDay(planForView.tasks, day.day).map((t) => {
+          const gid = gameIdForTask(t);
+          return { id: t.id, title: t.title, kind: t.kind, detail: t.detail, url: t.url, gameId: gid ?? undefined, ply: gid && gid === t.gameId ? t.ply : undefined, done: !!plan.done[t.id] };
+        })
+      : [];
+    enterStep(buildSession({ now: at, dueIds, tasks, minutes: todayMinutes() }));
+  };
+  const finishTask = (id: string) => {
+    if (!today) return;
+    if (!plan.done[id]) toggleTask(id); // logs task_done like the checkbox does
+    const next = completeTask(today, id);
+    if (next !== today) enterStep(next);
+  };
+  const openTodayTask = (t: TodayTask) => {
+    if (t.gameId) onOpenGame(t.gameId, t.ply);
+    else if (t.url) {
+      openedTask.current = t.id;
+      window.open(t.url, "_blank", "noopener,noreferrer");
+    }
+  };
+  // A task opened in another tab counts as done when the user comes back.
+  const openedTask = useRef<string | null>(null);
+  useEffect(() => {
+    const onVisible = () => {
+      const id = openedTask.current;
+      if (document.visibilityState !== "visible" || !id || !today) return;
+      openedTask.current = null;
+      const step = currentStep(today);
+      if (step.kind === "task" && step.id === id) finishTask(id);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [today, plan]);
+  const tomorrowDue = useMemo(
+    () => dueTomorrow(insAll.mistakes.filter((m) => !hiddenAlways.has(m.id)).map((m) => m.id), (id) => progress[id]?.dueAt, now),
+    [insAll, hiddenAlways, progress, now],
+  );
 
   // The Plan tab covers all games (selector disabled), so its badges must not show the remembered time control.
   const badgeIns = pickBadgeSource(tab, insAll, ins);
@@ -226,6 +310,19 @@ export function ImproveView({ theme, onOpenGame }: Props) {
       />
       </div>
 
+      {today && !loading && (
+        <TodayBanner
+          state={today}
+          tomorrowDue={tomorrowDue}
+          onNext={() => enterStep(advance(today))}
+          onSkip={() => enterStep(advance(today))}
+          onEnd={() => enterStep(endSession(today))}
+          onClose={() => updateToday(null)}
+          onOpenTask={openTodayTask}
+          onDoneTask={finishTask}
+        />
+      )}
+
       {loading ? (
         <div className="text-sm text-slate-400">Loading your games…</div>
       ) : tab === "plan" ? (
@@ -240,11 +337,9 @@ export function ImproveView({ theme, onOpenGame }: Props) {
             const area = plan.focus.find((f) => f.id === id);
             return area ? drillsFor(area, insAll.mistakes).filter((m) => isDue(m.id, progress, now)).length : 0;
           }}
-          gameIdFor={(t) => {
-            const area = plan.focus.find((f) => f.id === t.focusId);
-            const candidates = area ? [...(area.gameIds ?? []), ...drillsFor(area, insAll.mistakes).map((m) => m.gameId)] : [];
-            return resolveTaskGameId(t.gameId, candidates, new Set(games.map((g) => g.id)));
-          }}
+          gameIdFor={gameIdForTask}
+          onStartToday={startToday}
+          todayActive={!!today && !today.ended}
           onToggle={toggleTask}
           onRebuild={() => {
             const rebuilt = buildWeeklyPlan(insAll, plan, patternsAll.patterns);
@@ -274,6 +369,9 @@ export function ImproveView({ theme, onOpenGame }: Props) {
               className="px-4 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold rounded-lg cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-emerald-700"
             >
               Start
+            </button>
+            <button type="button" onClick={startToday} className="text-xs text-sky-300 hover:text-sky-200 cursor-pointer">
+              {today && !today.ended ? "Resume today's session" : "Today's session"}
             </button>
             <button
               type="button"
@@ -392,6 +490,11 @@ export function ImproveView({ theme, onOpenGame }: Props) {
               onProgress={(p) => {
                 setDrillId(current.id); // pin: a solved drill stays on screen until Next
                 setProgress(p);
+                const pr = p[current.id];
+                if (today && !today.ended && pr && pr.attempts > (progress[current.id]?.attempts ?? 0)) {
+                  // First result of the visit (what the schedule scores); solved once the move was found.
+                  updateToday(recordDrill(today, current.id, { correct: pr.lastCorrect, solved: (pr.lastSolvedAt ?? 0) >= today.startedAt || pr.lastCorrect }));
+                }
               }}
               onOpenGame={onOpenGame}
             />
