@@ -61,6 +61,17 @@ describe("event shaping", () => {
     const bad = shapePayload("engine_match", { ...ok, seqIndex: "x" as never, side: "z" as never })!;
     expect("seqIndex" in bad || "side" in bad).toBe(false);
   });
+  it("clamps the calc-line fields of engine_match (mode, len, run) and omits them on other events", () => {
+    const ok = { matched: false, strict: true, goal: 3, streak: 2, source: "game" as const, phase: "middlegame" as const, ms: 10 };
+    expect(shapePayload("engine_match", { ...ok, mode: "calc", len: 5, run: 2 })).toMatchObject({ mode: "calc", len: 5, run: 2 });
+    expect(shapePayload("engine_match", { ...ok, mode: "calc", len: 99, run: 99 })).toMatchObject({ len: 7, run: 7 });
+    expect(shapePayload("engine_match", { ...ok, mode: "calc", len: 0, run: -3 })).toMatchObject({ len: 1, run: 0 });
+    const junk = shapePayload("engine_match", { ...ok, mode: "calc", len: "x" as never, run: NaN })!;
+    expect("len" in junk || "run" in junk).toBe(false);
+    const other = shapePayload("engine_match", { ...ok, mode: "step" as never, len: 5, run: 2 })!;
+    expect("mode" in other || "len" in other || "run" in other).toBe(false);
+    expect(shapePayload("engine_match", ok)).toEqual(ok);
+  });
   it("shapes eval_guess events: clamps and optional fields", () => {
     const ok = { mode: "precise" as const, band: 2, guessedBand: 1, guessPawns: 1.5, truthPawns: 1.84, result: "hit" as const, streak: 3, source: "game" as const, phase: "middlegame" as const, ms: 5000 };
     expect(shapePayload("eval_guess", ok)).toEqual(ok);

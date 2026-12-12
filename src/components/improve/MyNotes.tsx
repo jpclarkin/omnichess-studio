@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
 import type { GameRecord } from "../../services/gameStore";
 import { moveNotes, noteLabel, type MoveNote } from "../../services/moveNotes";
+import { useNoteUndo } from "../useNoteUndo";
 import { fmtDate } from "./hooks";
 
 /** Your notes from Game Review: click one to open the game at that move. */
@@ -12,7 +13,8 @@ export function MyNotes({ games, onOpenGame }: { games: GameRecord[]; onOpenGame
     sync();
     return moveNotes.subscribe(sync);
   }, []);
-  if (!notes.length) return null;
+  const { deleted, remove, undo } = useNoteUndo();
+  if (!notes.length && !deleted) return null;
   const byId = new Map(games.map((g) => [g.id, g]));
   return (
     <section className="bg-[#151822] border border-[#2b3142] rounded-xl p-4 mb-4" aria-label="My notes">
@@ -36,7 +38,7 @@ export function MyNotes({ games, onOpenGame }: { games: GameRecord[]; onOpenGame
               </div>
               <button
                 type="button"
-                onClick={() => void moveNotes.remove(n.id)}
+                onClick={() => void remove(n.id)}
                 aria-label={`Delete note on ${noteLabel(n, game)}`}
                 className="p-1 text-slate-400 hover:text-rose-300 cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-sky-400"
               >
@@ -46,6 +48,17 @@ export function MyNotes({ games, onOpenGame }: { games: GameRecord[]; onOpenGame
           );
         })}
       </ul>
+      {/* Reserved line, so the Undo message never moves the list. */}
+      <div className="h-4 mt-1 text-[11px] text-slate-400" aria-live="polite">
+        {deleted && (
+          <>
+            Note deleted ·{" "}
+            <button type="button" onClick={() => void undo()} className="text-sky-300 hover:text-sky-200 underline cursor-pointer">
+              Undo
+            </button>
+          </>
+        )}
+      </div>
     </section>
   );
 }

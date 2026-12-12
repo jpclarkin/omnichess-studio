@@ -159,3 +159,16 @@ export function recordRepertoireAttempt(id: string, correct: boolean, now = Date
   }
   return all;
 }
+
+const START_POSITION = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -";
+
+/** What a drill with no moves leading to it is called: "Starting position" for the standard start, else the generic label. */
+export function drillPositionLabel(d: Pick<RepertoireDrill, "fen" | "lineSan">): string | null {
+  if (d.lineSan.length) return null;
+  return d.fen.trim().split(/\s+/).slice(0, 4).join(" ") === START_POSITION ? "Starting position" : "Position from your repertoire";
+}
+
+/** Colour tab text: "White (7 drills, 3 due)". Drills are positions where it is your move; Explorer counts every position. */
+export function repertoireTabLabel(color: "w" | "b", drills: number, due: number): string {
+  return `${color === "w" ? "White" : "Black"} (${drills} ${drills === 1 ? "drill" : "drills"}, ${due} due)`;
+}

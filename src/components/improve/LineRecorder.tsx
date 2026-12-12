@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from "react";
 import { Chess } from "chess.js";
 import { CircleDot, ChevronDown, ChevronRight, Pencil, Trash2 } from "lucide-react";
 import { Chessboard } from "../Chessboard";
+import { RECORDER_LAYOUT, RECORDER_BOARD } from "../reviewLayout";
 import type { BoardTheme } from "../../types/chess";
 import { parseRepertoire, type RepertoireColor } from "../../services/repertoire";
 import {
@@ -160,7 +161,7 @@ export const LineRecorder: React.FC<Props> = ({ colour, onColourChange, saved, o
 
   const canSave = plies >= 2;
   return (
-    <div ref={rootRef} onKeyDown={onKeyDown} className="flex flex-col gap-3" aria-label="Record a line">
+    <div ref={rootRef} onKeyDown={onKeyDown} className="@container flex flex-col gap-3" aria-label="Record a line">
       <p className="text-[10px] text-slate-500 leading-relaxed">
         Play the line from your course on the board. Only these moves are saved to your {colourName(colour)} repertoire, never your own games.
       </p>
@@ -191,8 +192,8 @@ export const LineRecorder: React.FC<Props> = ({ colour, onColourChange, saved, o
         </label>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div className="w-full max-w-[420px] mx-auto md:mx-0">
+      <div className={RECORDER_LAYOUT}>
+        <div className={RECORDER_BOARD}>
           <Chessboard game={game} onMove={handleMove} isFlipped={colour === "b"} theme={theme} lastMove={lastMove} />
         </div>
 

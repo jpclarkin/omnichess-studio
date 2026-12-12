@@ -2,16 +2,17 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Chess } from "chess.js";
 import { Flame, Loader2, ChevronRight, Check, X, Target, AlertTriangle, Square } from "lucide-react";
 import { Chessboard } from "./Chessboard";
-import { gameStore } from "../services/gameStore";
 import { coachBoards } from "../services/coachContext";
 import { logPractice } from "../services/practiceLog";
 import { EngineCancelled } from "../engine/stockfishService";
 import { soundManager } from "../audio/soundManager";
 import { analyzeWithStockfish } from "../services/engineMatchLive";
 import {
-  addRecent, clampGoal, createLineCache, displayEvals, loadRecent, loadStats, MAX_GOAL, moverCp, pickEngineMatchPositions, recordGuess,
-  resolveGuess, saveRecent, saveStats, suggestedGoal, vetPosition, type EngineMatchPosition, type EngineMatchStats, type GuessResult, type MatchLine, type PickGame, type PickPuzzle,
+  addRecent, clampGoal, createLineCache, displayEvals, loadRecent, loadStats, MAX_GOAL, moverCp, recordGuess,
+  resolveGuess, saveRecent, saveStats, suggestedGoal, vetPosition, type EngineMatchPosition, type EngineMatchStats, type GuessResult, type MatchLine,
 } from "../services/engineMatch";
+import { buildSourceQueue, effectiveSource, findStartPosition, type MatchData, type MatchSource } from "../services/engineMatchSource";
+import { useMatchData } from "./useMatchData";
 import { ENGINE_MATCH_BOARD_SIZE, flameLevel, formatMoverEval, formatPv, matchConfirmation, matchPercent, plyText, progressText, sideRatesText, sideToMoveLabel } from "../services/engineMatchDisplay";
 import {
   applyGuessToSequence, endHeadline, matchedLine, MIN_START_PLIES, missNote, nextGuessInfo, promptText, sequencePlies, sequenceRecord, startSequence, stopSequence, type SequenceEndReason, type SequenceState,
@@ -21,6 +22,10 @@ import type { BoardTheme } from "../types/chess";
 
 interface Props {
   theme: BoardTheme;
+  /** Position source (default Mixed). */
+  source?: MatchSource;
+  /** Shared loaded data; when omitted the view loads its own. */
+  data?: MatchData | null;
 }
 
 type Phase = "loading" | "asking" | "checking" | "answered" | "unavailable";
@@ -45,13 +50,9 @@ interface Reveal {
   result: GuessResult | null;
 }
 
-interface BankRow {
-  i: string;
-  f: string;
-  t: string;
-}
-
-export const EngineMatchView: React.FC<Props> = ({ theme }) => {
+export const EngineMatchView: React.FC<Props> = ({ theme, source = "mixed", data }) => {
+  const own = useMatchData(data === undefined);
+  const md = data === undefined ? own : data;
   const [stats, setStats] = useState<EngineMatchStats>(() => loadStats());
   /** Matched run in the CURRENT line (one sequence); it restarts with every new starting position. */
   const [streak, setStreak] = useState(0);
@@ -66,9 +67,11 @@ export const EngineMatchView: React.FC<Props> = ({ theme }) => {
   const [announce, setAnnounce] = useState("");
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const [goalPrompt, setGoalPrompt] = useState(false);
+  const [sourceNote, setSourceNote] = useState("");
 
   const queue = useRef<EngineMatchPosition[]>([]);
-  const sources = useRef<{ games: PickGame[]; bank: PickPuzzle[] } | null>(null);
+  const dataRef = useRef<MatchData | null>(null);
+  const sourceRef = useRef<MatchSource>(source);
   const recent = useRef<string[]>(loadRecent());
   const cache = useRef(createLineCache());
   const token = useRef(0);
@@ -107,36 +110,43 @@ export const EngineMatchView: React.FC<Props> = ({ theme }) => {
   }, []);
 
   const refill = useCallback(() => {
-    const src = sources.current ?? { games: [], bank: [] };
-    queue.current = pickEngineMatchPositions(src.games, src.bank, { seed: (Date.now() ^ (Math.random() * 0xffffffff)) >>> 0, recent: recent.current });
+    const d = dataRef.current ?? { games: [], bank: [], missed: [] };
+    queue.current = buildSourceQueue(sourceRef.current, d, (Date.now() ^ (Math.random() * 0xffffffff)) >>> 0, recent.current);
   }, []);
 
   /**
-   * Show `p` once a live MultiPV 3 search confirms it has a clear best move and an engine line long enough to play
-   * out; otherwise move silently to the next queued position (nothing is counted). Only the STARTING position of a
-   * sequence is vetted: follow-up positions are never skipped. Up to MAX_SKIPS positions are tried; when the engine
-   * cannot run the position is shown as is (the guess then reports "Stockfish is not available").
+   * Show a position once a live MultiPV 3 search confirms it has a clear best move and an engine line long enough to
+   * play out (for "Forcing lines" also a forcing one); otherwise move silently to the next queued position (nothing
+   * is counted). Only the STARTING position of a sequence is vetted: follow-up positions are never skipped. Up to
+   * MAX_SKIPS positions are tried; when the engine cannot run the position is shown as is (the guess then reports
+   * "Stockfish is not available").
    */
   const present = useCallback(async (first: EngineMatchPosition) => {
     const my = ++token.current;
     setPhase("loading");
-    let p: EngineMatchPosition | undefined = first;
-    for (let tries = 0; p; tries++) {
-      let status: "clear" | "unclear" | "unavailable" = "unavailable";
-      try {
-        status = (await vetPosition(p.fen, analyzeWithStockfish, cache.current, { minPlies: MIN_START_PLIES })).status;
-      } catch (e) {
-        if (e instanceof EngineCancelled) return;
-      }
-      if (my !== token.current) return;
-      if (status !== "unclear" || tries >= MAX_SKIPS) break;
-      if (!queue.current.length) refill();
-      p = queue.current.shift();
-    }
-    if (!p) return;
-    recent.current = addRecent(recent.current, p.id);
+    let pending: EngineMatchPosition | undefined = first;
+    const next = () => {
+      const p = pending;
+      pending = undefined;
+      return p;
+    };
+    const found = await findStartPosition({
+      source: sourceRef.current,
+      next: () => {
+        const p = next();
+        if (p) return p;
+        if (!queue.current.length) refill();
+        return queue.current.shift();
+      },
+      vet: (p) => vetPosition(p.fen, analyzeWithStockfish, cache.current, { minPlies: MIN_START_PLIES }),
+      maxTries: sourceRef.current === "forcing" ? MAX_SKIPS * 2 : MAX_SKIPS,
+      cancelled: () => my !== token.current,
+    });
+    if (!found || my !== token.current) return;
+    setSourceNote(found.note ?? effectiveSource(sourceRef.current, dataRef.current?.missed.length ?? 0).note ?? "");
+    recent.current = addRecent(recent.current, found.position.id);
     saveRecent(recent.current);
-    show(p);
+    show(found.position);
   }, [refill, show]);
 
   const nextPosition = useCallback(() => {
@@ -146,30 +156,14 @@ export const EngineMatchView: React.FC<Props> = ({ theme }) => {
     void present(p);
   }, [refill, present]);
 
-  // Load the user's analysed games and the offline puzzle bank once.
+  // (Re)start whenever the data has loaded or the position source changes.
   useEffect(() => {
-    let dead = false;
-    void (async () => {
-      let games: PickGame[] = [];
-      try {
-        games = (await gameStore.all()).filter((g) => g.analysis).map((g) => ({ id: g.id, playerColor: g.playerColor, analysis: g.analysis }));
-      } catch {
-        /* no archive: puzzle and opening positions only */
-      }
-      let bank: PickPuzzle[] = [];
-      try {
-        bank = ((await import("../data/puzzleBank.json")).default as BankRow[]).map((b) => ({ id: b.i, fen: b.f, theme: b.t }));
-      } catch {
-        /* bank unavailable: own games and openings only */
-      }
-      if (dead) return;
-      sources.current = { games, bank };
-      nextPosition();
-    })();
-    return () => {
-      dead = true;
-    };
-  }, [nextPosition]);
+    if (!md) return;
+    dataRef.current = md;
+    sourceRef.current = source;
+    queue.current = [];
+    nextPosition();
+  }, [md, source, nextPosition]);
 
   // The coach may see the board and the round only once the sequence is revealed (it must not see the engine's answer first).
   const answered = phase === "answered" && reveal !== null;
@@ -347,6 +341,7 @@ export const EngineMatchView: React.FC<Props> = ({ theme }) => {
         <p className="text-xs text-slate-400 text-center min-h-4" data-testid="prompt">
           {phase === "asking" && seq ? `${promptText(seq)} ${seq.steps.length === 0 ? "Play the move you think Stockfish would choose." : "Play the engine's best move for this side."}` : ""}
         </p>
+        <p className="text-[11px] text-slate-500 text-center min-h-4" data-testid="source-note">{sourceNote}</p>
         <div className="sr-only" role="status" aria-live="polite">{announce}</div>
       </div>
 

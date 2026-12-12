@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
 import type { GameRecord } from "../../services/gameTypes";
 import type { MistakeExample } from "../../services/insights";
-import type { WeeklyPlan } from "../../services/coachPlan";
+import { patternPriorityNotes, type WeeklyPlan } from "../../services/coachPlan";
 import { practiceLog, type PracticeEvent } from "../../services/practiceLog";
 import type { TcFilter } from "../../services/timeControlFilter";
 import { plural } from "../../services/plural";
@@ -145,6 +145,7 @@ export function ProgressCard({ games, timeControl, savedPlan, planFocusIds, mist
     });
   }, [events, results, planAreas, mistakes, games]);
 
+  const patternNotes = useMemo(() => patternPriorityNotes(savedPlan?.focus, planFocusIds), [savedPlan, planFocusIds]);
   const scope = results[0]?.timeControl;
   const w = results[0]?.windowGames;
   return (
@@ -164,6 +165,17 @@ export function ProgressCard({ games, timeControl, savedPlan, planFocusIds, mist
       ) : (
         <ul className="flex flex-col gap-2" aria-label="Progress by improvement area">
           {rows.map((r) => <Row key={r.p.area} {...r} />)}
+        </ul>
+      )}
+      {patternNotes.length > 0 && (
+        <ul className="flex flex-col gap-2 mt-2" aria-label="Pattern priorities">
+          {patternNotes.map((n) => (
+            <li key={n.id} className="bg-[#11131a] border border-[#232733] rounded-lg p-3 text-xs text-slate-300">
+              <span className="font-semibold text-white">{n.title}</span>
+              <span className="ml-2 text-[10px] uppercase tracking-wider text-slate-500">Pattern priority</span>
+              <p className="text-[11px] text-slate-400 mt-1">Pattern priority: progress for patterns is on the Patterns card (trend: {n.trend}).</p>
+            </li>
+          ))}
         </ul>
       )}
       <p className="text-[11px] text-slate-500 mt-3">

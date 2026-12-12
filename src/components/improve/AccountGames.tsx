@@ -5,9 +5,7 @@ import { gameStore, type GameRecord } from "../../services/gameStore";
 import { syncService } from "../../services/syncService";
 import { deletionSummary, groupByAccount, type AccountGroup } from "../../services/accountGames";
 import { fmtDate, useSyncStatus } from "./hooks";
-
-const BUSY_NOTE = "Sync or analysis is running. Deleting waits until it finishes.";
-const BUSY_NOTE_FULL = "Sync or analysis is running. Deleting is available when it finishes, so a game being analyzed isn't saved back.";
+import { BusyNoteSlot } from "./BusyNoteSlot";
 
 const siteName = (p: AccountGroup["platform"]) => (p === "chess.com" ? "Chess.com" : "Lichess");
 
@@ -77,15 +75,7 @@ export function AccountGames({ games }: { games: GameRecord[] }) {
       {open && (
         <div className="px-4 pb-4 flex flex-col gap-2">
           {done && <p role="status" className="text-xs text-emerald-300">{done}</p>}
-          {/* Fixed one-line height (text truncates, full text in the tooltip), so the account rows below never move
-              when a sync starts or ends. */}
-          <p
-            className="text-xs text-amber-300 h-4 truncate"
-            aria-live="polite"
-            title={busy ? BUSY_NOTE_FULL : undefined}
-          >
-            {busy ? BUSY_NOTE : ""}
-          </p>
+          <BusyNoteSlot busy={busy} />
           {groups.map((g) => (
             <div key={g.key} className="bg-[#0f1118] border border-[#232733] rounded-lg p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">

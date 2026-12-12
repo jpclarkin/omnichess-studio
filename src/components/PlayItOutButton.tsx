@@ -71,7 +71,7 @@ export function PlayItOutButton({ fen, color, source, gameId, drillId, wasAhead 
       <button
         type="button"
         onClick={() => requestPlayItOut({ fen, userColor: color, bot, label, source, drillId, returnTo })}
-        className="px-3 py-1.5 bg-[#212634] text-slate-200 text-xs rounded-lg border border-[#30384c] flex items-center gap-1.5 cursor-pointer hover:bg-[#2a3042]"
+        className="whitespace-nowrap px-3 py-1.5 bg-[#212634] text-slate-200 text-xs rounded-lg border border-[#30384c] flex items-center gap-1.5 cursor-pointer hover:bg-[#2a3042]"
       >
         <Swords className="w-3.5 h-3.5 text-amber-400" /> {label}
       </button>

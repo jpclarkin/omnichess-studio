@@ -21,6 +21,7 @@ import { isEngineTopFlagged } from "../engine/gradeDisplay";
 import { isTimeTrouble } from "./insights";
 import type { GameRecord } from "./gameTypes";
 import type { AnalyzedMove } from "../types/chess";
+import { plural } from "./plural";
 
 export const MIN_OPPORTUNITIES = 25;
 export const MIN_MISTAKES = 4;
@@ -179,16 +180,21 @@ interface Acc {
   recentMistakes: number;
   olderOpps: number;
   olderMistakes: number;
+  /** Games in the recent half where this situation came up (the trend's actual recent sample). */
+  recentGameIds: Set<string>;
 }
 
 function bump(map: Map<string, Acc>, key: string, dims: () => PatternDimensions, r: MoveRow) {
   let a = map.get(key);
   if (!a) {
-    a = { dims: dims(), opps: 0, mistakes: 0, cost: 0, games: new Set(), ids: [], recentOpps: 0, recentMistakes: 0, olderOpps: 0, olderMistakes: 0 };
+    a = { dims: dims(), opps: 0, mistakes: 0, cost: 0, games: new Set(), ids: [], recentOpps: 0, recentMistakes: 0, olderOpps: 0, olderMistakes: 0, recentGameIds: new Set() };
     map.set(key, a);
   }
   a.opps++;
-  if (r.recent) a.recentOpps++;
+  if (r.recent) {
+    a.recentOpps++;
+    a.recentGameIds.add(r.gameId);
+  }
   else a.olderOpps++;
   if (r.mistake) {
     a.mistakes++;
@@ -244,7 +250,7 @@ const pctWhole = (x: number) => `${Math.round(x * 100)}%`;
 export function trendLabel(t: PatternTrend): string | null {
   if (t.status === "unknown") return null;
   if (t.status === "steady") return "Steady";
-  const span = t.recentGames ? `over your last ${t.recentGames} games` : "in your recent games";
+  const span = t.recentGames ? `over your last ${plural(t.recentGames, "game")} with this pattern` : "in your recent games";
   if (t.olderRate == null || t.recentRate == null) {
     return t.status === "improving" ? "Improving" : t.status === "worsening" ? "Getting worse" : "New lately";
   }
@@ -257,7 +263,7 @@ export function trendLabel(t: PatternTrend): string | null {
 
 /** Tooltip for the trend chip: says what is compared. */
 export function trendTip(t: PatternTrend): string {
-  const recent = t.recentGames ? `your most recent ${t.recentGames} games` : "your more recent games";
+  const recent = t.recentGames ? `your most recent ${plural(t.recentGames, "game")} with this pattern` : "your more recent games";
   return `Compares how often these moves were mistakes in ${recent} with the older games in the same window. A change smaller than the noise shows as steady.`;
 }
 
@@ -308,7 +314,7 @@ export function patternTitle(d: PatternDimensions): string {
 const pct0 = (x: number) => `${Math.round(x * 100)}%`;
 
 export function patternExplanation(p: Pick<Pattern, "title" | "rate" | "baselineRate" | "lift" | "costPct" | "games">): string {
-  return `${p.title}: ${pct0(p.rate)} of these moves are mistakes versus ${pct0(p.baselineRate)} overall (${p.lift.toFixed(1)}x), costing you ${Math.round(p.costPct)} win-chance points over ${p.games} ${p.games === 1 ? "game" : "games"}.`;
+  return `${p.title}: ${pct0(p.rate)} of these moves are mistakes versus ${pct0(p.baselineRate)} overall (${p.lift.toFixed(1)}x), costing you about ${costGamesWorth(p.costPct)} worth of win chances over ${p.games} ${p.games === 1 ? "game" : "games"}.`;
 }
 
 // ---------------------------------------------------------------- mining
@@ -425,7 +431,7 @@ export function minePatterns(games: GameRecord[], opts: PatternOpts = {}): Patte
       share: a.mistakes / totalMistakes,
       reliability: reliabilityOf(a.opps, a.mistakes, a.games.size),
       drillIds: ids,
-      trend: trendOf(a.recentOpps, a.recentMistakes, a.olderOpps, a.olderMistakes, recentCount),
+      trend: trendOf(a.recentOpps, a.recentMistakes, a.olderOpps, a.olderMistakes, a.recentGameIds.size),
       score: rankScore(costPct, a.mistakes, a.opps, baselineRate),
       family: dimKeys.sort().join("+"),
       idSet: new Set(ids),

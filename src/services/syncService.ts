@@ -3,6 +3,7 @@
  * new games with Stockfish in the background (low priority, so playing and
  * reviewing stay responsive).
  */
+import { friendlyCloudError, isNetworkError } from "./cloudErrors";
 import { analyzeGame, EngineUnavailableError } from "../engine/gameAnalysis";
 import { EngineCancelled, StockfishService } from "../engine/stockfishService";
 import { cloudSync } from "./cloudSync";
@@ -198,7 +199,7 @@ class SyncService {
           await cloudSync.syncNotes(); // move notes; handles its own errors
         }
       } catch (e) {
-        errors.push(`Cloud: ${(e as Error).message}`);
+        errors.push(isNetworkError(e) ? friendlyCloudError(e) : `Cloud: ${friendlyCloudError(e)}`);
       }
 
       const now = Date.now();
