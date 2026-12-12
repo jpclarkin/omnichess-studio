@@ -38,6 +38,20 @@ describe("engine match coach round", () => {
     const listed = buildEngineMatchRound({ fen, playedSan: "c5", result: result({ playedIndex: 1, playedCp: -20, matched: false }), strict: false, streak: 0, goal: 3 });
     expect(listed.played.eval).toBe("+0.20");
   });
+  it("a revealed sequence adds the played line and outcome; a plain round is unchanged", () => {
+    const plain = buildEngineMatchRound({ fen, playedSan: "g6", result: result({ playedCp: -5 }), strict: false, streak: 0, goal: 3 });
+    expect("sequence" in plain).toBe(false);
+    const seq = { startFen: new Chess().fen(), matchedLine: "1. e4", matchedPlies: 1, outcome: "miss" as const };
+    const miss = buildEngineMatchRound({ fen, playedSan: "g6", result: result({ playedCp: -5 }), strict: false, streak: 0, goal: 3, sequence: seq });
+    const text = describeEngineMatchRound(miss);
+    expect(text).toContain("Matched plies: 1. e4 (1)");
+    expect(text).toContain("ended with a miss");
+    expect(text).toContain(fen);
+    expect(text).toContain("1. e5 (+0.30)");
+    const stop = buildEngineMatchRound({ fen, playedSan: "e4", result: result({ matched: true }), strict: false, streak: 1, goal: 3, sequence: { ...seq, outcome: "stop" } });
+    expect(stop.played.eval).toBe("matched");
+    expect(describeEngineMatchRound(stop)).toContain("the student stopped");
+  });
   it("the registry only holds a round after publish and clears on cleanup", () => {
     expect(engineMatchRounds.current()).toBeNull();
     const r = buildEngineMatchRound({ fen, playedSan: "g6", result: result({}), strict: true, streak: 0, goal: 3 });

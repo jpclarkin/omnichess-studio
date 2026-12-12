@@ -5,7 +5,7 @@
  */
 import type { CoachBoardSource } from "./coachContext";
 
-export const COACH_SKILL_VERSION = 7;
+export const COACH_SKILL_VERSION = 8;
 
 export type CoachSkillMode = CoachBoardSource | "none";
 

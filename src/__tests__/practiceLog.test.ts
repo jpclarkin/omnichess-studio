@@ -53,6 +53,14 @@ describe("event shaping", () => {
     expect(shapePayload("engine_match", { ...ok, phase: "x" as never })).toBeNull();
     expect(parseEvent({ id: "1", kind: "engine_match", at: 9, payload: ok })).toMatchObject({ kind: "engine_match" });
   });
+  it("clamps the sequence fields of engine_match and omits them on old events", () => {
+    const ok = { matched: true, strict: false, goal: 3, streak: 2, source: "game" as const, phase: "middlegame" as const, ms: 10 };
+    expect(shapePayload("engine_match", { ...ok, seqIndex: 3, side: "b" })).toMatchObject({ seqIndex: 3, side: "b" });
+    expect(shapePayload("engine_match", { ...ok, seqIndex: 0 })).toMatchObject({ seqIndex: 1 });
+    expect(shapePayload("engine_match", { ...ok, seqIndex: 5000 })).toMatchObject({ seqIndex: 99 });
+    const bad = shapePayload("engine_match", { ...ok, seqIndex: "x" as never, side: "z" as never })!;
+    expect("seqIndex" in bad || "side" in bad).toBe(false);
+  });
   it("shapes eval_guess events: clamps and optional fields", () => {
     const ok = { mode: "precise" as const, band: 2, guessedBand: 1, guessPawns: 1.5, truthPawns: 1.84, result: "hit" as const, streak: 3, source: "game" as const, phase: "middlegame" as const, ms: 5000 };
     expect(shapePayload("eval_guess", ok)).toEqual(ok);
