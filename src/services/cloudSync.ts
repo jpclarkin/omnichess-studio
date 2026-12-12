@@ -13,6 +13,7 @@ import { supabaseRepertoireCloud, syncRepertoire } from "./repertoireSync";
 import { browserCursor, supabasePracticeCloud, syncPractice } from "./practiceSync";
 import { supabasePrefsCloud, syncCoachingPrefs } from "./coachingPrefsSync";
 import { practiceLog } from "./practiceLog";
+import { loadPracticeLastSync, savePracticeLastSync } from "./practiceStatus";
 import { subscribeCoachingPrefs } from "./coachingPrefs";
 import { afterCursorFilter, fromCloudRow, parseDbTime, mergeRemoteGame, pullStart, toCloudRow, type CloudGameRow, type PullCursor } from "./cloudRecord";
 
@@ -297,6 +298,7 @@ class CloudSync {
         } else {
           this.practiceError = null;
           this.practiceLastSyncAt = Date.now();
+          savePracticeLastSync(userId, this.practiceLastSyncAt);
         }
       } catch (e) {
         console.warn("[cloud] practice sync failed", e);
@@ -310,6 +312,18 @@ class CloudSync {
       }
     });
     return this.practiceRun;
+  }
+
+  /** Load the saved last-sync time (kept across reloads) and the count of unsent events, for the status line. */
+  async refreshPracticeStatus(): Promise<void> {
+    if (!(await this.active())) return;
+    if (this.practiceLastSyncAt == null) this.practiceLastSyncAt = loadPracticeLastSync(this.user!.id);
+    try {
+      this.practiceUnsent = (await practiceLog.unsent()).length;
+    } catch (e) {
+      console.warn("[cloud] could not count unsent practice events", e);
+    }
+    this.emit();
   }
 
   /** Read the server job's last run, for the status line. */

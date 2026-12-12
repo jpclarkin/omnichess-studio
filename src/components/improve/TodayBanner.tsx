@@ -1,0 +1,90 @@
+import { useEffect, useState } from "react";
+import { CalendarCheck, ExternalLink } from "lucide-react";
+import { practiceLog } from "../../services/practiceLog";
+import { currentStep, drillsLeft, practiceDays, practiceStreak, progressLabel, summarize, type TodayState, type TodayTask } from "../../services/todaySession";
+import { plural } from "../../services/plural";
+
+interface Props {
+  state: TodayState;
+  /** Drills due by the end of tomorrow (for the summary). */
+  tomorrowDue: number;
+  onNext: () => void;
+  onSkip: () => void;
+  onEnd: () => void;
+  onClose: () => void;
+  onOpenTask: (t: TodayTask) => void;
+  onDoneTask: (taskId: string) => void;
+}
+
+const BTN = "text-xs px-3 py-1.5 rounded-md border border-[#30384c] bg-[#212634] hover:bg-[#2a3042] text-slate-200 cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed";
+const PRIMARY = "text-xs font-semibold px-3 py-1.5 rounded-md bg-emerald-700 hover:bg-emerald-600 text-white cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed";
+
+/** Stepper for the guided "Today" session: due drills, then today's plan tasks, then a summary. */
+export function TodayBanner({ state, tomorrowDue, onNext, onSkip, onEnd, onClose, onOpenTask, onDoneTask }: Props) {
+  const step = currentStep(state);
+  const [streak, setStreak] = useState(0);
+  const summaryShown = step.kind === "summary";
+  useEffect(() => {
+    if (!summaryShown) return;
+    let live = true;
+    practiceLog.all().then((ev) => live && setStreak(practiceStreak(practiceDays(ev), Date.now()))).catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [summaryShown]);
+
+  const frame = "bg-[#151822] border border-emerald-800/60 rounded-xl px-4 py-3 flex flex-col gap-2";
+  if (step.kind === "summary") {
+    const active = Object.keys(state.attempts).length > 0 || state.doneTasks.length > 0;
+    const sum = summarize(state, { streakDays: Math.max(streak, active ? 1 : 0), tomorrowDue });
+    return (
+      <section role="region" aria-label="Today's session" className={frame}>
+        <h3 className="text-sm font-bold text-white flex items-center gap-1.5"><CalendarCheck className="w-4 h-4 text-emerald-400" aria-hidden /> Done for today</h3>
+        <ul className="text-xs text-slate-300 flex flex-col gap-0.5">
+          <li>Drills solved: {sum.drillsSolved}{sum.drillsTried > sum.drillsSolved ? ` of ${sum.drillsTried} tried` : ""}</li>
+          <li>First-try accuracy: {sum.firstTryPct === null ? "no drills tried" : `${sum.firstTryPct}%`}</li>
+          <li>Tasks completed: {sum.tasksCompleted} of {sum.tasksTotal}</li>
+          <li>Streak: {plural(sum.streakDays, "day")} practised</li>
+          <li>Due tomorrow: {sum.tomorrowDue}</li>
+        </ul>
+        <div><button type="button" onClick={onClose} className={PRIMARY}>Close</button></div>
+      </section>
+    );
+  }
+
+  const left = drillsLeft(state);
+  return (
+    <section role="region" aria-label="Today's session" className={frame}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span className="text-sm font-semibold text-white" aria-live="polite">{progressLabel(state)}</span>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {step.kind === "drills" ? (
+            <>
+              <button type="button" onClick={onNext} disabled={left > 0} title={left > 0 ? "Finish or skip the drills first" : undefined} className={PRIMARY}>Next</button>
+              <button type="button" onClick={onSkip} className={BTN}>Skip</button>
+            </>
+          ) : (
+            <>
+              <button type="button" onClick={() => onDoneTask(step.task.id)} className={PRIMARY}>Done</button>
+              <button type="button" onClick={onSkip} className={BTN}>Skip</button>
+            </>
+          )}
+          <button type="button" onClick={onEnd} className={BTN}>End</button>
+        </div>
+      </div>
+      {step.kind === "drills" ? (
+        <p className="text-xs text-slate-400">Solve today's due drills below. {left === 0 ? "All done here: press Next." : `${plural(left, "drill")} left.`}</p>
+      ) : (
+        <div className="flex flex-col gap-1.5 items-start">
+          <p className="text-xs text-slate-200 font-semibold">{step.task.title}</p>
+          {step.task.detail && <p className="text-xs text-slate-400">{step.task.detail}</p>}
+          {(step.task.gameId || step.task.url) && (
+            <button type="button" onClick={() => onOpenTask(step.task)} className={`${BTN} inline-flex items-center gap-1`}>
+              {step.task.gameId ? "Open game" : <>Open link <ExternalLink className="w-3 h-3" aria-hidden /></>}
+            </button>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

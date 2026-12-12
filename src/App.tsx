@@ -34,15 +34,17 @@ import { loadRepertoire, subscribeRepertoire } from "./services/repertoire";
 import { cloudSync } from "./services/cloudSync";
 import { getRatingOffsets, offsetKey, type RatingOffset } from "./services/ratingOffset";
 import { syncService } from "./services/syncService";
-import { planFocusLines } from "./services/coachPlan";
+import { currentPlanGoal, planFocusLines } from "./services/coachPlan";
 import { canTakeBack, cloneWithHistory, takeBack, takebackPlies } from "./engine/takeback";
 import { detectOpening } from "./data/openings";
 import { openingLineForView } from "./services/openingLabel";
 import { useEcoTableReady } from "./data/useEcoTableReady";
 import { coachBoards, selectCoachContext, snapshotOf } from "./services/coachContext";
+import { engineMatchRounds } from "./services/engineMatchCoach";
 import { summarizeGameForCoach } from "./services/coachGameSummary";
 import { confirmLog } from "./services/confirmSearch";
 import { setLiveGameInProgress } from "./services/confirmWorker";
+import { setConfirmContext } from "./services/confirmSchedule";
 import { storedGameBanner, storedResultLine, reviewSideLabel, type PlayersByColor } from "./services/gameLabels";
 import { flagMessage, chargeElapsed, recordMoveClocks, restoreClocksAfterTakeback, type ClockSnapshots } from "./services/clock";
 import { BOT_PROFILES, TIME_CONTROLS } from "./data/bots";
@@ -163,6 +165,10 @@ export function App() {
   const coachView = resolveCoachView(viewportWidth, mode === "analysis" && analysisReport ? "analysis" : mode, isAiCoachOpen);
   const coachInTab = coachView.placement === "tab";
   const coachOpen = coachView.open;
+  // Background deeper re-checks also wait while the coach is open and in engine games / Engine Match.
+  useEffect(() => {
+    setConfirmContext({ coachOpen, mode });
+  }, [coachOpen, mode]);
   const reviewTab = coachView.tab;
   const setReviewTab = (tab: ReviewTab, opts?: { focus?: boolean }) => {
     setIsAiCoachOpen(openAfterTabChange(tab));
@@ -208,7 +214,7 @@ export function App() {
   // Player profile for the AI coach: built from past games only, refreshed in the background when the
   // archive or repertoire changes (and once when the coach is first opened). getExtras reads the cache.
   useEffect(() => {
-    const refresh = () => void refreshPlayerProfile(() => gameStore.all(), () => ({ repertoire: loadRepertoire(), planFocus: planFocusLines() }));
+    const refresh = () => void refreshPlayerProfile(() => gameStore.all(), () => ({ repertoire: loadRepertoire(), planFocus: planFocusLines(), weeklyGoal: currentPlanGoal() }));
     const stale = () => {
       invalidatePlayerProfile();
       if (coachOpen) refresh();
@@ -1014,6 +1020,7 @@ export function App() {
                   onOpenCoach={openCoach}
                   onPreviewEngineMove={handlePreviewEngineMove}
                   engineHelpLocked={helpLocked}
+                  clockUser={{ side: retrySide({ liveMode, storedGameId, playerColor }), initialSeconds: storedGameId ? reviewInitialSeconds : null }}
                   coachTab={coachInTab ? { active: reviewTab, onChange: setReviewTab } : undefined}
                   onCoachSlot={setCoachSlot}
                 />
@@ -1191,6 +1198,8 @@ export function App() {
             playedMove: open ? { san: m.san, grade: displayGrade(m), eval: m.evalAfter, explanation: m.explanation, color: m.color } : undefined,
             engineMove: open ? { san: m.bestMoveSan, eval: m.evalBefore } : undefined,
             weaknesses: planFocusLines(),
+            // Published by the Engine match tab only after the guess is in.
+            engineMatch: mode === "engine-match" ? engineMatchRounds.current() ?? undefined : undefined,
           };
         }}
       />

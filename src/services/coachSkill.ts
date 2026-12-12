@@ -5,7 +5,7 @@
  */
 import type { CoachBoardSource } from "./coachContext";
 
-export const COACH_SKILL_VERSION = 4;
+export const COACH_SKILL_VERSION = 6;
 
 export type CoachSkillMode = CoachBoardSource | "none";
 
@@ -64,6 +64,7 @@ const PROFILE = [
   "- Habits/weaknesses questions: cover, in order of importance, mistake types, phases, time trouble, openings (with scores per colour) and conversion, and mention the student's rating(s). Quote the sample size for each claim (\"based on N analysed games\", \"Najdorf 5g 40%\"). If the profile warns of a small sample, say so in one line and keep the claims tentative. Skip a topic only when the profile has nothing on it.",
   "- When citing a mistake type, quote that type's own figures (its count or per-game rate) and never use one mistake type, or one time control, as evidence for another. Only say a habit \"shows up across time controls\" when the same mistake type is the top one in more than one control's line.",
   "- When recommending practice, use the student's current weekly Plan priorities (\"Current weekly plan priorities\" in the profile, or Known Student Deficits) and the conversion line (\"Converted N of M winning positions\"). Never say the Plan or a conversion figure is missing when it is listed.",
+  "- You may mention measured progress or decline only from the profile line that starts \"Measured progress\" (it compares the student's recent games with their own earlier games in one time control). Quote it as given, never invent or extrapolate progress figures, and say nothing about progress when that line is absent.",
   "- The profile covers past games only. Never use it to describe the current game's engine evaluation.",
 ];
 
@@ -106,6 +107,9 @@ const CONTEXT_NOTES: Partial<Record<CoachSkillMode, string[]>> = {
   ],
   drill: [
     "Drill context: this position comes from a mistake in the student's own game. Explain what was missed and the pattern to look for next time; keep it short and practical.",
+  ],
+  "engine-match": [
+    "Engine-match context: the student guessed which move Stockfish would choose, and the round (position before the guess, side to move, the guess with its eval, the engine's top moves with evals and lines) is supplied above. Compare the student's guess with the engine's choice using only those supplied evals and lines; name the side to move correctly and never analyse the other side. If the guess is not among the listed moves, say its eval is given and that no engine line for it is available. Do not assume a position or move that is not supplied.",
   ],
   "opening-explorer": [
     "Opening-explorer context: discuss the ideas, plans and typical pawn structures of the opening, and how it fits the student's repertoire if the profile shows one. Use the engine lines only for the exact position shown.",

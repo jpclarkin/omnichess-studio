@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { minePatterns, patternTitle, patternExplanation, rankScore, shrunkRate, trendOf, reliabilityOf, MAX_PATTERNS } from "./patterns";
+import { minePatterns, patternTitle, patternExplanation, rankScore, shrunkRate, trendOf, trendLabel, costGamesWorth, costSentence, reliabilityOf, MAX_PATTERNS } from "./patterns";
 import type { GameRecord } from "./gameTypes";
 
 interface MoveSpec { san: string; phase?: string; bad?: boolean; clock?: number }
@@ -178,5 +178,29 @@ describe("pattern drill filter", () => {
     expect(s.filter).toEqual({ kind: "pattern", id: "phase=endgame" });
     expect(resolveShowFilter(s.filter, [], {}, ["phase=endgame"])).toEqual(s.filter);
     expect(resolveShowFilter(s.filter, [], {}, [])).toEqual({ kind: "all" });
+  });
+});
+
+describe("plain-words trend and cost", () => {
+  it("states the rates and the span for a known trend", () => {
+    const t = trendOf(100, 20, 100, 30, 15);
+    expect(t.status).toBe("improving");
+    expect(trendLabel(t)).toBe("Improving: mistake rate down from 30% to 20% over your last 15 games");
+    expect(trendLabel(trendOf(100, 40, 100, 30, 12))).toBe("Getting worse: mistake rate up from 30% to 40% over your last 12 games");
+    expect(trendLabel(trendOf(40, 5, 40, 0, 8))).toBe("New lately: mistake rate was 0% before, now 13% over your last 8 games");
+  });
+
+  it("has no label when unknown, plain Steady, and never mentions points", () => {
+    expect(trendLabel(trendOf(5, 2, 40, 4, 8))).toBeNull();
+    expect(trendLabel(trendOf(40, 8, 40, 9, 8))).toBe("Steady");
+    expect(trendLabel(trendOf(40, 12, 40, 4))).not.toMatch(/points/);
+  });
+
+  it("converts win-chance points to games' worth", () => {
+    expect(costGamesWorth(1557)).toBe("16 games'");
+    expect(costGamesWorth(340)).toBe("3.4 games'");
+    expect(costGamesWorth(100)).toBe("1 game's");
+    expect(costGamesWorth(3)).toBe("less than a tenth of a game's");
+    expect(costSentence(340)).toBe("These mistakes cost you about 3.4 games' worth of win chances.");
   });
 });

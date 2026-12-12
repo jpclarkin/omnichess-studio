@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { ArrowDownRight, ArrowUpRight, Minus, Sparkles } from "lucide-react";
-import type { Pattern, PatternResult, Reliability, TrendStatus } from "../../services/patterns";
+import { COST_TIP, costSentence, trendLabel, trendTip, type Pattern, type PatternResult, type Reliability } from "../../services/patterns";
 import { plural } from "../../services/plural";
+import { practiseLabel } from "../../services/drillFilter";
 
 const SHOWN = 3;
 
@@ -13,20 +14,19 @@ const RELIABILITY: Record<Reliability, { label: string; cls: string; tip: string
 
 /** Trend chip: for mistakes, up is bad (red) and down is good (green). */
 function trendChip(p: Pattern): { label: string; cls: string; Icon: typeof Minus } | null {
-  const t: { status: TrendStatus; changePp: number | null } = p.trend;
-  const pp = t.changePp == null ? "" : ` (${t.changePp > 0 ? "+" : ""}${t.changePp.toFixed(0)} points)`;
-  switch (t.status) {
-    case "improving": return { label: `Improving${pp}`, cls: "text-emerald-300", Icon: ArrowDownRight };
-    case "worsening": return { label: `Getting worse${pp}`, cls: "text-rose-300", Icon: ArrowUpRight };
-    case "new": return { label: `New lately${pp}`, cls: "text-amber-300", Icon: ArrowUpRight };
-    case "steady": return { label: "Steady", cls: "text-slate-300", Icon: Minus };
-    default: return null;
+  const label = trendLabel(p.trend);
+  if (!label) return null;
+  switch (p.trend.status) {
+    case "improving": return { label, cls: "text-emerald-300", Icon: ArrowDownRight };
+    case "worsening": return { label, cls: "text-rose-300", Icon: ArrowUpRight };
+    case "new": return { label, cls: "text-amber-300", Icon: ArrowUpRight };
+    default: return { label, cls: "text-slate-300", Icon: Minus };
   }
 }
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
-function PatternRow({ p, onPractise }: { p: Pattern; onPractise: (p: Pattern) => void }) {
+function PatternRow({ p, onPractise, dueCount }: { p: Pattern; onPractise: (p: Pattern) => void; dueCount?: (p: Pattern) => number }) {
   const rel = RELIABILITY[p.reliability];
   const chip = trendChip(p);
   return (
@@ -35,13 +35,13 @@ function PatternRow({ p, onPractise }: { p: Pattern; onPractise: (p: Pattern) =>
         <div className="text-sm font-semibold text-white">{p.title}</div>
         <div className="flex items-center gap-2 text-[11px]">
           <span title={rel.tip} className={`border rounded px-1.5 py-0.5 ${rel.cls}`}>{rel.label}</span>
-          {chip && <span className={`inline-flex items-center gap-0.5 ${chip.cls}`}><chip.Icon className="w-3.5 h-3.5" aria-hidden />{chip.label}</span>}
+          {chip && <span title={trendTip(p.trend)} className={`inline-flex items-center gap-0.5 ${chip.cls}`}><chip.Icon className="w-3.5 h-3.5" aria-hidden />{chip.label}</span>}
         </div>
       </div>
       <p className="text-xs text-slate-300">
         {pct(p.rate)} of these moves are mistakes versus {pct(p.baselineRate)} overall
         {" "}(<span className="font-semibold text-amber-300">{p.lift.toFixed(1)}x your average</span>).
-        Cost: {Math.round(p.costPct)} win-chance points.
+        <span title={COST_TIP}>{costSentence(p.costPct)}</span>
       </p>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-[11px] text-slate-500">Based on {plural(p.games, "game")}, {plural(p.mistakes, "mistake")} out of {p.opportunities} moves</span>
@@ -49,14 +49,14 @@ function PatternRow({ p, onPractise }: { p: Pattern; onPractise: (p: Pattern) =>
           onClick={() => onPractise(p)}
           className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold rounded-lg cursor-pointer"
         >
-          Practise these ({p.drillIds.length})
+          {dueCount ? practiseLabel(dueCount(p), p.drillIds.length) : `Practise these (${p.drillIds.length})`}
         </button>
       </div>
     </li>
   );
 }
 
-export function PatternsCard({ result, onPractise }: { result: PatternResult; onPractise: (p: Pattern) => void }) {
+export function PatternsCard({ result, onPractise, dueCount }: { result: PatternResult; onPractise: (p: Pattern) => void; dueCount?: (p: Pattern) => number }) {
   const [more, setMore] = useState(false);
   const list = more ? result.patterns : result.patterns.slice(0, SHOWN);
   return (
@@ -70,7 +70,7 @@ export function PatternsCard({ result, onPractise }: { result: PatternResult; on
         <>
           <p className="text-xs text-slate-500 mb-3">Situations where you make mistakes much more often than your own average ({pct(result.baselineRate)} of your moves).</p>
           <ul className="flex flex-col gap-2">
-            {list.map((p) => <PatternRow key={p.id} p={p} onPractise={onPractise} />)}
+            {list.map((p) => <PatternRow key={p.id} p={p} onPractise={onPractise} dueCount={dueCount} />)}
           </ul>
           {result.patterns.length > SHOWN && (
             <button onClick={() => setMore((v) => !v)} className="mt-2 text-xs text-sky-300 hover:text-sky-200 cursor-pointer">

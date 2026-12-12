@@ -10,6 +10,12 @@
  * "calendar" and fill `availability.minutes` from free time, using the same shape.
  */
 
+/**
+ * The Preferences button and dialog are hidden while nothing reads the preferences (they ask for effort with no
+ * payoff). Storage, cloud sync and the dialog code stay; flip this to bring the entry points back.
+ */
+export const PREFERENCES_UI_ENABLED = false;
+
 export const PREFS_KEY = "omnichess_coaching_prefs_v1";
 /** Where a local copy is parked when a cloud copy replaces preferences that were saved without a timestamp. */
 export const PREFS_BACKUP_KEY = "omnichess_coaching_prefs_backup_v1";

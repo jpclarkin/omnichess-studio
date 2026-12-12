@@ -98,6 +98,12 @@ export class StockfishService {
     return !this.running && this.queue.length === 0;
   }
 
+  private lastInteractiveAt: number | null = null;
+  /** ms since the last high-priority (interactive) search was requested, or null if none yet. Read-only. */
+  msSinceInteractive(now = Date.now()): number | null {
+    return this.lastInteractiveAt === null ? null : now - this.lastInteractiveAt;
+  }
+
   /** Jobs waiting behind the running one. */
   queueLength(): number {
     return this.queue.length;
@@ -184,6 +190,7 @@ export class StockfishService {
         });
         if (this.running?.key === key) this.requestStop();
       }
+      if (priority === "high") this.lastInteractiveAt = Date.now();
       const job: Job = { fen, opts, priority, key, resolve, reject };
       if (priority === "high") {
         const firstLow = this.queue.findIndex((j) => j.priority === "low");

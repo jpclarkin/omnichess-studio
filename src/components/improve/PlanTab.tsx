@@ -3,12 +3,20 @@ import { BookOpen, ExternalLink, CheckSquare, Square, ChevronDown, ChevronUp, Ro
 import { LESSONS } from "../../data/lessons";
 import { ResourceList } from "./ResourceList";
 import { CoachingPrefsDialog } from "./CoachingPrefsDialog";
+import { PREFERENCES_UI_ENABLED } from "../../services/coachingPrefs";
 import {
   chipModels, isOverdue, liveDetail, nextChipIndex, priorityColor, priorityIndexFor, priorityShortName, resolveSelectedDay,
   taskLabel, tasksForDay, todaySummary, weekDays, weekRangeLabel, type ChipModel, type WeekDay,
 } from "../../services/planCalendar";
 import { readPlanViewState, savePlanViewState } from "../../services/planViewState";
 import type { FocusArea, PlanTask, WeeklyPlan, FocusId } from "../../services/coachPlan";
+
+export interface GoalView {
+  text: string;
+  complete: boolean;
+  why: string | null;
+  link: { label: string; url: string } | null;
+}
 
 interface Props {
   plan: WeeklyPlan;
@@ -19,8 +27,13 @@ interface Props {
   dueCountFor?: (focusId: FocusId) => number;
   /** The stored game a task's "Open game" button opens (null = none available). Defaults to the task's own id. */
   gameIdFor?: (task: PlanTask) => string | null;
+  /** Progress for a tracked-goal task (time-control goal); null for every other task and for older plans. */
+  goalFor?: (task: PlanTask) => GoalView | null;
   onToggle: (taskId: string) => void;
   onRebuild: () => void;
+  /** Starts or resumes the guided Today session. */
+  onStartToday?: () => void;
+  todayActive?: boolean;
   onStartDrills: (focusId: FocusId) => void;
   onOpenGame: (gameId: string, ply?: number) => void;
 }
@@ -79,8 +92,8 @@ function DayChip({ chip, selected, onSelect, tabIndex, setRef, onKeyDown }: {
   );
 }
 
-function TaskRow({ t, rank, plan, solved, gameId, onToggle, onStartDrills, onOpenGame, available }: {
-  t: PlanTask; rank: number; plan: WeeklyPlan; solved: number | null; gameId: string | null; available: number;
+function TaskRow({ t, rank, plan, solved, gameId, goal, onToggle, onStartDrills, onOpenGame, available }: {
+  t: PlanTask; rank: number; plan: WeeklyPlan; solved: number | null; gameId: string | null; available: number; goal: GoalView | null;
   onToggle: () => void; onStartDrills: () => void; onOpenGame: (id: string, ply?: number) => void;
 }) {
   const done = !!plan.done[t.id];
@@ -102,12 +115,24 @@ function TaskRow({ t, rank, plan, solved, gameId, onToggle, onStartDrills, onOpe
             {solved !== null && t.target ? (
               <p className="text-[11px] text-emerald-300 sm:shrink-0 sm:whitespace-nowrap">{Math.min(solved, t.target)} / {t.target} solved this week</p>
             ) : null}
+            {goal ? <p className="text-[11px] text-emerald-300 sm:shrink-0 sm:whitespace-nowrap">{goal.text}</p> : null}
           </div>
+          {goal?.why && (
+            <details className="mt-0.5 text-[11px] text-slate-400">
+              <summary className={`cursor-pointer w-fit rounded ${BTN_FOCUS}`}>Why this goal</summary>
+              <p className="mt-0.5">{goal.why}</p>
+            </details>
+          )}
         </div>
       </div>
       <div className="flex sm:shrink-0 [&>*]:flex-1 sm:[&>*]:flex-none">
         {t.kind === "drills" && (
           <button type="button" onClick={onStartDrills} aria-label={taskLabel("Start", t.title)} className={PRIMARY_BTN}>Start</button>
+        )}
+        {goal?.link && (
+          <a href={goal.link.url} target="_blank" rel="noopener noreferrer" aria-label={taskLabel(goal.link.label, t.title)} className={SECONDARY_BTN}>
+            {goal.link.label} <ExternalLink className="w-3 h-3" aria-hidden />
+          </a>
         )}
         {t.url && (
           <a href={t.url} target="_blank" rel="noopener noreferrer" aria-label={taskLabel("Open", t.title)} className={SECONDARY_BTN}>
@@ -131,13 +156,21 @@ function TaskRow({ t, rank, plan, solved, gameId, onToggle, onStartDrills, onOpe
   );
 }
 
+/* Short but wide windows (e.g. 1470x655): buttons move up beside the title and the chip joins the evidence row so the cards end above the fold. */
 function PriorityCard({ f, rank, drillCount, dueCount, target, solved, open, onToggleLesson, onStartDrills }: {
   f: FocusArea; rank: number; drillCount: number; dueCount: number | null; target: number | null; solved: number;
   open: boolean; onToggleLesson: () => void; onStartDrills: () => void;
 }) {
   const c = priorityColor(rank);
+  const chipLabel = `${drillCount} ${drillCount === 1 ? "drill" : "drills"}${dueCount !== null ? ` · ${dueCount} due` : ""}`;
+  const meta = (
+    <>
+      <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#212634] border border-[#30384c] text-slate-300 whitespace-nowrap shrink-0">{chipLabel}</span>
+      {target ? <span className="text-[11px] text-emerald-300 whitespace-nowrap shrink-0">{Math.min(solved, target)} / {target} solved this week</span> : null}
+    </>
+  );
   return (
-    <div className={`min-w-0 bg-[#151822] border rounded-xl p-4 flex flex-col gap-2 [@media(max-height:800px)]:p-3 [@media(max-height:800px)]:gap-1.5 ${open ? "border-[#3a4258]" : "border-[#2b3142]"}`}>
+    <div className={`min-w-0 bg-[#151822] border rounded-xl p-4 flex flex-col gap-2 [@media(max-height:800px)]:p-3 [@media(max-height:800px)]:gap-1.5 [@media(max-height:800px)_and_(min-width:1100px)]:grid [@media(max-height:800px)_and_(min-width:1100px)]:grid-cols-[minmax(0,1fr)_auto] [@media(max-height:800px)_and_(min-width:1100px)]:items-start ${open ? "border-[#3a4258]" : "border-[#2b3142]"}`}>
       {/* Number badge beside the text; the "Priority N" label is dropped on short screens (the badge and the
           colored legend still say it) so the title sits on the badge's row. */}
       <div className="flex items-start gap-2.5">
@@ -145,16 +178,15 @@ function PriorityCard({ f, rank, drillCount, dueCount, target, solved, open, onT
         <div className="min-w-0 flex flex-col gap-1 [@media(max-height:800px)]:gap-0.5">
           <span className="text-[11px] uppercase tracking-wider font-semibold whitespace-nowrap [@media(max-height:800px)]:hidden" style={{ color: c.color }}>Priority {rank + 1}</span>
           <h4 className="text-white font-bold text-sm break-words [@media(max-height:800px)]:leading-6">{f.title}</h4>
-          <p className="text-xs text-slate-400 line-clamp-2 min-[900px]:line-clamp-1" title={f.evidence}>{f.evidence}</p>
+          {/* Short wide screens: evidence and the drills chip share one row (R12-1). */}
+          <div className="min-w-0 flex items-center gap-2">
+            <p className={`min-w-0 text-xs text-slate-400 line-clamp-2 min-[900px]:line-clamp-1 [@media(max-height:800px)_and_(min-width:1100px)]:truncate`} title={f.evidence}>{f.evidence}</p>
+            <div className={`hidden [@media(max-height:800px)_and_(min-width:1100px)]:flex items-center gap-2 shrink-0`}>{meta}</div>
+          </div>
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#212634] border border-[#30384c] text-slate-300 whitespace-nowrap">
-          {drillCount} {drillCount === 1 ? "drill" : "drills"}{dueCount !== null ? ` · ${dueCount} due` : ""}
-        </span>
-        {target ? <span className="text-[11px] text-emerald-300 whitespace-nowrap">{Math.min(solved, target)} / {target} solved this week</span> : null}
-      </div>
-      <div className="flex flex-wrap items-center gap-2 mt-auto pt-1">
+      <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 [@media(max-height:800px)_and_(min-width:1100px)]:hidden`}>{meta}</div>
+      <div className={`flex flex-wrap items-center gap-2 mt-auto pt-1 [@media(max-height:800px)_and_(min-width:1100px)]:mt-0 [@media(max-height:800px)_and_(min-width:1100px)]:pt-0 [@media(max-height:800px)_and_(min-width:1100px)]:flex-nowrap`}>
         <button
           type="button"
           onClick={onStartDrills}
@@ -170,13 +202,13 @@ function PriorityCard({ f, rank, drillCount, dueCount, target, solved, open, onT
           onClick={onToggleLesson}
           aria-expanded={open}
           aria-controls="plan-lesson-panel"
-          aria-label={`${f.pattern ? "Pattern" : "Lesson"}: ${f.title}`}
+          aria-label={`${f.pattern ? "Why" : "Lesson"}: ${f.title}`}
           className={SECONDARY_BTN}
         >
           <BookOpen className="w-3.5 h-3.5" aria-hidden /> {f.pattern ? "Why" : "Lesson"}
         </button>
       </div>
-      {drillCount === 0 && <span className="text-[11px] text-slate-500">No drills from your games for this yet.</span>}
+      {drillCount === 0 && <span className="text-[11px] text-slate-500 col-span-2">No drills from your games for this yet.</span>}
     </div>
   );
 }
@@ -276,13 +308,15 @@ function DayPanel({ d, plan, children }: { d: WeekDay; plan: WeeklyPlan; childre
   );
 }
 
-export function PlanTab({ plan, drillProgressFor, drillCountFor, dueCountFor, gameIdFor, onToggle, onRebuild, onStartDrills, onOpenGame }: Props) {
+export function PlanTab({ plan, drillProgressFor, drillCountFor, dueCountFor, gameIdFor, goalFor, onToggle, onRebuild, onStartToday, todayActive, onStartDrills, onOpenGame }: Props) {
   const [view, setView] = useState(readPlanViewState);
   useEffect(() => { savePlanViewState(view); }, [view]);
   const chipRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [prefsOpen, setPrefsOpen] = useState(false);
-  const prefsButton = (
+  const prefsButtonRef = useRef<HTMLButtonElement>(null);
+  const prefsButton = !PREFERENCES_UI_ENABLED ? null : (
     <button
+      ref={prefsButtonRef}
       type="button"
       onClick={() => setPrefsOpen(true)}
       className={`px-2.5 py-1.5 text-xs bg-[#212634] text-slate-200 rounded-lg border border-[#30384c] cursor-pointer hover:bg-[#2a3042] inline-flex items-center gap-1.5 whitespace-nowrap ${BTN_FOCUS}`}
@@ -292,14 +326,14 @@ export function PlanTab({ plan, drillProgressFor, drillCountFor, dueCountFor, ga
       <Settings2 className="w-3.5 h-3.5" aria-hidden /> Preferences
     </button>
   );
-  const prefsDialog = prefsOpen ? <CoachingPrefsDialog onClose={() => setPrefsOpen(false)} /> : null;
+  const prefsDialog = PREFERENCES_UI_ENABLED && prefsOpen ? <CoachingPrefsDialog onClose={() => setPrefsOpen(false)} returnFocusTo={prefsButtonRef} /> : null;
 
   if (!plan.focus.length) {
     return (
       <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-6 text-sm text-slate-300">
         Not enough analyzed games yet to build a plan. Once a few games are synced and analyzed, this page will show the
         two or three things costing you the most games, a lesson for each, and a week of exercises.
-        <div className="mt-3">{prefsButton}</div>
+        {prefsButton && <div className="mt-3">{prefsButton}</div>}
         {prefsDialog}
       </div>
     );
@@ -355,6 +389,7 @@ export function PlanTab({ plan, drillProgressFor, drillCountFor, dueCountFor, ga
             ))}
           </ul>
           <div className="ml-auto flex items-center gap-2">
+            {onStartToday && <button type="button" onClick={onStartToday} className={`px-2.5 py-1.5 text-xs font-semibold bg-emerald-800 hover:bg-emerald-700 text-white rounded-lg cursor-pointer whitespace-nowrap ${BTN_FOCUS}`} title="Guided session: today's due drills, then today's tasks">{todayActive ? "Resume today" : "Today"}</button>}
             {prefsButton}
             <button
               type="button"
@@ -405,6 +440,7 @@ export function PlanTab({ plan, drillProgressFor, drillCountFor, dueCountFor, ga
                       solved={t.kind === "drills" ? drillProgressFor(t.focusId) : null}
                       available={drillCountFor(t.focusId)}
                       gameId={t.gameId ? (gameIdFor ? gameIdFor(t) : t.gameId) : null}
+                      goal={goalFor ? goalFor(t) : null}
                       onToggle={() => onToggle(t.id)}
                       onStartDrills={() => onStartDrills(t.focusId)}
                       onOpenGame={onOpenGame}

@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { X } from "lucide-react";
 import { lockScroll } from "../../services/scrollLock";
+import { restoreFocus } from "./focusReturn";
 import {
   ADAPT_AREAS,
   DRILL_CAP_RANGE,
@@ -69,7 +70,7 @@ function NumberField({ id, value, min, max, placeholder, onCommit, label, width 
  * areas the app manages ("Adapt automatically") or the user sets by hand.
  * Changes save as they are made. Esc closes; focus stays inside.
  */
-export function CoachingPrefsDialog({ onClose }: { onClose: () => void }) {
+export function CoachingPrefsDialog({ onClose, returnFocusTo }: { onClose: () => void; returnFocusTo?: RefObject<HTMLElement | null> }) {
   const [prefs, setPrefs] = useState<CoachingPrefs>(() => loadCoachingPrefs());
   const [error, setError] = useState<string | null>(null);
   const titleId = useId();
@@ -85,7 +86,7 @@ export function CoachingPrefsDialog({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     const release = lockScroll(document.body);
-    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const opener = returnFocusTo?.current ?? (document.activeElement as HTMLElement | null);
     closeRef.current?.focus();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -109,8 +110,9 @@ export function CoachingPrefsDialog({ onClose }: { onClose: () => void }) {
     return () => {
       document.removeEventListener("keydown", onKeyDown);
       release();
-      previouslyFocused?.focus?.();
+      restoreFocus(opener, () => document.activeElement);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the opener is read once, when the dialog opens
   }, []);
 
   const update = (next: CoachingPrefs) => {
@@ -151,7 +153,7 @@ export function CoachingPrefsDialog({ onClose }: { onClose: () => void }) {
         <fieldset className="mt-4">
           <legend className="text-slate-200 font-semibold text-sm">Time you can practise</legend>
           <p className="mt-1 text-[11px] text-slate-500">Minutes available each day. The default is 60 a day.</p>
-          <div className="mt-2 grid grid-cols-7 gap-1.5">
+          <div className="mt-2 grid grid-cols-4 sm:grid-cols-7 gap-1.5">
             {WEEKDAY_LABELS.map((d, i) => (
               <label key={d} className="flex flex-col items-center gap-1 text-[11px] text-slate-400">
                 {d}

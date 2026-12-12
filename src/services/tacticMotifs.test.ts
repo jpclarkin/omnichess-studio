@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Chess } from "chess.js";
 import { TACTICAL_PUZZLES } from "../data/puzzles";
 import { THEME_INFO } from "../data/puzzleThemes";
-import { countMotifs, detectMotifs, isMotifId, MOTIF_LICHESS_THEME, MOTIF_ORDER, motifPuzzleUrl, motifsForMistake, type MotifId } from "./tacticMotifs";
+import { countMotifs, detectMotifs, isMotifId, LINK_ONLY_LICHESS_THEMES, MOTIF_LICHESS_THEME, MOTIF_ORDER, motifPuzzleUrl, tacticsSummaryLine, motifsForMistake, type MotifId } from "./tacticMotifs";
 
 interface Fixture { name: string; fen: string; line: string[]; expect: MotifId; primary?: MotifId }
 
@@ -123,13 +123,23 @@ describe("real Lichess puzzles", () => {
 
 describe("theme mapping", () => {
   it("only links Lichess themes the app already uses", () => {
-    const known = new Set(Object.values(THEME_INFO).map((t) => t.angle).concat("mate"));
+    const known = new Set(Object.values(THEME_INFO).map((t) => t.angle).concat("mate", ...LINK_ONLY_LICHESS_THEMES));
     for (const t of Object.values(MOTIF_LICHESS_THEME)) expect(known.has(t!)).toBe(true);
   });
-  it("builds Lichess URLs and has none for other / removeDefender", () => {
+  it("builds Lichess URLs, and has none only for other", () => {
     expect(motifPuzzleUrl("fork")).toBe("https://lichess.org/training/fork");
     expect(motifPuzzleUrl("other")).toBeNull();
-    expect(motifPuzzleUrl("removeDefender")).toBeNull();
+    expect(motifPuzzleUrl("removeDefender")).toBe("https://lichess.org/training/capturingDefender");
+    expect(motifPuzzleUrl("promotion")).toBe("https://lichess.org/training/promotion");
+  });
+  it("keeps link-only themes out of the puzzle bank's theme list", () => {
+    const angles = new Set(Object.values(THEME_INFO).map((t) => t.angle));
+    for (const t of LINK_ONLY_LICHESS_THEMES) expect(angles.has(t)).toBe(false);
+  });
+  it("summary line lists every row", () => {
+    const rows = [{ label: "Hanging pieces", count: 7 }, { label: "Forks", count: 1 }, { label: "Pins", count: 1 }, { label: "Removing the defender", count: 1 }, { label: "Promotions", count: 1 }, { label: "Checkmates", count: 1 }];
+    expect(tacticsSummaryLine(rows).split(", ")).toHaveLength(6);
+    expect(tacticsSummaryLine(rows)).toBe("Hanging pieces 7, Forks 1, Pins 1, Removing the defender 1, Promotions 1, Checkmates 1");
   });
 });
 

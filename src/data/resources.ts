@@ -509,3 +509,10 @@ export function ageLabel(checkedOn: string, now: Date = new Date()): AgeLabel {
     ? { months, text, stale, hint: "That is older than 3 months, so some links may have changed." }
     : { months, text, stale };
 }
+
+/** The one-line footer under a Learn more list: the check date once, with its age in brackets, plus the stale hint if any. */
+export function resourceFooter(checkedOn: string, now: Date = new Date()): string {
+  const age = ageLabel(checkedOn, now);
+  const when = age.months === 0 ? "this month" : `${age.months} ${age.months === 1 ? "month" : "months"} ago`;
+  return `Links checked on ${checkedOn} (${when}); sites change, so tell me if one is broken.${age.hint ? ` ${age.hint}` : ""}`;
+}

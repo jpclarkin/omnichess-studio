@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Cloud, Loader2 } from "lucide-react";
 import { cloudSync, type CloudState } from "../../services/cloudSync";
+import { practiceStatusText } from "../../services/practiceStatus";
 import { syncService } from "../../services/syncService";
 
 function when(t: number | null): string {
@@ -21,7 +22,10 @@ export function CloudSettings() {
 
   useEffect(() => cloudSync.subscribe(setState), []);
   useEffect(() => {
-    if (state.user) void cloudSync.refreshServerStatus();
+    if (state.user) {
+      void cloudSync.refreshServerStatus();
+      void cloudSync.refreshPracticeStatus();
+    }
   }, [state.user]);
 
   const input = "w-full bg-[#0f1118] border border-[#2b3142] rounded-lg px-3 py-2 text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-emerald-500";
@@ -138,7 +142,7 @@ export function CloudSettings() {
             {state.serverError ? ` · ${state.serverError}` : ""}
           </span>
           <span className="basis-full text-[11px] text-slate-500" aria-live="polite">
-            Practice log and preferences: {state.practiceError ?? `${state.practiceLastSyncAt ? `synced ${when(state.practiceLastSyncAt)}` : "not synced yet"}${state.practiceUnsent ? `, ${state.practiceUnsent} waiting to upload` : ""}`}
+            Practice log and preferences: {practiceStatusText(state)}
           </span>
           <span className="ml-auto flex gap-2">
             <button disabled={busy} className={btn} onClick={() => void run(async () => (await cloudSync.pushAll(), "Uploaded this browser's games."))}>

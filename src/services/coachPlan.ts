@@ -10,7 +10,8 @@ import { LESSONS } from "../data/lessons";
 import { resourcesFor, type Resource } from "../data/resources";
 import { loadResourceHistory, priorPicks, recordPick, recordedPick, saveResourceHistory, type ResourceHistoryEntry } from "./resourceHistory";
 import type { Pattern } from "./patterns";
-import { nearestStaticFocus, type PatternFocusId, type StaticFocusId } from "./patternFocus";
+import { isSpecificPattern, nearestStaticFocus, type PatternFocusId, type StaticFocusId } from "./patternFocus";
+import { goalTitle, type GoalClass, type TimeControlGoal } from "./timeControlGoal";
 
 export type FocusId = StaticFocusId | PatternFocusId;
 
@@ -66,6 +67,15 @@ export interface PlanTask {
   /** 1-based ply to open the game at (the move that made it worth reviewing). Absent on older plans. */
   ply?: number;
   target?: number;
+  /**
+   * Tracked time-control goal (kind "play"). Absent on older plans, whose play task is just a generic
+   * "play 3 games" tick-box. `target` is the number of games.
+   */
+  goalClass?: GoalClass;
+  goalMinSeconds?: number;
+  goalMaxSeconds?: number;
+  /** Why this goal, computed from the player's numbers when the plan was built. */
+  goalWhy?: string;
 }
 
 export interface WeeklyPlan {
@@ -98,7 +108,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 export function patternFocusAreas(patterns: readonly Pattern[], windowGames: number): FocusArea[] {
   if (!PATTERN_FOCUS_ENABLED || !windowGames) return [];
   return patterns
-    .filter((p) => p.reliability !== "low" && p.trend.status !== "improving")
+    .filter((p) => p.reliability !== "low" && p.trend.status !== "improving" && isSpecificPattern(p.dimensions))
     .slice(0, MAX_PATTERN_FOCUS)
     .map((p) => {
       const near = nearestStaticFocus(p.dimensions);
@@ -208,8 +218,35 @@ export function rankFocusAreas(ins: Insights, patterns: readonly Pattern[] = [])
     3, c.positional
   );
 
-  areas.push(...patternFocusAreas(patterns, g));
-  return areas.sort((a, b) => b.severity - a.severity);
+  const patternAreas = patternFocusAreas(patterns, g);
+  areas.push(...patternAreas);
+  return reserveRuleSlot(areas.sort((a, b) => b.severity - a.severity), patternAreas);
+}
+
+/** The Plan shows this many priorities. */
+export const PLAN_FOCUS_SLOTS = 3;
+/** The top rule-based area keeps a Plan slot when its severity is at least this share of the best pattern's. */
+export const RESERVE_RULE_RATIO = 0.6;
+/** ...unless the best pattern is at least this many times more severe. */
+export const PATTERN_DISPLACE_RATIO = 1.5;
+
+/**
+ * Patterns take at most 2 of the 3 Plan slots (MAX_PATTERN_FOCUS) and never push the single most severe
+ * rule-based area out of the top 3 unless the best pattern is clearly (1.5x) more severe than it.
+ * `sorted` is every area by severity; only the order changes.
+ */
+export function reserveRuleSlot(sorted: FocusArea[], patternAreas: readonly FocusArea[]): FocusArea[] {
+  if (!patternAreas.length) return sorted;
+  const rule = sorted.find((a) => !a.pattern);
+  if (!rule) return sorted;
+  const idx = sorted.indexOf(rule);
+  if (idx < PLAN_FOCUS_SLOTS) return sorted;
+  const best = Math.max(...patternAreas.map((a) => a.severity));
+  if (rule.severity < RESERVE_RULE_RATIO * best || best >= PATTERN_DISPLACE_RATIO * rule.severity) return sorted;
+  const out = sorted.slice();
+  out.splice(idx, 1);
+  out.splice(PLAN_FOCUS_SLOTS - 1, 0, rule);
+  return out;
 }
 
 /**
@@ -418,9 +455,9 @@ export function withTaskPlies(plan: WeeklyPlan, mistakes: readonly MistakeExampl
 }
 
 /** Create this week's tasks for the top focus areas. Keeps `done` for tasks that still exist. */
-export function buildWeeklyPlan(ins: Insights, previous?: WeeklyPlan | null, patterns: readonly Pattern[] = []): WeeklyPlan {
+export function buildWeeklyPlan(ins: Insights, previous?: WeeklyPlan | null, patterns: readonly Pattern[] = [], goal?: TimeControlGoal | null): WeeklyPlan {
   const key = weekKey();
-  const focus = rankFocusAreas(ins, patterns).slice(0, 3);
+  const focus = rankFocusAreas(ins, patterns).slice(0, PLAN_FOCUS_SLOTS);
   const tasks: PlanTask[] = [];
   let day = 0;
   const usedSources = new Set<string>();
@@ -474,7 +511,17 @@ export function buildWeeklyPlan(ins: Insights, previous?: WeeklyPlan | null, pat
     }
   });
 
-  if (focus.length) {
+  // Rebuilding mid-week keeps the goal the week started with, so progress does not jump to another class.
+  const kept = previous && previous.weekKey === key ? previous.tasks.find((t) => t.id === `${key}:play` && taskGoal(t)) : undefined;
+  if (kept) goal = { ...taskGoal(kept)!, explain: kept.goalWhy ?? "" };
+  if (focus.length && goal) {
+    tasks.push({
+      id: `${key}:play`, day: 5, kind: "play", focusId: focus[0].id, target: goal.target,
+      title: goalTitle(goal),
+      detail: "Games from your synced accounts count automatically once they sync, and feed next week's stats.",
+      goalClass: goal.timeClass, goalMinSeconds: goal.minSeconds, goalMaxSeconds: goal.maxSeconds, goalWhy: goal.explain,
+    });
+  } else if (focus.length) {
     tasks.push({
       id: `${key}:play`, day: 5, kind: "play", focusId: focus[0].id, target: 3,
       title: "Play 3 games at 15+10 or slower",
@@ -507,6 +554,23 @@ export function loadPlan(): WeeklyPlan | null {
 /** The saved plan's priorities as "title — evidence" lines, most important first (empty when there is no plan). */
 export function planFocusLines(): string[] {
   return loadPlan()?.focus.slice(0, 3).map((f) => `${f.title} — ${f.evidence}`) ?? [];
+}
+
+/** The tracked goal on a task, or null for older plans / tasks without one. */
+export function taskGoal(t: PlanTask): Pick<TimeControlGoal, "timeClass" | "target" | "minSeconds" | "maxSeconds"> | null {
+  if (!t.goalClass || t.goalMinSeconds == null) return null;
+  return { timeClass: t.goalClass, target: t.target ?? 3, minSeconds: t.goalMinSeconds, maxSeconds: t.goalMaxSeconds };
+}
+
+/** The saved plan's goal for the current week (null when none, or the plan is from an earlier week). */
+export function currentPlanGoal(): { goal: NonNullable<ReturnType<typeof taskGoal>>; weekKey: string } | null {
+  const plan = loadPlan();
+  if (!plan || plan.weekKey !== weekKey()) return null;
+  for (const t of plan.tasks) {
+    const goal = taskGoal(t);
+    if (goal) return { goal, weekKey: plan.weekKey };
+  }
+  return null;
 }
 
 export function savePlan(p: WeeklyPlan) {

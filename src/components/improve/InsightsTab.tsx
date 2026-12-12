@@ -1,5 +1,6 @@
+import type { ReactNode } from "react";
 import { TrendingUp, TrendingDown, Minus } from "lucide-react";
-import { MISTAKE_LABELS, conversionCaption, type Insights, type OpeningStat, type MistakeType, type RatingSeries } from "../../services/insights";
+import { MISTAKE_LABELS, conversionCaption, timeTroubleRule, type Insights, type OpeningStat, type MistakeType, type RatingSeries } from "../../services/insights";
 import type { PerfTrend, PerfTrends } from "../../services/performanceTrend";
 import { MIN_ESTIMATED_GAMES, PERF_WINDOW, insufficientLine } from "../../services/performanceTrend";
 import { TC_LABELS, type TcFilter, type TcKey } from "../../services/timeControlFilter";
@@ -147,7 +148,10 @@ function CompareByTimeControl({ cmp }: { cmp: TimeControlComparison }) {
             {cols.map((c) => <td key={c.key} className="text-right font-mono">{fmtPct(c.accuracy)}</td>)}
           </tr>
           <tr className="border-t border-[#232733]">
-            <td className="py-1.5">Mistakes in time trouble</td>
+            <td className="py-1.5" title={`Time trouble: ${timeTroubleRule()}`}>
+              Mistakes in time trouble
+              <span className="block text-[10px] font-normal text-slate-500">time trouble = {timeTroubleRule()}</span>
+            </td>
             {cols.map((c) => <td key={c.key} className="text-right font-mono">{fmtPct(c.timeTroubleShare == null ? null : c.timeTroubleShare * 100)}</td>)}
           </tr>
         </tbody>
@@ -214,7 +218,7 @@ function ExpectedCells({ o }: { o: OpeningStat }) {
   );
 }
 
-export function InsightsTab({ ins, timeControl = "all", comparison, patterns, onPractisePattern, onPractiseMotif, onOpenGame }: { ins: Insights; timeControl?: TcFilter; comparison?: TimeControlComparison; patterns?: PatternResult; onPractisePattern?: (p: Pattern) => void; onPractiseMotif?: (id: MotifId) => void; onOpenGame: (id: string) => void }) {
+export function InsightsTab({ ins, timeControl = "all", comparison, patterns, progress, patternDueCount, motifDueCount, onPractisePattern, onPractiseMotif, onOpenGame }: { ins: Insights; progress?: ReactNode; patternDueCount?: (p: Pattern) => number; motifDueCount?: (id: MotifId) => number; timeControl?: TcFilter; comparison?: TimeControlComparison; patterns?: PatternResult; onPractisePattern?: (p: Pattern) => void; onPractiseMotif?: (id: MotifId) => void; onOpenGame: (id: string) => void }) {
   const compare = comparison ? <CompareByTimeControl cmp={comparison} /> : null;
   if (!ins.windowGames) {
     return (
@@ -244,7 +248,9 @@ export function InsightsTab({ ins, timeControl = "all", comparison, patterns, on
         />
       </div>
 
-      {patterns && onPractisePattern && <PatternsCard result={patterns} onPractise={onPractisePattern} />}
+      {patterns && onPractisePattern && <PatternsCard result={patterns} onPractise={onPractisePattern} dueCount={patternDueCount} />}
+
+      {progress}
 
       {ins.ratings.length > 0 && (
         <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-4">
@@ -272,13 +278,14 @@ export function InsightsTab({ ins, timeControl = "all", comparison, patterns, on
 
       <PerformanceTrendCard data={ins.perfTrends} />
 
-      {onPractiseMotif && <TacticsCard mistakes={ins.mistakes} onPractise={onPractiseMotif} />}
+      {onPractiseMotif && <TacticsCard mistakes={ins.mistakes} onPractise={onPractiseMotif} dueCount={motifDueCount} />}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-4">
           <h3 className="text-white font-bold text-sm mb-1">Where your mistakes come from</h3>
           <p className="text-xs text-slate-500 mb-3">
-            {ins.timeTroubleMistakes} of {ins.totalMistakes} happened in time trouble.
+            <span title={`Time trouble: ${timeTroubleRule()}`}>{ins.timeTroubleMistakes} of {ins.totalMistakes} happened in time trouble</span>
+            {" "}(time trouble = {timeTroubleRule()}).
           </p>
           <div className="space-y-2">
             {types.map((t) => (

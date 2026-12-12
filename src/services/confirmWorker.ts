@@ -11,6 +11,7 @@
  * the costliest (highest win-chance drop) first.
  */
 import { EngineCancelled, stockfishService } from "../engine/stockfishService";
+import { getConfirmContext, setConfirmContext, shouldRun, type PauseReason } from "./confirmSchedule";
 import { CONFIRM_KEY, confirmLog, confirmMistake, type AnalyzeFn, type ConfirmResult, type ConfirmTarget } from "./confirmSearch";
 
 export const HOURLY_CAP = 40;
@@ -32,14 +33,9 @@ export function orderCandidates(list: readonly ConfirmCandidate[], skip: Readonl
     .sort((a, b) => Number(b.due) - Number(a.due) || b.winDrop - a.winDrop || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
-export type PauseReason = "live-game" | "engine-busy";
-
-/** Why background confirmation must wait right now, or null when it may run. A live game wins over a busy engine. */
-export function pauseReason(s: { liveGame: boolean; engineIdle: boolean }): PauseReason | null {
-  if (s.liveGame) return "live-game";
-  if (!s.engineIdle) return "engine-busy";
-  return null;
-}
+export type { PauseReason };
+/** Kept for callers of the old name; the rules live in confirmSchedule.shouldRun. */
+export const pauseReason = shouldRun;
 
 /** Rolling-window cap: `starts` are the times positions were started. retryAt is when the next slot opens. */
 export function budgetCheck(starts: readonly number[], now: number, cap = HOURLY_CAP, windowMs = BUDGET_WINDOW_MS): { allowed: boolean; retryAt: number | null } {
@@ -62,6 +58,10 @@ export interface ConfirmWorkerDeps {
   engineName: () => string;
   isIdle: () => boolean;
   liveGame: () => boolean;
+  /** Coach open / current mode (App state). Optional: absent means "no extra pause rules". */
+  context?: () => { coachOpen: boolean; mode: import("../types/chess").GameMode | null };
+  /** ms since the last interactive (high-priority) search started, or null. */
+  sinceInteractive?: () => number | null;
   candidates: () => ConfirmCandidate[];
   /** True when the id already has a stored result. */
   has: (id: string) => boolean;
@@ -102,7 +102,7 @@ export function createConfirmWorker(deps: ConfirmWorkerDeps) {
       publish({ paused: null });
       return "idle";
     }
-    const reason = pauseReason({ liveGame: deps.liveGame(), engineIdle: deps.isIdle() });
+    const reason = shouldRun({ liveGame: deps.liveGame(), ...deps.context?.(), sinceInteractiveMs: deps.sinceInteractive?.() ?? null, engineIdle: deps.isIdle() });
     if (reason) {
       publish({ paused: reason });
       return "paused";
@@ -129,11 +129,11 @@ export function createConfirmWorker(deps: ConfirmWorkerDeps) {
     }
     if (!result) {
       failed.add(target.id); // engine unavailable or too shallow: not retried this session
-      publish({ running: false, pending: pendingList().length });
+      publish({ running: false, pending: list.length - 1 });
       return "failed";
     }
     await deps.save(result);
-    publish({ running: false, pending: pendingList().length });
+    publish({ running: false, pending: list.length - 1 });
     return "done";
   }
 
@@ -193,10 +193,9 @@ export type ConfirmWorker = ReturnType<typeof createConfirmWorker>;
 
 // ---- Driver ----
 
-let liveGame = false;
 /** App reports whether a live game is in progress (isLiveGameInProgress); confirmation pauses while it is. */
 export function setLiveGameInProgress(v: boolean) {
-  liveGame = v;
+  setConfirmContext({ liveGame: v });
 }
 
 /** Wire the worker to the shared engine singleton and the confirmation store. Call `.start()`, and `.stop()` on unmount. */
@@ -205,7 +204,9 @@ export function startConfirmWorker(candidates: () => ConfirmCandidate[], onState
     analyze: (fen, opts, o) => stockfishService.analyze(fen, opts, o),
     engineName: () => stockfishService.getEngineName(),
     isIdle: () => stockfishService.isIdle(),
-    liveGame: () => liveGame,
+    liveGame: () => getConfirmContext().liveGame,
+    context: getConfirmContext,
+    sinceInteractive: () => stockfishService.msSinceInteractive(),
     candidates,
     has: (id) => confirmLog.snapshot().has(id),
     save: (r) => confirmLog.put(r),
@@ -231,6 +232,8 @@ export function candidatesFrom(
 export function confirmStatusText(s: WorkerState | null): string {
   if (!s || s.pending <= 0) return "";
   const n = `${s.pending} ${s.pending === 1 ? "position" : "positions"}`;
+  if (s.paused === "coach-open") return `Deeper re-check of ${n} paused while the coach is open.`;
+  if (s.paused === "engine-game") return `Deeper re-check of ${n} paused during engine games.`;
   if (s.paused === "live-game") return `Deeper re-check of ${n} paused while a game is in progress.`;
   if (s.paused === "budget") return `Deeper re-check of ${n} continues within the hour.`;
   return `Re-checking ${n} with a deeper search…`;
