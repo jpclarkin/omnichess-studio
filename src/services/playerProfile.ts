@@ -14,6 +14,7 @@ import { profileComparisonLine, compareTimeControls } from "./timeControlCompare
 import { computeInsightsByTimeControl, TC_LABELS, TC_KEYS, type TcKey } from "./timeControlFilter";
 import { computeInsights, MISTAKE_LABELS, timeTroubleRule, type MistakeType } from "./insights";
 import { buildOpeningTree } from "./openingTree";
+import { computeAllProgress, progressProfileLine } from "./progress";
 import { compareToRepertoire, parseRepertoire, type RepertoireColor } from "./repertoire";
 
 /** Minimum samples before the profile states something. */
@@ -75,6 +76,8 @@ export interface PlayerProfile {
   patterns: { title: string; lift: number; games: number; trend: string }[];
   /** One line such as "Blitz vs rapid: hangs material about twice as often in blitz"; only when a clear difference exists. */
   timeControlNote: string | null;
+  /** One line naming the clearest measurably improving / worsening area vs the player's own earlier games; null when none is clear. */
+  progressLine: string | null;
 }
 
 export interface ProfileTimeControl {
@@ -225,6 +228,7 @@ export function buildPlayerProfile(games: GameRecord[], opts: ProfileOptions = {
     patterns,
     byTimeControl: byTimeControl.length >= 2 ? byTimeControl : [],
     timeControlNote,
+    progressLine: reliable ? progressProfileLine(computeAllProgress(games)) : null,
   };
 }
 
@@ -288,6 +292,7 @@ export function formatPlayerProfile(p: PlayerProfile): string {
     L.push(`${t.label}: ${bits.join(", ")}.`);
   }
   if (p.trend) L.push(`Recent trend: ${p.trend.summary}`);
+  if (p.progressLine) L.push(p.progressLine);
   if (p.timeControlNote) L.push(p.timeControlNote + ".");
 
   for (const c of ["w", "b"] as const) {

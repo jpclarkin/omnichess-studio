@@ -209,3 +209,24 @@ describe("patterns line", () => {
     expect(t.length / 4).toBeLessThan(350);
   });
 });
+
+describe("measured progress line", () => {
+  // game(i) starts at endTime 1000 + i; the first 25 games have 4 blunders (positional), the last 25 have 1.
+  const improving = () => Array.from({ length: 50 }, (_, i) => game(i, { blunders: i < 25 ? 4 : 1 }));
+
+  it("adds one compact line naming the clearly improving area, within the token cap", () => {
+    const p = buildPlayerProfile(improving());
+    expect(p.progressLine).toMatch(/^Measured progress \(last 25 vs previous 25 blitz games\): improving: positional play 20.0 to 5.0 per 100 moves\.$/);
+    const t = formatPlayerProfile(p);
+    expect(t.split("\n").filter((l) => l.startsWith("Measured progress"))).toHaveLength(1);
+    expect(t.length / 4).toBeLessThan(350);
+  });
+
+  it("names a worsening area too, and stays absent without a clear change or enough games", () => {
+    const worse = Array.from({ length: 50 }, (_, i) => game(i, { blunders: i < 25 ? 1 : 4 }));
+    expect(buildPlayerProfile(worse).progressLine).toMatch(/worse: positional play 5.0 to 20.0 per 100 moves/);
+    expect(buildPlayerProfile(many(50, { blunders: 2 })).progressLine).toBeNull();
+    expect(buildPlayerProfile(improving().slice(0, 10)).progressLine).toBeNull();
+    expect(formatPlayerProfile(buildPlayerProfile(many(50, { blunders: 2 })))).not.toContain("Measured progress");
+  });
+});

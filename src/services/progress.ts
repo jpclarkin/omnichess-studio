@@ -691,7 +691,7 @@ export function transferFlag(practice: PracticeStats, progress: Pick<AreaProgres
 
 const fmt = (v: number | null, unit = "") => {
   if (v == null) return "n/a";
-  return v.toFixed(unit === "per game" ? 2 : unit.startsWith("%") || Math.abs(v) >= 10 ? 0 : 1);
+  return v.toFixed(unit === "per game" ? 2 : unit.startsWith("%") ? 0 : 1);
 };
 export const formatRate = fmt;
 
