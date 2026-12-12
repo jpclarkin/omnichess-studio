@@ -10,6 +10,7 @@ import { estimatePerformance, applyRatingOffset, type PerformanceEstimate } from
 import { queryTablebase, countPiecesOnBoard, type TablebaseEvaluation } from "../services/tablebaseService";
 import { ENGINE_HELP_LOCKED_MESSAGE } from "../engine/engineHelpLock";
 import { formatWhiteEval, resolveEngineBest, explanationForDisplay } from "../engine/reviewDisplay";
+import { ClockUseCard } from "./ClockUseCard";
 import { WdlLegend } from "./WdlLegend";
 import { reviewKeyStep } from "../services/reviewKeys";
 import { COACH_DRAWER_ID, REVIEW_PANEL_ENGINE_ID, REVIEW_TAB_COACH_ID, REVIEW_TAB_ENGINE_ID, reviewTabKeyTarget, type ReviewTab } from "./coachLayout";
@@ -58,6 +59,8 @@ interface AnalysisPanelProps {
   onPreviewEngineMove?: (bestMoveSan: string | string[], fenBefore: string) => void;
   /** A live game is in progress: hide engine lines, previews, book and eval (see engineHelpLock). */
   engineHelpLocked?: boolean;
+  /** Reviewer's side (null = unknown) and base clock in seconds, for the Time per move card. */
+  clockUser?: { side: "w" | "b" | null; initialSeconds: number | null };
   /** Present only when the AI Coach docks as a tab here (Game Review at 1024-1399px): shows the Engine | Coach tab control. */
   coachTab?: {
     active: ReviewTab;
@@ -112,6 +115,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   onOpenCoach,
   onPreviewEngineMove,
   engineHelpLocked: locked = false,
+  clockUser,
   coachTab,
   onCoachSlot,
   timeClass,
@@ -1231,6 +1235,17 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
             </div>
             )}
           </div>
+          <ClockUseCard
+            moves={report.moves}
+            userSide={clockUser?.side ?? null}
+            initialSeconds={clockUser?.initialSeconds ?? null}
+            selectedPly={selectedPly}
+            onSelectPly={(ply) => {
+              setIsPreviewingEngine(false);
+              onSelectPly(ply);
+            }}
+            hidden={locked}
+          />
         </div>
       )}
 
