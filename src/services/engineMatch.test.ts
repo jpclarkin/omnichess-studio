@@ -193,7 +193,7 @@ function makeGame(id: string, sans: string[], playerColor: "w" | "b", lines: (i:
   return { id, playerColor, analysis: { moves } };
 }
 const SANS = "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3 Nb8".split(" ");
-const plain = (i: number, san: string, fen: string): EngineCandidateLine[] => {
+const plain = (_i: number, san: string, fen: string): EngineCandidateLine[] => {
   const g = new Chess(fen);
   const moves = g.moves();
   const alt = moves.find((m) => m !== san) ?? san;
@@ -225,9 +225,9 @@ describe("pickEngineMatchPositions", () => {
     expect(q.some((p) => p.source === "opening")).toBe(true);
   });
   it("excludes decided positions, forced recaptures, only moves and plies without stored lines", () => {
-    const decided = makeGame("d", SANS, "w", (i, san) => [{ rank: 1, san, score: 900, pv: [san] }]);
+    const decided = makeGame("d", SANS, "w", (_i, san) => [{ rank: 1, san, score: 900, pv: [san] }]);
     expect(pickEngineMatchPositions([decided], [], { seed: 1, includeOpenings: false })).toEqual([]);
-    const lost = makeGame("l", SANS, "w", (i, san) => [{ rank: 1, san, score: -900, pv: [san] }]);
+    const lost = makeGame("l", SANS, "w", (_i, san) => [{ rank: 1, san, score: -900, pv: [san] }]);
     expect(pickEngineMatchPositions([lost], [], { seed: 1, includeOpenings: false })).toEqual([]);
     const none = makeGame("n", SANS, "w", () => undefined);
     expect(pickEngineMatchPositions([none], [], { seed: 1, includeOpenings: false })).toEqual([]);
@@ -297,5 +297,20 @@ describe("display helpers", () => {
     expect(resultHeadline(true, true)).toMatch(/top move/);
     expect(matchPercent(3, 4)).toBe("75%");
     expect(matchPercent(0, 0)).toBe("-");
+  });
+});
+
+describe("engine-match tab wiring", () => {
+  it("coach sees no board until the tab publishes one, and is never help-locked", async () => {
+    const { selectCoachContext, coachContextLocked } = await import("./coachContext");
+    const inputs = { live: { fen: "x", movesSan: [] }, review: { fen: "x", movesSan: [] }, isFlipped: false, published: {}, openingFor: () => undefined };
+    expect(selectCoachContext("engine-match", inputs)).toBeNull();
+    const ctx = selectCoachContext("engine-match", { ...inputs, published: { "engine-match": { fen: new Chess().fen(), movesSan: [], orientation: "w" as const, label: "Engine match", threadId: "g:1:7" } } });
+    expect(ctx).toMatchObject({ tab: "engine-match", source: "engine-match", label: "Engine match" });
+    expect(coachContextLocked(ctx, true)).toBe(false);
+  });
+  it("the tab is restorable on reload", async () => {
+    const { parseLastTab } = await import("./lastTab");
+    expect(parseLastTab("engine-match")).toBe("engine-match");
   });
 });

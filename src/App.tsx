@@ -9,6 +9,7 @@ import { GameControls, BoardClock } from "./components/GameControls";
 import { AnalysisPanel } from "./components/AnalysisPanel";
 // Secondary views load on demand to keep the initial bundle small.
 const PuzzlesView = lazy(() => import("./components/PuzzlesView").then((m) => ({ default: m.PuzzlesView })));
+const EngineMatchView = lazy(() => import("./components/EngineMatchView").then((m) => ({ default: m.EngineMatchView })));
 const OpeningExplorer = lazy(() => import("./components/OpeningExplorer").then((m) => ({ default: m.OpeningExplorer })));
 const ImproveView = lazy(() => import("./components/improve/ImproveView").then((m) => ({ default: m.ImproveView })));
 import { AiCoachDrawer } from "./components/AiCoachDrawer";
@@ -814,12 +815,14 @@ export function App() {
         )}
 
         {/* View Router */}
-        {mode === "training" || mode === "puzzles" || mode === "openings" ? (
+        {mode === "training" || mode === "puzzles" || mode === "engine-match" || mode === "openings" ? (
           <Suspense fallback={<div className="text-sm text-slate-400 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</div>}>
             {mode === "training" ? (
               <ImproveView theme={theme} onOpenGame={(id, ply) => confirmReplacingLiveGame(() => void handleOpenStoredGame(id, ply))} />
             ) : mode === "puzzles" ? (
               <PuzzlesView theme={theme} />
+            ) : mode === "engine-match" ? (
+              <EngineMatchView theme={theme} />
             ) : (
               <OpeningExplorer theme={theme} onOpenAccounts={() => {
                 accountsRequest.request();
