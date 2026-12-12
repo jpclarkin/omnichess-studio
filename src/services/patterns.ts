@@ -48,6 +48,12 @@ export interface PatternTrend {
   status: TrendStatus;
   /** Recent rate minus older rate, in percentage points; null when unknown. */
   changePp: number | null;
+  /** Mistake rate (0..1) in the older half of the window; set when the trend is known. */
+  olderRate?: number;
+  /** Mistake rate (0..1) in the recent half of the window; set when the trend is known. */
+  recentRate?: number;
+  /** Games in the recent half, for wording like "over your last 15 games". */
+  recentGames?: number;
 }
 
 export interface Pattern {
@@ -219,17 +225,56 @@ export function reliabilityOf(opportunities: number, mistakes: number, games: nu
 }
 
 /** Recent half vs older half of the window. Noise is not a trend: needs both halves sampled and a clear gap. */
-export function trendOf(recentOpps: number, recentMistakes: number, olderOpps: number, olderMistakes: number): PatternTrend {
+export function trendOf(recentOpps: number, recentMistakes: number, olderOpps: number, olderMistakes: number, recentGames?: number): PatternTrend {
   if (recentOpps < TREND_MIN_OPPORTUNITIES || olderOpps < TREND_MIN_OPPORTUNITIES) return { status: "unknown", changePp: null };
   const r = recentMistakes / recentOpps;
   const o = olderMistakes / olderOpps;
   const changePp = (r - o) * 100;
-  if (olderMistakes === 0 && recentMistakes >= 2) return { status: "new", changePp };
+  const detail = { changePp, olderRate: o, recentRate: r, ...(recentGames ? { recentGames } : {}) };
+  if (olderMistakes === 0 && recentMistakes >= 2) return { status: "new", ...detail };
   const tol = Math.max(0.03, 0.25 * o);
-  if (r - o > tol) return { status: "worsening", changePp };
-  if (o - r > tol) return { status: "improving", changePp };
-  return { status: "steady", changePp };
+  if (r - o > tol) return { status: "worsening", ...detail };
+  if (o - r > tol) return { status: "improving", ...detail };
+  return { status: "steady", ...detail };
 }
+
+const pctWhole = (x: number) => `${Math.round(x * 100)}%`;
+
+/** Plain-words trend for a pattern chip, from the two half-window rates; null when there is no trend to show. */
+export function trendLabel(t: PatternTrend): string | null {
+  if (t.status === "unknown") return null;
+  if (t.status === "steady") return "Steady";
+  const span = t.recentGames ? `over your last ${t.recentGames} games` : "in your recent games";
+  if (t.olderRate == null || t.recentRate == null) {
+    return t.status === "improving" ? "Improving" : t.status === "worsening" ? "Getting worse" : "New lately";
+  }
+  const from = pctWhole(t.olderRate);
+  const to = pctWhole(t.recentRate);
+  if (t.status === "improving") return `Improving: mistake rate down from ${from} to ${to} ${span}`;
+  if (t.status === "worsening") return `Getting worse: mistake rate up from ${from} to ${to} ${span}`;
+  return `New lately: mistake rate was ${from} before, now ${to} ${span}`;
+}
+
+/** Tooltip for the trend chip: says what is compared. */
+export function trendTip(t: PatternTrend): string {
+  const recent = t.recentGames ? `your most recent ${t.recentGames} games` : "your more recent games";
+  return `Compares how often these moves were mistakes in ${recent} with the older games in the same window. A change smaller than the noise shows as steady.`;
+}
+
+/** Cost in "games' worth of win chances": 100 win-chance points are one game. */
+export function costGamesWorth(costPct: number): string {
+  const n = Math.max(0, costPct) / 100;
+  if (n < 0.1) return "less than a tenth of a game's";
+  if (n >= 9.95) return `${Math.round(n)} games'`;
+  const one = n.toFixed(1);
+  return one === "1.0" ? "1 game's" : `${one} games'`;
+}
+
+export function costSentence(costPct: number): string {
+  return `These mistakes cost you about ${costGamesWorth(costPct)} worth of win chances.`;
+}
+
+export const COST_TIP = "Every mistake gives away some chance of winning. Adding up what these mistakes gave away, beyond what your usual mistake rate would explain, is about this many games' worth of results (100 percentage points of win chance = 1 game).";
 
 // ---------------------------------------------------------------- text
 
@@ -380,7 +425,7 @@ export function minePatterns(games: GameRecord[], opts: PatternOpts = {}): Patte
       share: a.mistakes / totalMistakes,
       reliability: reliabilityOf(a.opps, a.mistakes, a.games.size),
       drillIds: ids,
-      trend: trendOf(a.recentOpps, a.recentMistakes, a.olderOpps, a.olderMistakes),
+      trend: trendOf(a.recentOpps, a.recentMistakes, a.olderOpps, a.olderMistakes, recentCount),
       score: rankScore(costPct, a.mistakes, a.opps, baselineRate),
       family: dimKeys.sort().join("+"),
       idSet: new Set(ids),
