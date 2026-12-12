@@ -42,13 +42,15 @@ describe("typeCounts / focusCount", () => {
 
 describe("parseImproveState", () => {
   it("defaults on junk", () => {
-    expect(parseImproveState("nope")).toEqual({ tab: "plan", filter: { kind: "all" }, grade: "all" });
+    expect(parseImproveState("nope")).toEqual({ tab: "plan", filter: { kind: "all" }, grade: "all", timeControl: "all" });
     expect(parseImproveState(null).tab).toBe("plan");
   });
   it("round-trips valid state and rejects bad fields", () => {
     const s = parseImproveState(JSON.stringify({ tab: "drills", grade: "blunder", filter: { kind: "type", id: "hung_material" } }));
-    expect(s).toEqual({ tab: "drills", grade: "blunder", filter: { kind: "type", id: "hung_material" } });
-    expect(parseImproveState(JSON.stringify({ tab: "x", grade: "y", filter: { kind: "z", id: 1 } }))).toEqual({ tab: "plan", filter: { kind: "all" }, grade: "all" });
+    expect(s).toEqual({ tab: "drills", grade: "blunder", filter: { kind: "type", id: "hung_material" }, timeControl: "all" });
+    expect(parseImproveState(JSON.stringify({ timeControl: "blitz" })).timeControl).toBe("blitz");
+    expect(parseImproveState(JSON.stringify({ timeControl: "hyperbullet" })).timeControl).toBe("all");
+    expect(parseImproveState(JSON.stringify({ tab: "x", grade: "y", filter: { kind: "z", id: 1 } }))).toEqual({ tab: "plan", filter: { kind: "all" }, grade: "all", timeControl: "all" });
   });
 });
 
