@@ -42,15 +42,15 @@ describe("typeCounts / focusCount", () => {
 
 describe("parseImproveState", () => {
   it("defaults on junk", () => {
-    expect(parseImproveState("nope")).toEqual({ tab: "plan", filter: { kind: "all" }, grade: "all", timeControl: "all" });
+    expect(parseImproveState("nope")).toEqual({ tab: "plan", filter: { kind: "all" }, grade: "all", timeControl: "all", showAll: false });
     expect(parseImproveState(null).tab).toBe("plan");
   });
   it("round-trips valid state and rejects bad fields", () => {
     const s = parseImproveState(JSON.stringify({ tab: "drills", grade: "blunder", filter: { kind: "type", id: "hung_material" } }));
-    expect(s).toEqual({ tab: "drills", grade: "blunder", filter: { kind: "type", id: "hung_material" }, timeControl: "all" });
+    expect(s).toEqual({ tab: "drills", grade: "blunder", filter: { kind: "type", id: "hung_material" }, timeControl: "all", showAll: false });
     expect(parseImproveState(JSON.stringify({ timeControl: "blitz" })).timeControl).toBe("blitz");
     expect(parseImproveState(JSON.stringify({ timeControl: "hyperbullet" })).timeControl).toBe("all");
-    expect(parseImproveState(JSON.stringify({ tab: "x", grade: "y", filter: { kind: "z", id: 1 } }))).toEqual({ tab: "plan", filter: { kind: "all" }, grade: "all", timeControl: "all" });
+    expect(parseImproveState(JSON.stringify({ tab: "x", grade: "y", filter: { kind: "z", id: 1 } }))).toEqual({ tab: "plan", filter: { kind: "all" }, grade: "all", timeControl: "all", showAll: false });
   });
 });
 
@@ -61,5 +61,70 @@ describe("resolveShowFilter", () => {
     expect(resolveShowFilter({ kind: "type", id: "bogus" as MistakeType }, [], { hung_material: 2 })).toEqual({ kind: "all" });
     expect(resolveShowFilter({ kind: "type", id: "hung_material" as MistakeType }, [], { hung_material: 0 })).toEqual({ kind: "all" });
     expect(resolveShowFilter({ kind: "type", id: "hung_material" as MistakeType }, [], { hung_material: 2 })).toEqual({ kind: "type", id: "hung_material" });
+  });
+});
+
+import { isDue, visibleDrills, nextVisibleDrillId, nextReviewAt, formatNextReview } from "./drillFilter";
+import type { DrillProgress } from "./coachPlan";
+
+const NOW = 1_800_000_000_000;
+const DAY = 86_400_000;
+const pr = (dueAt: number): DrillProgress => ({ attempts: 1, solved: 1, lastAt: NOW, lastCorrect: true, box: 1, dueAt });
+
+describe("due drills", () => {
+  const progress = { "2": pr(NOW + DAY), "3": pr(NOW - 1), "4": pr(NOW) };
+  it("isDue: no record, future, past, exactly now", () => {
+    expect(isDue("1", progress, NOW)).toBe(true);
+    expect(isDue("2", progress, NOW)).toBe(false);
+    expect(isDue("3", progress, NOW)).toBe(true);
+    expect(isDue("4", progress, NOW)).toBe(true);
+  });
+  it("counts follow the due filter; unscoped due equals none solved", () => {
+    const due = { progress, now: NOW };
+    expect(gradeCounts(ins, { due })).toEqual({ all: 3, inaccuracy: 2, mistake: 0, blunder: 2, missed_win: 1 });
+    expect(typeCounts(ins, "all", due)).toEqual({ allowed_mate: 1, hung_material: 1, missed_tactic: 1 });
+    const area = { drillTypes: ["hung_material"] } as unknown as FocusArea;
+    expect(focusCount(ins, "all", area, due)).toBe(1);
+    expect(filterDrills(ins, { grade: "all", due })).toHaveLength(3);
+  });
+  it("without a due spec the numbers are today's", () => {
+    expect(gradeCounts(ins)).toEqual({ all: 4, inaccuracy: 2, mistake: 1, blunder: 2, missed_win: 1 });
+  });
+  const list = ins.mistakes;
+  it("all view shows every drill", () => {
+    expect(visibleDrills(list, progress, true, null, NOW)).toHaveLength(4);
+  });
+  it("pinned drill stays visible when not due; gone once unpinned", () => {
+    expect(visibleDrills(list, progress, false, null, NOW).map((d) => d.id)).toEqual(["1", "3", "4"]);
+    expect(visibleDrills(list, progress, false, "2", NOW).map((d) => d.id)).toEqual(["1", "2", "3", "4"]);
+  });
+  it("advances to the next due drill, skipping solved ones, wrapping", () => {
+    expect(nextVisibleDrillId(list, progress, false, "1", NOW)).toBe("3");
+    expect(nextVisibleDrillId(list, progress, false, "4", NOW)).toBe("1");
+    expect(nextVisibleDrillId(list, progress, false, "2", NOW)).toBe("3");
+  });
+  it("advance: only due drill left is the current one, or none due", () => {
+    const p = { "2": pr(NOW + DAY), "3": pr(NOW + DAY), "4": pr(NOW + DAY) };
+    expect(nextVisibleDrillId(list, p, false, "1", NOW)).toBe("1");
+    expect(nextVisibleDrillId(list, { ...p, "1": pr(NOW + DAY) }, false, "1", NOW)).toBeNull();
+    expect(nextVisibleDrillId(list, p, true, "4", NOW)).toBe("1");
+    expect(nextVisibleDrillId([], p, false, null, NOW)).toBeNull();
+  });
+  it("next review is the earliest future dueAt", () => {
+    const p = { "1": pr(NOW + 3 * DAY), "2": pr(NOW + DAY), "3": pr(NOW - DAY) };
+    expect(nextReviewAt(list, p, NOW)).toBe(NOW + DAY);
+    expect(nextReviewAt(list, {}, NOW)).toBeNull();
+    expect(formatNextReview(NOW + DAY, NOW)).toMatch(/^tomorrow/);
+    expect(formatNextReview(NOW + 3 * DAY, NOW)).toMatch(/^in 3 days/);
+    expect(formatNextReview(NOW + 5 * 3_600_000, NOW)).toBe("in 5 h");
+  });
+});
+
+describe("improve state showAll", () => {
+  it("defaults to due and parses defensively", () => {
+    expect(parseImproveState(null).showAll).toBe(false);
+    expect(parseImproveState(JSON.stringify({ showAll: true })).showAll).toBe(true);
+    expect(parseImproveState(JSON.stringify({ showAll: "yes" })).showAll).toBe(false);
+    expect(parseImproveState("{bad").showAll).toBe(false);
   });
 });

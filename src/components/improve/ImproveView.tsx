@@ -13,11 +13,11 @@ import { pickBadgeSource } from "../../services/timeControlFilter";
 import { TimeControlSelector } from "./TimeControlSelector";
 import { compareTimeControls } from "../../services/timeControlCompare";
 import { computeInsightsByTimeControl, filterByTimeControl, resolveTimeControl, timeControlOptions, type TcFilter, type TcKey } from "../../services/timeControlFilter";
-import { filterDrills, focusCount, gradeCounts, typeCounts, GRADE_FILTER_LABELS, type GradeFilter } from "../../services/drillFilter";
+import { filterDrills, focusCount, formatNextReview, gradeCounts, isDue, nextReviewAt, nextVisibleDrillId, typeCounts, visibleDrills, GRADE_FILTER_LABELS, type DueSpec, type GradeFilter } from "../../services/drillFilter";
 import { readImproveState, resolveShowFilter, saveImproveState, type ImproveTab, type ShowFilter } from "../../services/improveState";
 import { MISTAKE_LABELS, type MistakeType } from "../../services/insights";
 import {
-  buildWeeklyPlan, currentDrill, drillsFor, loadDrillProgress, loadPlan, nextDrillId, refreshEvidence, orderDrills, savePlan, solvedThisWeek, weekKey,
+  buildWeeklyPlan, currentDrill, drillsFor, loadDrillProgress, loadPlan, refreshEvidence, orderDrills, savePlan, solvedThisWeek, weekKey,
   type DrillProgress, type FocusId, type WeeklyPlan,
 } from "../../services/coachPlan";
 
@@ -44,6 +44,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
   const [progress, setProgress] = useState<Record<string, DrillProgress>>(() => loadDrillProgress());
   const [rawFilter, setFilter] = useState<ShowFilter>(() => readImproveState().filter);
   const [grade, setGrade] = useState<GradeFilter>(() => readImproveState().grade);
+  const [showAll, setShowAll] = useState<boolean>(() => readImproveState().showAll);
   // The drill on screen is pinned by id so a re-sorted list (new analysis landing) can't swap it out.
   const [drillId, setDrillId] = useState<string | null>(null);
 
@@ -72,8 +73,8 @@ export function ImproveView({ theme, onOpenGame }: Props) {
 
   // Remember the sub-tab and filters for this browser session.
   useEffect(() => {
-    saveImproveState({ tab, filter, grade, timeControl });
-  }, [tab, filter, grade, timeControl]);
+    saveImproveState({ tab, filter, grade, timeControl, showAll });
+  }, [tab, filter, grade, timeControl, showAll]);
 
   const drills = useMemo(() => {
     const list = filterDrills(ins, {
@@ -86,15 +87,23 @@ export function ImproveView({ theme, onOpenGame }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ins, grade, filter, plan.focus]);
 
-  const counts = useMemo(
-    () => gradeCounts(ins, {
-      type: filter.kind === "type" ? filter.id : undefined,
-      area: filter.kind === "focus" ? plan.focus.find((f) => f.id === filter.id) : undefined,
-    }),
-    [ins, filter, plan.focus],
-  );
-  const byType = useMemo(() => typeCounts(ins, grade), [ins, grade]);
-  const current = currentDrill(drills, drillId);
+  // "Now" is taken when progress changes (an attempt moves a drill's due date) or the list is rebuilt.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const now = useMemo(() => Date.now(), [progress, ins, tab]);
+  const due = useMemo<DueSpec | undefined>(() => (showAll ? undefined : { progress, now }), [showAll, progress, now]);
+  const scope = useMemo(() => ({
+    type: filter.kind === "type" ? filter.id : undefined,
+    area: filter.kind === "focus" ? plan.focus.find((f) => f.id === filter.id) : undefined,
+    due,
+  }), [filter, plan.focus, due]);
+  const counts = useMemo(() => gradeCounts(ins, scope), [ins, scope]);
+  const byType = useMemo(() => typeCounts(ins, grade, due), [ins, grade, due]);
+  const totalInFilter = drills.length;
+  const dueCount = useMemo(() => filterDrills(ins, { ...scope, grade, due: { progress, now } }).length, [ins, scope, grade, progress, now]);
+  // The drill on screen stays in the due list (pinned) until Next, even once solved.
+  const shown = useMemo(() => visibleDrills(drills, progress, showAll, drillId, now), [drills, progress, showAll, drillId, now]);
+  const current = currentDrill(shown, drillId);
+  const nextReview = nextReviewAt(drills, progress, now);
 
   const drillProgressFor = (focusId: FocusId) => {
     const area = plan.focus.find((f) => f.id === focusId);
@@ -105,10 +114,12 @@ export function ImproveView({ theme, onOpenGame }: Props) {
   // The Plan tab covers all games (selector disabled), so its badges must not show the remembered time control.
   const badgeIns = pickBadgeSource(tab, insAll, ins);
   const badgeGames = pickBadgeSource(tab, games, tcGames);
+  const mistakesTotal = badgeIns.mistakes.length;
+  const mistakesDue = badgeIns.mistakes.filter((m) => isDue(m.id, progress, now)).length;
 
-  const tabs: { id: Tab; label: string; icon: typeof ListChecks; badge?: string }[] = [
+  const tabs: { id: Tab; label: string; icon: typeof ListChecks; badge?: string; title?: string }[] = [
     { id: "plan", label: "Plan", icon: ListChecks },
-    { id: "drills", label: "My mistakes", icon: Target, badge: badgeIns.mistakes.length ? String(badgeIns.mistakes.length) : undefined },
+    { id: "drills", label: "My mistakes", icon: Target, badge: mistakesDue ? String(mistakesDue) : undefined, title: mistakesTotal ? `${mistakesDue} due of ${mistakesTotal} total` : undefined },
     { id: "insights", label: "Insights", icon: BarChart3 },
     { id: "games", label: "Games", icon: History, badge: badgeGames.length ? String(badgeGames.length) : undefined },
   ];
@@ -135,6 +146,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
         {tabs.map((t) => (
           <button
             key={t.id}
+            title={t.title}
             onClick={() => setTab(t.id)}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${tab === t.id ? "bg-[#222736] text-white" : "text-slate-400 hover:text-slate-200"}`}
           >
@@ -160,6 +172,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
             setFilter({ kind: "focus", id });
             setTimeControl("all"); // the plan covers all games, so its drills must not be hidden by a time control
             setGrade("all"); // a remembered grade could leave the focus area's drills looking empty
+            setShowAll(false); // land on due drills; if none are due the "All caught up" state offers Practise anyway
             setDrillId(null);
             setTab("drills");
           }}
@@ -184,9 +197,9 @@ export function ImproveView({ theme, onOpenGame }: Props) {
                 }
               }}
             >
-              <option value="all">All my mistakes ({filterDrills(ins, { grade }).length})</option>
+              <option value="all">All my mistakes ({filterDrills(ins, { grade, due }).length})</option>
               {plan.focus.map((f) => (
-                <option key={f.id} value={`focus:${f.id}`}>Focus: {f.title} ({focusCount(ins, grade, f)})</option>
+                <option key={f.id} value={`focus:${f.id}`}>Focus: {f.title} ({focusCount(ins, grade, f, due)})</option>
               ))}
               {(Object.keys(MISTAKE_LABELS) as MistakeType[]).filter((t) => ins.mistakeCounts[t]).map((t) => (
                 <option key={t} value={`type:${t}`}>{MISTAKE_LABELS[t]} ({byType[t] ?? 0})</option>
@@ -210,7 +223,22 @@ export function ImproveView({ theme, onOpenGame }: Props) {
               ))}
             </select>
             </div>
-            <span className="text-slate-500">{drills.length} {drills.length === 1 ? "position" : "positions"} · due and costliest first</span>
+            <div role="group" aria-label="Which drills" className="flex rounded-lg border border-[#2b3142] overflow-hidden">
+              {([false, true] as const).map((all) => (
+                <button
+                  key={String(all)}
+                  aria-pressed={showAll === all}
+                  onClick={() => {
+                    setDrillId(null);
+                    setShowAll(all);
+                  }}
+                  className={`px-2.5 py-1.5 cursor-pointer ${showAll === all ? "bg-[#222736] text-white" : "text-slate-400 hover:text-slate-200"}`}
+                >
+                  {all ? `All (${totalInFilter})` : `Due now (${dueCount})`}
+                </button>
+              ))}
+            </div>
+            <span className="text-slate-500">{shown.length} {shown.length === 1 ? "position" : "positions"} · {showAll ? "due and costliest first" : "due now"}</span>
           </div>
           {filter.kind !== "all" && (
             <div className="bg-[#151822] border border-[#2b3142] rounded-xl px-4 py-2">
@@ -223,10 +251,26 @@ export function ImproveView({ theme, onOpenGame }: Props) {
               drill={current}
               progress={progress[current.id]}
               theme={theme}
-              onNext={() => setDrillId(nextDrillId(drills, current.id))}
-              onProgress={setProgress}
+              onNext={() => setDrillId(nextVisibleDrillId(drills, progress, showAll, current.id, Date.now()))}
+              onProgress={(p) => {
+                setDrillId(current.id); // pin: a solved drill stays on screen until Next
+                setProgress(p);
+              }}
               onOpenGame={onOpenGame}
             />
+          ) : !showAll && totalInFilter > 0 ? (
+            <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-6 text-sm text-slate-300 flex flex-col gap-3 items-start">
+              <span>All caught up.{nextReview !== null && ` Next review: ${formatNextReview(nextReview, now)}.`}</span>
+              <button
+                onClick={() => {
+                  setDrillId(null);
+                  setShowAll(true);
+                }}
+                className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold rounded-lg cursor-pointer"
+              >
+                Practise anyway
+              </button>
+            </div>
           ) : (
             <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-6 text-sm text-slate-300">
               {grade !== "all" || filter.kind !== "all"
