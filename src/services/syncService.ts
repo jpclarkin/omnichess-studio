@@ -224,6 +224,18 @@ class SyncService {
 
   private analyzing = false;
   private rerunAll = false;
+  private liveGame = false;
+
+  /**
+   * App reports whether a live game is in progress. Background analysis stops taking new games while
+   * one is (the game in progress finishes), and resumes when the game ends. Covers games vs the engine
+   * saved automatically (platform "local"), which are analyzed like any other stored game.
+   */
+  setLiveGame(live: boolean) {
+    if (this.liveGame === live) return;
+    this.liveGame = live;
+    if (!live) void this.analyzePending();
+  }
 
   /** Pause background analysis (finishes the game in progress). Persists across reloads. */
   pauseAnalysis() {
@@ -269,6 +281,7 @@ class SyncService {
       this.set({ phase: "idle", message: "Analysis paused." });
       return;
     }
+    if (this.liveGame) return; // resumes via setLiveGame(false)
     const queue = selectAnalysisQueue(await gameStore.all(), { all, limit: this.settings.autoAnalyzeLimit });
     if (!queue.length) {
       this.set({ phase: "idle", analyzeDone: 0, analyzeTotal: 0 });
@@ -282,7 +295,7 @@ class SyncService {
     let done = 0;
     let stopped = false; // engine unavailable / cancelled: abandon the run
     const work = async (engine: StockfishService) => {
-      while (!stopped && !this.settings.analysisPaused) {
+      while (!stopped && !this.settings.analysisPaused && !this.liveGame) {
         const g = queue[next++];
         if (!g) return;
         try {

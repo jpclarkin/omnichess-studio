@@ -10,11 +10,24 @@ import { MyNotes } from "./MyNotes";
 const PAGE = 25;
 
 /** `games` is the (time-control filtered) list shown; `allGames` feeds account management. */
-export function GamesTab({ games, allGames, onOpenGame }: { games: GameRecord[]; allGames?: GameRecord[]; onOpenGame: (id: string, ply?: number) => void }) {
+export function GamesTab({ games, allGames, onOpenGame, includeLocal = true, onIncludeLocalChange }: {
+  games: GameRecord[]; allGames?: GameRecord[]; onOpenGame: (id: string, ply?: number) => void;
+  includeLocal?: boolean; onIncludeLocalChange?: (v: boolean) => void;
+}) {
+  const hasLocal = (allGames ?? games).some((g) => g.platform === "local");
   const [shown, setShown] = useState(PAGE);
   // Rendered in both cases so its "deleted N games" note survives when the last games are removed.
   const manage = (
     <>
+      {hasLocal && onIncludeLocalChange && (
+        <label className="flex items-start gap-2 text-xs text-slate-300 bg-[#151822] border border-[#2b3142] rounded-xl px-4 py-3 cursor-pointer">
+          <input type="checkbox" className="mt-0.5 accent-emerald-500" checked={includeLocal} onChange={(e) => onIncludeLocalChange(e.target.checked)} />
+          <span>
+            Include games vs engine in my stats
+            <span className="block text-slate-500">Their mistakes feed patterns and drills. Ratings and time-control stats never use them.</span>
+          </span>
+        </label>
+      )}
       <AccountGames games={allGames ?? games} />
       <MyNotes games={allGames ?? games} onOpenGame={onOpenGame} />
     </>
@@ -55,7 +68,7 @@ export function GamesTab({ games, allGames, onOpenGame }: { games: GameRecord[];
                 <td className={g.outcome === "win" ? "text-emerald-400" : g.outcome === "loss" ? "text-rose-400" : "text-slate-300"}>
                   {gameResultLabel(g)}
                 </td>
-                <td className="text-slate-400">{g.platform === "chess.com" ? "Chess.com" : g.platform === "lichess" ? "Lichess" : "Local"} {g.timeClass}</td>
+                <td className="text-slate-400">{g.platform === "chess.com" ? "Chess.com " : g.platform === "lichess" ? "Lichess " : ""}{g.platform === "local" ? (g.timeClass === "unknown" ? "vs Stockfish" : `vs Stockfish ${g.timeClass}`) : g.timeClass}</td>
                 <td className="max-w-[220px] truncate text-slate-400">{g.openingName ?? g.eco ?? "—"}</td>
                 <td className="text-right font-mono">{acc != null ? `${acc}%` : "—"}</td>
                 <td className="text-right font-mono">{bl ?? "—"}</td>

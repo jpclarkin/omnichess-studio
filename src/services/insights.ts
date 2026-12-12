@@ -396,7 +396,8 @@ export function computeInsights(games: GameRecord[], window = 100): Insights {
   ) as Insights["phase"];
 
   const tcMap = new Map<TimeClass, GameRecord[]>();
-  win.forEach((g) => tcMap.set(g.timeClass, [...(tcMap.get(g.timeClass) ?? []), g]));
+  // Games vs the engine have no meaningful time class (and no rating): they never enter time-class stats.
+  win.filter((g) => g.platform !== "local").forEach((g) => tcMap.set(g.timeClass, [...(tcMap.get(g.timeClass) ?? []), g]));
 
   return {
     gamesTotal: sorted.length,

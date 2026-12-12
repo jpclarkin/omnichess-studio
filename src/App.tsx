@@ -48,6 +48,8 @@ import { evalGuessRounds } from "./services/evalGuessCoach";
 import { summarizeGameForCoach } from "./services/coachGameSummary";
 import { confirmLog } from "./services/confirmSearch";
 import { setLiveGameInProgress } from "./services/confirmWorker";
+import { autosaveLocalGame, attachAnalysisToSavedGame } from "./services/localGameSave";
+import { localGameId, statsGamesFromPref } from "./services/localGames";
 import { setConfirmContext } from "./services/confirmSchedule";
 import { storedGameBanner, storedResultLine, reviewSideLabel, type PlayersByColor } from "./services/gameLabels";
 import { flagMessage, chargeElapsed, recordMoveClocks, restoreClocksAfterTakeback, type ClockSnapshots } from "./services/clock";
@@ -179,6 +181,10 @@ export function App() {
     totalPlies: number;
   } | null>(null);
   const [gameOverReason, setGameOverReason] = useState<string | null>(null);
+  // Autosave of games vs the engine (services/localGames): the game's start time makes its id stable.
+  const [gameStartedAt, setGameStartedAt] = useState<number | null>(null);
+  const [savedLocalId, setSavedLocalId] = useState<string | null>(null);
+  const savedThisGame = gameStartedAt !== null && savedLocalId === localGameId(gameStartedAt);
   const [dismissedBannerFor, setDismissedBannerFor] = useState<string | null>(null);
   /** True while a live game is underway: Review hides engine help (lines, previews, book, eval). */
   const helpLocked = engineHelpLocked({ liveMode, gameOver: !!gameOverReason, openedForReview: !!storedGameId });
@@ -186,6 +192,7 @@ export function App() {
   const liveGameRunning = isLiveGameInProgress({ liveMode, gameOver: !!gameOverReason, moveCount: game.history().length, gameSetUp });
   useEffect(() => {
     setLiveGameInProgress(liveGameRunning);
+    syncService.setLiveGame(liveGameRunning);
   }, [liveGameRunning]);
   // ONE open flag (isAiCoachOpen); placement (tab / docked drawer / bottom sheet) and the active Review tab are derived from it,
   // so crossing 1024 or 1400 changes where the coach is shown, never whether it is open.
@@ -241,7 +248,7 @@ export function App() {
   // Player profile for the AI coach: built from past games only, refreshed in the background when the
   // archive or repertoire changes (and once when the coach is first opened). getExtras reads the cache.
   useEffect(() => {
-    const refresh = () => void refreshPlayerProfile(() => gameStore.all(), () => ({ repertoire: loadRepertoire(), planFocus: planFocusLines(), weeklyGoal: currentPlanGoal() }));
+    const refresh = () => void refreshPlayerProfile(() => gameStore.all().then(statsGamesFromPref), () => ({ repertoire: loadRepertoire(), planFocus: planFocusLines(), weeklyGoal: currentPlanGoal() }));
     const stale = () => {
       invalidatePlayerProfile();
       if (coachOpen) refresh();
@@ -599,6 +606,12 @@ export function App() {
       : /black wins/i.test(resultText)
         ? playerColor === "b" ? "win" : "loss"
         : "draw";
+    // Already saved automatically when it ended: attach the analysis to that record instead of adding a copy.
+    if (savedThisGame && gameStartedAt !== null && (await attachAnalysisToSavedGame(localGameId(gameStartedAt), rep))) {
+      setMode("training");
+      soundManager.playSuccess();
+      return;
+    }
     const saved: GameRecord = {
       id: `local:${Date.now()}`,
       platform: "local",
@@ -655,6 +668,22 @@ export function App() {
     // A must-know endgame: remember how it went (a draw counts for a draw goal, a win for either).
     if (positionGame?.endgameId) recordEndgameResult(positionGame.endgameId, result === "win" ? "won" : result === "draw" ? "drew" : "lost");
     // Only the game ending matters here, not later changes to the move list or settings.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameOverReason]);
+
+  // Save a finished game vs the engine to My games (once per game; see services/localGames).
+  useEffect(() => {
+    if (!gameOverReason || gameStartedAt === null) return;
+    void autosaveLocalGame(
+      { liveMode, mode, storedGameId, positionGame: positionGame !== null, resultText: gameOverReason, plies: moves.length },
+      {
+        startedAt: gameStartedAt, endedAt: Date.now(), playerColor, resultText: gameOverReason, sans: game.history(),
+        clocksAfterPly: timeControl.category === "unlimited" ? undefined : clockSnapsRef.current,
+        botName: bot.name, botStrength: bot.strengthLabel, timeCategory: timeControl.category,
+        minutes: timeControl.minutes, increment: timeControl.increment, openingName: detectedOpeningName,
+      },
+    ).then((id) => id && setSavedLocalId(id));
+    // Only the game ending matters here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameOverReason]);
 
@@ -798,6 +827,7 @@ export function App() {
     timeControl: TimeControl;
   }) => {
     const newG = new Chess();
+    setGameStartedAt(Date.now());
     setStoredGameId(null);
     setPositionGame(null);
     setGame(newG);
@@ -1122,6 +1152,8 @@ export function App() {
                     <div>
                       <h4 className="text-white font-bold text-sm tracking-wide">GAME CONCLUDED</h4>
                       <p className="text-xs text-slate-300">{gameOverReason}</p>
+                      {/* Reserved line: never shifts the buttons below when the save lands. */}
+                      <p className="text-[11px] text-emerald-300 min-h-4" aria-live="polite">{savedThisGame ? "Saved to My games. Review it later." : "\u00A0"}</p>
                     </div>
                   </div>
                   <button
@@ -1281,7 +1313,7 @@ export function App() {
       <AiCoachDrawer
         isOpen={coachOpen}
         locked={helpLocked}
-        prepare={() => ensurePlayerProfile(() => gameStore.all(), () => ({ repertoire: loadRepertoire(), planFocus: planFocusLines(), weeklyGoal: currentPlanGoal() }))}
+        prepare={() => ensurePlayerProfile(() => gameStore.all().then(statsGamesFromPref), () => ({ repertoire: loadRepertoire(), planFocus: planFocusLines(), weeklyGoal: currentPlanGoal() }))}
         onClose={closeCoach}
         placement={coachInTab ? "tab" : "drawer"}
         slot={coachInTab ? coachSlot : null}

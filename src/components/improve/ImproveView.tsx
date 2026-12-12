@@ -13,6 +13,8 @@ import { InsightsTab } from "./InsightsTab";
 import { ProgressCard } from "./ProgressCard";
 import { indexMistakes } from "../../services/progress";
 import { GamesTab } from "./GamesTab";
+import { loadIncludeLocal, saveIncludeLocal, statsGames } from "../../services/localGames";
+import { resetPlayerProfileCache } from "../../services/playerProfile";
 import { clearReturnTo, peekReturnTo } from "../../services/playItOut";
 import { DrillTrainer } from "./DrillTrainer";
 import { useGames, useInsights, useRepertoireData } from "./hooks";
@@ -51,7 +53,15 @@ interface Props {
 export function ImproveView({ theme, onOpenGame, onOpenOpenings, onPlayEndgame }: Props) {
   // Coming back from a "Play it out" game: reopen the drill it started from (read once, cleared below).
   const [comeback] = useState(() => peekReturnTo());
-  const { games, loading } = useGames();
+  const { games: allGames, loading } = useGames();
+  // THE place the "include games vs engine" preference applies; rating / time-class stats exclude them regardless.
+  const [includeLocal, setIncludeLocalState] = useState(() => loadIncludeLocal());
+  const games = useMemo(() => statsGames(allGames, includeLocal), [allGames, includeLocal]);
+  const setIncludeLocal = (v: boolean) => {
+    saveIncludeLocal(v);
+    setIncludeLocalState(v);
+    resetPlayerProfileCache(); // the coach profile is built from the same games
+  };
   const repData = useRepertoireData(games);
   const [repProgress, setRepProgress] = useState(() => loadRepertoireProgress());
   // The weekly plan always covers all games; everything else follows the time-control selector.
@@ -63,6 +73,8 @@ export function ImproveView({ theme, onOpenGame, onOpenOpenings, onPlayEndgame }
   const comparison = useMemo(() => compareTimeControls(byTc), [byTc]);
   const ins = timeControl === "all" ? insAll : byTc[timeControl as TcKey] ?? insAll;
   const tcGames = useMemo(() => filterByTimeControl(games, timeControl), [games, timeControl]);
+  // The Games list always shows every saved game (including ones left out of the stats).
+  const listGames = useMemo(() => filterByTimeControl(allGames, timeControl), [allGames, timeControl]);
   // Mined once per games / time-control change, not per render.
   const patternsAll = useMemo(() => minePatterns(games), [games]);
   const patterns = useMemo(() => (timeControl === "all" ? patternsAll : minePatterns(tcGames)), [timeControl, patternsAll, tcGames]);
@@ -654,7 +666,7 @@ export function ImproveView({ theme, onOpenGame, onOpenOpenings, onPlayEndgame }
           onOpenGame={(id) => onOpenGame(id)}
         />
       ) : (
-        <GamesTab games={tcGames} allGames={games} onOpenGame={onOpenGame} />
+        <GamesTab games={listGames} allGames={allGames} onOpenGame={onOpenGame} includeLocal={includeLocal} onIncludeLocalChange={setIncludeLocal} />
       )}
     </div>
   );

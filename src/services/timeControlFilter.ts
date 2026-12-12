@@ -22,7 +22,8 @@ export function tcKeyOf(timeClass: TimeClass): TcKey {
 }
 
 export function filterByTimeControl(games: GameRecord[], tc: TcFilter): GameRecord[] {
-  return tc === "all" ? games : games.filter((g) => tcKeyOf(g.timeClass) === tc);
+  // Games vs the engine appear only under "All": their clock says nothing about online time controls.
+  return tc === "all" ? games : games.filter((g) => g.platform !== "local" && tcKeyOf(g.timeClass) === tc);
 }
 
 export interface TcOption {
@@ -39,6 +40,7 @@ export function timeControlOptions(games: GameRecord[]): TcOption[] {
   const total = new Map<TcKey, number>();
   const analyzed = new Map<TcKey, number>();
   for (const g of games) {
+    if (g.platform === "local") continue;
     const k = tcKeyOf(g.timeClass);
     total.set(k, (total.get(k) ?? 0) + 1);
     if (g.analysis) analyzed.set(k, (analyzed.get(k) ?? 0) + 1);
