@@ -1,3 +1,4 @@
+import { logPractice } from "../../services/practiceLog";
 import { useEffect, useMemo, useState } from "react";
 import { ListChecks, Target, BarChart3, History } from "lucide-react";
 import type { BoardTheme } from "../../types/chess";
@@ -67,8 +68,20 @@ export function ImproveView({ theme, onOpenGame }: Props) {
 
   // Persist a freshly derived plan (external storage only — no React state update).
   useEffect(() => {
-    if (plan !== savedPlan && plan.focus.length) savePlan(plan);
+    if (plan !== savedPlan && plan.focus.length) {
+      savePlan(plan);
+      logPlanBuilt(plan);
+    }
   }, [plan, savedPlan]);
+
+  const logPlanBuilt = (p: WeeklyPlan) => logPractice("plan_built", { weekKey: p.weekKey, focusIds: p.focus.map((f) => f.id) });
+
+  const toggleTask = (id: string) => {
+    const done = !plan.done[id];
+    const task = plan.tasks.find((t) => t.id === id);
+    logPractice("task_done", { taskId: id, done, weekKey: plan.weekKey, kind: task?.kind ?? "", focusId: task?.focusId ?? "" });
+    updatePlan({ ...plan, done: { ...plan.done, [id]: done } });
+  };
 
   const updatePlan = (p: WeeklyPlan) => {
     savePlan(p);
@@ -200,8 +213,12 @@ export function ImproveView({ theme, onOpenGame }: Props) {
             const candidates = area ? [...(area.gameIds ?? []), ...drillsFor(area, insAll.mistakes).map((m) => m.gameId)] : [];
             return resolveTaskGameId(t.gameId, candidates, new Set(games.map((g) => g.id)));
           }}
-          onToggle={(id) => updatePlan({ ...plan, done: { ...plan.done, [id]: !plan.done[id] } })}
-          onRebuild={() => updatePlan(buildWeeklyPlan(insAll, plan, patternsAll.patterns))}
+          onToggle={toggleTask}
+          onRebuild={() => {
+            const rebuilt = buildWeeklyPlan(insAll, plan, patternsAll.patterns);
+            logPlanBuilt(rebuilt);
+            updatePlan(rebuilt);
+          }}
           onStartDrills={(id) => {
             setFilter({ kind: "focus", id });
             setTimeControl("all"); // the plan covers all games, so its drills must not be hidden by a time control

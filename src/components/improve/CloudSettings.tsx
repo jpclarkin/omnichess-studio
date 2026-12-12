@@ -48,6 +48,7 @@ export function CloudSettings() {
     await cloudSync.pull();
     await cloudSync.pushAll();
     void cloudSync.syncRepertoire();
+    void cloudSync.syncPractice();
     void syncService.syncNow();
     return "Signed in. This browser's games are being copied to the cloud.";
   };
@@ -135,6 +136,9 @@ export function CloudSettings() {
           <span className="text-slate-300">
             Signed in as {state.user.email ?? "your account"} · server last checked {when(state.serverLastSyncAt)}
             {state.serverError ? ` · ${state.serverError}` : ""}
+          </span>
+          <span className="basis-full text-[11px] text-slate-500" aria-live="polite">
+            Practice log and preferences: {state.practiceError ?? `${state.practiceLastSyncAt ? `synced ${when(state.practiceLastSyncAt)}` : "not synced yet"}${state.practiceUnsent ? `, ${state.practiceUnsent} waiting to upload` : ""}`}
           </span>
           <span className="ml-auto flex gap-2">
             <button disabled={busy} className={btn} onClick={() => void run(async () => (await cloudSync.pushAll(), "Uploaded this browser's games."))}>

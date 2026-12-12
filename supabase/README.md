@@ -7,6 +7,9 @@ OmniChess works entirely in the browser by default. This folder adds an optional
 - **`games`**: every synced game, plus the Stockfish analysis the app computes in your browser.
 - **`repertoires`**: your opening repertoire PGN (one row per color), so clearing browser data doesn't lose it.
   The browser copy stays primary; the newest edit per color wins.
+- **`practice_events`** and **`coaching_prefs`**: the practice log (drill and puzzle attempts, plan ticks, bot games)
+  and your coaching preferences, so they follow you across browsers. The browser copy stays primary; events are
+  uploaded in batches and merged by id, and the newest preferences edit wins.
 - **`sync-games` Edge Function**: fetches new games for each account. A `pg_cron` job calls it every 3 hours,
   so games arrive even while the app is closed. It skips an account synced in the last 10 minutes.
 
