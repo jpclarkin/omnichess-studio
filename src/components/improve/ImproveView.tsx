@@ -33,7 +33,7 @@ import { syncService } from "../../services/syncService";
 import { minePatterns, type Pattern } from "../../services/patterns";
 import { MISTAKE_LABELS, type MistakeType } from "../../services/insights";
 import {
-  buildWeeklyPlan, currentDrill, taskGoal, drillsFor, loadDrillProgress, loadPlan, refreshEvidence, resolveLegacyPlan, withTaskPlies, orderDrills, savePlan, solvedThisWeek, weekKey,
+  autoDoneDrillTasks, buildWeeklyPlan, currentDrill, taskGoal, drillsFor, loadDrillProgress, loadPlan, refreshEvidence, resolveLegacyPlan, withTaskPlies, orderDrills, savePlan, solvedThisWeek, weekKey,
   type DrillProgress, type FocusId, type WeeklyPlan,
 } from "../../services/coachPlan";
 
@@ -110,10 +110,20 @@ export function ImproveView({ theme, onOpenGame, onOpenOpenings, onPlayEndgame }
     }
     return out;
   }, [planBase, games]);
+  // Drills tasks tick themselves off when the week's solved count reaches their target ("6 / 6 solved this week").
+  const solvedByFocus = useMemo(() => {
+    const out: Record<string, number> = {};
+    for (const f of planBase.focus) {
+      const ids = new Set(drillsFor(f, insAll.mistakes).map((m) => m.id));
+      out[f.id] = solvedThisWeek(progress, ids, planBase.weekKey);
+    }
+    return out;
+  }, [planBase, insAll.mistakes, progress]);
   const planForView = useMemo(() => {
-    const auto = Object.entries(goalProgressById).filter(([id, p]) => p.complete && planBase.done[id] === undefined);
-    return auto.length ? { ...planBase, done: { ...planBase.done, ...Object.fromEntries(auto.map(([id]) => [id, true])) } } : planBase;
-  }, [planBase, goalProgressById]);
+    const auto = Object.entries(goalProgressById).filter(([id, p]) => p.complete && planBase.done[id] === undefined).map(([id]) => id);
+    auto.push(...autoDoneDrillTasks(planBase.tasks, planBase.done, (fid) => solvedByFocus[fid] ?? 0));
+    return auto.length ? { ...planBase, done: { ...planBase.done, ...Object.fromEntries(auto.map((id) => [id, true])) } } : planBase;
+  }, [planBase, goalProgressById, solvedByFocus]);
 
   // Persist a freshly derived plan (external storage only — no React state update).
   useEffect(() => {
@@ -267,14 +277,14 @@ export function ImproveView({ theme, onOpenGame, onOpenOpenings, onPlayEndgame }
     const tasks = day
       ? tasksForDay(planForView.tasks, day.day).map((t) => {
           const gid = gameIdForTask(t);
-          return { id: t.id, title: t.title, kind: t.kind, detail: t.detail, url: t.url, gameId: gid ?? undefined, ply: gid && gid === t.gameId ? t.ply : undefined, done: !!plan.done[t.id] };
+          return { id: t.id, title: t.title, kind: t.kind, detail: t.detail, url: t.url, gameId: gid ?? undefined, ply: gid && gid === t.gameId ? t.ply : undefined, done: !!planForView.done[t.id] };
         })
       : [];
     enterStep(buildSession({ now: at, dueIds, repDueIds, tasks, minutes: todayMinutes() }));
   };
   const finishTask = (id: string) => {
     if (!today) return;
-    if (!plan.done[id]) toggleTask(id); // logs task_done like the checkbox does
+    if (!planForView.done[id]) toggleTask(id); // logs task_done like the checkbox does
     const next = completeTask(today, id);
     if (next !== today) enterStep(next);
   };

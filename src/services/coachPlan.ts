@@ -675,3 +675,17 @@ export function nextDrillId(drills: MistakeExample[], currentId: string | null):
   const i = drills.findIndex((d) => d.id === currentId);
   return drills[(i + 1) % drills.length].id;
 }
+
+/**
+ * Drills tasks tick themselves off once the focus area's solved count for the week reaches the task's target
+ * (the "6 / 6 solved this week" line). Returns the task ids to treat as done; an explicit tick or untick the
+ * user made (`done[id] !== undefined`) always wins, so unticking keeps it unticked.
+ */
+export function autoDoneDrillTasks(tasks: readonly PlanTask[], done: Record<string, boolean>, solvedFor: (focusId: FocusId) => number): string[] {
+  const out: string[] = [];
+  for (const t of tasks) {
+    if (t.kind !== "drills" || !t.target || done[t.id] !== undefined) continue;
+    if (solvedFor(t.focusId) >= t.target) out.push(t.id);
+  }
+  return out;
+}
