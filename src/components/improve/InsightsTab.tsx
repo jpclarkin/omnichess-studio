@@ -214,7 +214,7 @@ function ExpectedCells({ o }: { o: OpeningStat }) {
   );
 }
 
-export function InsightsTab({ ins, timeControl = "all", comparison, patterns, onPractisePattern, onPractiseMotif, onOpenGame }: { ins: Insights; timeControl?: TcFilter; comparison?: TimeControlComparison; patterns?: PatternResult; onPractisePattern?: (p: Pattern) => void; onPractiseMotif?: (id: MotifId) => void; onOpenGame: (id: string) => void }) {
+export function InsightsTab({ ins, timeControl = "all", comparison, patterns, patternDueCount, motifDueCount, onPractisePattern, onPractiseMotif, onOpenGame }: { ins: Insights; patternDueCount?: (p: Pattern) => number; motifDueCount?: (id: MotifId) => number; timeControl?: TcFilter; comparison?: TimeControlComparison; patterns?: PatternResult; onPractisePattern?: (p: Pattern) => void; onPractiseMotif?: (id: MotifId) => void; onOpenGame: (id: string) => void }) {
   const compare = comparison ? <CompareByTimeControl cmp={comparison} /> : null;
   if (!ins.windowGames) {
     return (
@@ -244,7 +244,7 @@ export function InsightsTab({ ins, timeControl = "all", comparison, patterns, on
         />
       </div>
 
-      {patterns && onPractisePattern && <PatternsCard result={patterns} onPractise={onPractisePattern} />}
+      {patterns && onPractisePattern && <PatternsCard result={patterns} onPractise={onPractisePattern} dueCount={patternDueCount} />}
 
       {ins.ratings.length > 0 && (
         <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-4">
@@ -272,7 +272,7 @@ export function InsightsTab({ ins, timeControl = "all", comparison, patterns, on
 
       <PerformanceTrendCard data={ins.perfTrends} />
 
-      {onPractiseMotif && <TacticsCard mistakes={ins.mistakes} onPractise={onPractiseMotif} />}
+      {onPractiseMotif && <TacticsCard mistakes={ins.mistakes} onPractise={onPractiseMotif} dueCount={motifDueCount} />}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-4">

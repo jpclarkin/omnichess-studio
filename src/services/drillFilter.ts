@@ -158,3 +158,23 @@ export function formatNextReview(dueAt: number, now: number, attempted = true): 
 export function captionCount(drills: MistakeExample[], progress: Record<string, DrillProgress>, showAll: boolean, now: number): number {
   return showAll ? drills.length : drills.filter((d) => isDue(d.id, progress, now)).length;
 }
+
+/** Drills due now under `spec` (any `due` in it is replaced). Hidden-aware when `spec.hidden` is set. One definition for badge, toggle and caption. */
+export function dueNowCount(ins: Source, spec: Omit<DrillFilterSpec, "due">, progress: Record<string, DrillProgress>, now: number): number {
+  return filterDrills(ins, { ...spec, due: { progress, now } }).length;
+}
+
+/**
+ * Tab badge numbers: all mistakes (inaccuracies not included) minus those the deeper re-search cleared, and how many
+ * of those are due. Same function as the Due now toggle, so with the default filters the two cannot disagree.
+ */
+export function badgeCounts(mistakes: MistakeExample[], hidden: ReadonlySet<string> | undefined, progress: Record<string, DrillProgress>, now: number): { due: number; total: number } {
+  const src: Source = { mistakes, inaccuracies: [] };
+  const spec = { grade: "all" as const, hidden };
+  return { due: dueNowCount(src, spec, progress, now), total: filterDrills(src, spec).length };
+}
+
+/** "Practise these (23 due of 25)": the drills you will see (due, re-check-aware), then the total when it is larger. */
+export function practiseLabel(due: number, total: number): string {
+  return `Practise these (${due} due${due < total ? ` of ${total}` : ""})`;
+}

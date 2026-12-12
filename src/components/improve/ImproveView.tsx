@@ -19,7 +19,7 @@ import { TimeControlSelector } from "./TimeControlSelector";
 import { compareTimeControls } from "../../services/timeControlCompare";
 import { computeInsightsByTimeControl, filterByTimeControl, resolveTimeControl, timeControlOptions, type TcFilter, type TcKey } from "../../services/timeControlFilter";
 import { countMotifs, MOTIF_LABELS, type MotifId } from "../../services/tacticMotifs";
-import { captionCount, filterDrills, focusCount, motifCounts, formatNextReview, gradeCounts, isDue, nextReviewAt, nextVisibleDrillId, typeCounts, visibleDrills, GRADE_FILTER_LABELS, type DueSpec, type GradeFilter } from "../../services/drillFilter";
+import { badgeCounts, captionCount, dueNowCount, filterDrills, focusCount, motifCounts, formatNextReview, gradeCounts, isDue, nextReviewAt, nextVisibleDrillId, typeCounts, visibleDrills, GRADE_FILTER_LABELS, type DueSpec, type GradeFilter } from "../../services/drillFilter";
 import { readImproveState, resolveShowFilter, saveImproveState, type ImproveTab, type ShowFilter } from "../../services/improveState";
 import { minePatterns, type Pattern } from "../../services/patterns";
 import { MISTAKE_LABELS, type MistakeType } from "../../services/insights";
@@ -56,6 +56,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
   const [grade, setGrade] = useState<GradeFilter>(() => readImproveState().grade);
   const [showAll, setShowAll] = useState<boolean>(() => readImproveState().showAll);
   const [inacc, setInacc] = useState<boolean>(() => readImproveState().inaccuracies);
+  const [filtersOpen] = useState<boolean>(() => readImproveState().filtersOpen);
   // Deeper re-search of mistakes (background, low priority, only while this tab is open). Covers all games.
   const { confirmed, workerState } = useConfirmations(insAll.mistakes, progress, tab === "drills" && !loading);
   // The drill on screen is pinned by id so a re-sorted list (new analysis landing) can't swap it out.
@@ -103,8 +104,8 @@ export function ImproveView({ theme, onOpenGame }: Props) {
 
   // Remember the sub-tab and filters for this browser session.
   useEffect(() => {
-    saveImproveState({ tab, filter, grade, timeControl, showAll, inaccuracies: inacc });
-  }, [tab, filter, grade, timeControl, showAll, inacc]);
+    saveImproveState({ tab, filter, grade, timeControl, showAll, inaccuracies: inacc, filtersOpen });
+  }, [tab, filter, grade, timeControl, showAll, inacc, filtersOpen]);
 
   const patternIds = useMemo<ReadonlySet<string> | undefined>(
     () => (filter.kind === "pattern" ? new Set(patterns.patterns.find((p) => p.id === filter.id)?.drillIds ?? []) : undefined),
@@ -133,6 +134,10 @@ export function ImproveView({ theme, onOpenGame }: Props) {
     return h.size ? h : undefined;
   }, [showAll, confirmed, drillId]);
   const drills = useMemo(() => (hidden ? ordered.filter((d) => !hidden.has(d.id)) : ordered), [ordered, hidden]);
+  // Every count (badge, toggle, caption, Grade and Show) uses this set, with no exemption for the drill on screen,
+  // so they all move together after each re-check result. In the All view the cleared drills stay in (labelled).
+  const hiddenAlways = useMemo(() => hiddenIds(confirmed), [confirmed]);
+  const countHidden = useMemo<ReadonlySet<string> | undefined>(() => (showAll || !hiddenAlways.size ? undefined : hiddenAlways), [showAll, hiddenAlways]);
 
   // "Now" is taken when progress changes (an attempt moves a drill's due date) or the list is rebuilt.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -145,16 +150,17 @@ export function ImproveView({ theme, onOpenGame }: Props) {
     due,
     inaccuracies: inacc,
     ids: patternIds,
-    hidden,
-  }), [filter, plan.focus, due, inacc, patternIds, hidden]);
+    hidden: countHidden,
+  }), [filter, plan.focus, due, inacc, patternIds, countHidden]);
   const counts = useMemo(() => gradeCounts(ins, scope), [ins, scope]);
-  const byType = useMemo(() => typeCounts(ins, grade, due, inacc, hidden), [ins, grade, due, inacc, hidden]);
-  const byMotif = useMemo(() => motifCounts(ins, grade, due, inacc, hidden), [ins, grade, due, inacc, hidden]);
+  const byType = useMemo(() => typeCounts(ins, grade, due, inacc, countHidden), [ins, grade, due, inacc, countHidden]);
+  const byMotif = useMemo(() => motifCounts(ins, grade, due, inacc, countHidden), [ins, grade, due, inacc, countHidden]);
   const totalInFilter = drills.length;
-  const dueCount = useMemo(() => filterDrills(ins, { ...scope, grade, due: { progress, now }, hidden }).length, [ins, scope, grade, progress, now, hidden]);
+  // Due now is always re-check-aware, even while the All view is open (it names what the Due now view would show).
+  const dueCount = useMemo(() => dueNowCount(ins, { ...scope, grade, hidden: hiddenAlways.size ? hiddenAlways : undefined }, progress, now), [ins, scope, grade, progress, now, hiddenAlways]);
   // The drill on screen stays in the due list (pinned) until Next, even once solved.
   const shown = useMemo(() => visibleDrills(drills, progress, showAll, drillId, now), [drills, progress, showAll, drillId, now]);
-  const captionN = captionCount(drills, progress, showAll, now);
+  const captionN = captionCount(showAll || !hiddenAlways.size ? drills : drills.filter((d) => !hiddenAlways.has(d.id)), progress, showAll, now);
   const current = currentDrill(shown, drillId);
   const nextReview = nextReviewAt(drills, progress, now);
 
@@ -168,10 +174,10 @@ export function ImproveView({ theme, onOpenGame }: Props) {
   const badgeIns = pickBadgeSource(tab, insAll, ins);
   const badgeGames = pickBadgeSource(tab, games, tcGames);
   // The badge never counts mistakes the deeper re-search cleared (same rule as the Due now view).
-  const hiddenAlways = useMemo(() => hiddenIds(confirmed), [confirmed]);
-  const badgeMistakes = badgeIns.mistakes.filter((m) => !hiddenAlways.has(m.id));
-  const mistakesTotal = badgeMistakes.length;
-  const mistakesDue = badgeMistakes.filter((m) => isDue(m.id, progress, now)).length;
+  const { due: mistakesDue, total: mistakesTotal } = useMemo(
+    () => badgeCounts(badgeIns.mistakes, hiddenAlways.size ? hiddenAlways : undefined, progress, now),
+    [badgeIns, hiddenAlways, progress, now],
+  );
 
   const tabs: { id: Tab; label: string; icon: typeof ListChecks; badge?: string; title?: string }[] = [
     { id: "plan", label: "Plan", icon: ListChecks },
@@ -274,12 +280,12 @@ export function ImproveView({ theme, onOpenGame }: Props) {
                 }
               }}
             >
-              <option value="all">All my mistakes ({filterDrills(ins, { grade, due, inaccuracies: inacc, hidden }).length})</option>
+              <option value="all">All my mistakes ({filterDrills(ins, { grade, due, inaccuracies: inacc, hidden: countHidden }).length})</option>
               {plan.focus.map((f) => (
-                <option key={f.id} value={`focus:${f.id}`}>Focus: {f.title} ({focusCount(ins, grade, f, due, inacc, hidden)})</option>
+                <option key={f.id} value={`focus:${f.id}`}>Focus: {f.title} ({focusCount(ins, grade, f, due, inacc, countHidden)})</option>
               ))}
               {patterns.patterns.map((p) => (
-                <option key={p.id} value={`pattern:${p.id}`}>Pattern: {p.title} ({filterDrills(ins, { grade, due, inaccuracies: inacc, ids: new Set(p.drillIds), hidden }).length})</option>
+                <option key={p.id} value={`pattern:${p.id}`}>Pattern: {p.title} ({filterDrills(ins, { grade, due, inaccuracies: inacc, ids: new Set(p.drillIds), hidden: countHidden }).length})</option>
               ))}
               {(Object.keys(MISTAKE_LABELS) as MistakeType[]).filter((t) => ins.mistakeCounts[t]).map((t) => (
                 <option key={t} value={`type:${t}`}>{MISTAKE_LABELS[t]} ({byType[t] ?? 0})</option>
@@ -328,7 +334,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
                   }}
                   className={`px-2.5 py-1.5 cursor-pointer ${showAll === all ? "bg-[#222736] text-white" : "text-slate-400 hover:text-slate-200"}`}
                 >
-                  {all ? `All (${totalInFilter})` : `Due now (${dueCount})`}
+                  {all ? `All (${ordered.length})` : `Due now (${dueCount})`}
                 </button>
               ))}
             </div>
@@ -382,6 +388,8 @@ export function ImproveView({ theme, onOpenGame }: Props) {
           timeControl={timeControl}
           comparison={comparison}
           patterns={patterns}
+          patternDueCount={(p: Pattern) => dueNowCount(ins, { grade: "all", ids: new Set(p.drillIds), hidden: hiddenAlways.size ? hiddenAlways : undefined }, progress, now)}
+          motifDueCount={(id: MotifId) => dueNowCount(ins, { grade: "all", motif: id, hidden: hiddenAlways.size ? hiddenAlways : undefined }, progress, now)}
           onPractisePattern={(p: Pattern) => {
             setFilter({ kind: "pattern", id: p.id });
             setGrade("all"); // a remembered grade could hide the pattern's drills
