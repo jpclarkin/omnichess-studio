@@ -1,4 +1,5 @@
 import { requestOpenRecorder } from "../../services/lineRecorderPrefs";
+import { requestOpenTheoryBuilder } from "../../services/theoryBuilderPrefs";
 import { useEffect, useMemo, useState } from "react";
 import { Chess } from "chess.js";
 import { CheckCircle2, ChevronRight, Eye, XCircle } from "lucide-react";
@@ -71,6 +72,16 @@ export function RepertoireDrills({ data, progress, theme, onProgress, onOpenOpen
               className="px-4 py-1.5 bg-[#212634] hover:bg-[#2a3042] text-slate-200 border border-[#30384c] text-xs font-semibold rounded-lg cursor-pointer"
             >
               Record lines from your course
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                requestOpenTheoryBuilder();
+                onOpenOpenings();
+              }}
+              className="px-4 py-1.5 bg-[#212634] hover:bg-[#2a3042] text-slate-200 border border-[#30384c] text-xs font-semibold rounded-lg cursor-pointer"
+            >
+              Build from the openings you play
             </button>
           </div>
         )}

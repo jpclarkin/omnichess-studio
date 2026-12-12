@@ -1,4 +1,5 @@
 import { peekOpenRecorder } from "../services/lineRecorderPrefs";
+import { peekOpenTheoryBuilder } from "../services/theoryBuilderPrefs";
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { Chess } from "chess.js";
 import { Chessboard } from "./Chessboard";
@@ -56,7 +57,7 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme, onOpenA
   const [copiedFen, setCopiedFen] = useState(false);
 
   // Phase 2: Live Cloud Explorer & 7-Piece Tablebase states
-  const [activeTab, setActiveTab] = useState<"cloud" | "encyclopedia" | "mine">(() => (peekOpenRecorder() ? "mine" : "cloud"));
+  const [activeTab, setActiveTab] = useState<"cloud" | "encyclopedia" | "mine">(() => (peekOpenRecorder() || peekOpenTheoryBuilder() ? "mine" : "cloud"));
   const [myColor, setMyColor] = useState<"w" | "b">("w");
   const [bookDb, setBookDb] = useState<BookDatabase>("masters");
   const [cloudResult, setCloudResult] = useState<{ key: string; data: BookResult } | null>(null);
@@ -471,6 +472,7 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme, onOpenA
               onPlayMove={handlePlayContinuation}
               onLoadLine={handleLoadLine}
               theme={theme}
+              onOpenAccounts={onOpenAccounts}
             />
           )}
 

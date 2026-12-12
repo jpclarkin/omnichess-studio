@@ -199,3 +199,41 @@ describe("bookErrorMessage", () => {
     expect(r).toMatchObject({ status: "error", message: bookErrorMessage("needs-token", "masters") });
   });
 });
+
+describe("queryLiveOpening filters (ratings, speeds)", () => {
+  const urlOf = (f: ReturnType<typeof okFetch>) => new URL(String((f.mock.calls[0] as unknown[])[0]));
+
+  it("keeps the old request when no filters are given", async () => {
+    const f = okFetch(mastersJson);
+    await queryLiveOpening(START, { database: "lichess", lichessToken: "tok", fetchImpl: asFetch(f) });
+    const u = urlOf(f);
+    expect(u.searchParams.get("speeds")).toBe("blitz,rapid,classical");
+    expect(u.searchParams.has("ratings")).toBe(false);
+  });
+
+  it("sends only valid, sorted rating buckets and speeds, plus the FEN", async () => {
+    const f = okFetch(mastersJson);
+    await queryLiveOpening(START, { database: "lichess", lichessToken: "tok", ratings: [1800, 1400, 1234, 1400], speeds: ["rapid", "nope"], fetchImpl: asFetch(f) });
+    const u = urlOf(f);
+    expect(u.searchParams.get("ratings")).toBe("1400,1800");
+    expect(u.searchParams.get("speeds")).toBe("rapid");
+    expect([...u.searchParams.keys()].sort()).toEqual(["fen", "moves", "ratings", "recentGames", "speeds", "topGames", "variant"]);
+  });
+
+  it("caches per filter set", async () => {
+    const f = okFetch(mastersJson);
+    const base = { database: "lichess" as const, lichessToken: "tok", fetchImpl: asFetch(f) };
+    await queryLiveOpening(START, { ...base, ratings: [1400] });
+    await queryLiveOpening(START, { ...base, ratings: [1400] });
+    await queryLiveOpening(START, { ...base, ratings: [1600] });
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+
+  it("ignores the filters for the masters database", async () => {
+    const f = okFetch(mastersJson);
+    await queryLiveOpening(START, { database: "masters", ratings: [1400], speeds: ["rapid"], fetchImpl: asFetch(f) });
+    const u = urlOf(f);
+    expect(u.searchParams.has("ratings")).toBe(false);
+    expect(u.searchParams.has("speeds")).toBe(false);
+  });
+});

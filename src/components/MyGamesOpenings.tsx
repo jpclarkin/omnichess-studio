@@ -15,6 +15,7 @@ import {
 import { EXPECTED_LOW_SAMPLE, gapPoints, gapTone, isLowSample, moveExpected } from "../services/openingExpected";
 import { RepertoireImport, RepertoireReport } from "./RepertoirePanel";
 import { RecordLineSection } from "./improve/LineRecorder";
+import { TheoryBuilderSection } from "./improve/TheoryBuilder";
 import type { BoardTheme } from "../types/chess";
 import { useGames } from "./improve/hooks";
 
@@ -27,6 +28,8 @@ interface MyGamesOpeningsProps {
   /** Jump to the position reached by playing these SAN moves from the start. */
   onLoadLine: (sans: string[]) => void;
   theme?: BoardTheme;
+  /** Opens the Accounts panel (Lichess token). */
+  onOpenAccounts?: () => void;
 }
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -114,7 +117,7 @@ function MoveRow({ m, onPlay, status, expected }: { m: MoveStat; onPlay: (san: s
   );
 }
 
-export const MyGamesOpenings: React.FC<MyGamesOpeningsProps> = ({ fen, color, onColorChange, onPlayMove, onLoadLine, theme }) => {
+export const MyGamesOpenings: React.FC<MyGamesOpeningsProps> = ({ fen, color, onColorChange, onPlayMove, onLoadLine, theme, onOpenAccounts }) => {
   // Built here (not in the Explorer) so the work only happens while this tab is open.
   const { games, loading } = useGames();
   const tree = useMemo(() => buildOpeningTree(games), [games]);
@@ -171,6 +174,14 @@ export const MyGamesOpenings: React.FC<MyGamesOpeningsProps> = ({ fen, color, on
         saved={stored[color]}
         onSave={(c, text) => (c === color ? handleSaveRepertoire(text) : "Switch to that colour first.")}
         theme={theme}
+      />
+      <TheoryBuilderSection
+        colour={color}
+        onColourChange={onColorChange}
+        games={games}
+        saved={stored[color]}
+        onSave={(c, text) => (c === color ? handleSaveRepertoire(text) : "Switch to that colour first.")}
+        onOpenAccounts={onOpenAccounts}
       />
 
       {loading && <p className="text-[11px] text-slate-500">Reading your saved games…</p>}
