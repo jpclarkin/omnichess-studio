@@ -93,6 +93,16 @@ export class StockfishService {
     return this.ready;
   }
 
+  /** True when nothing is running or queued. Read-only; lets background work wait for a quiet engine. */
+  isIdle(): boolean {
+    return !this.running && this.queue.length === 0;
+  }
+
+  /** Jobs waiting behind the running one. */
+  queueLength(): number {
+    return this.queue.length;
+  }
+
   onStatusChange(fn: () => void): () => void {
     this.statusListeners.add(fn);
     return () => this.statusListeners.delete(fn);
@@ -256,7 +266,11 @@ export class StockfishService {
     this.lineHandler = (line) => this.handleLine(job, line, whiteToMove);
 
     this.worker.postMessage(`position fen ${job.fen}`);
-    const go = opts.movetime ? `go movetime ${opts.movetime}` : `go depth ${opts.depth ?? 12}`;
+    // depth + movetime together: stop at whichever limit is reached first.
+    const go =
+      opts.movetime && opts.depth ? `go depth ${opts.depth} movetime ${opts.movetime}`
+      : opts.movetime ? `go movetime ${opts.movetime}`
+      : `go depth ${opts.depth ?? 12}`;
     this.worker.postMessage(go);
 
     // Soft limit: ask the engine to stop and return what it has.

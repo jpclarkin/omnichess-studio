@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyMistake, computeInsights, isTimeTrouble } from "../services/insights";
+import { classifyMistake, computeInsights, isTimeTrouble, timeTroubleSeconds, timeTroubleLabel, timeTroubleRule } from "../services/insights";
 import { buildWeeklyPlan, rankFocusAreas } from "../services/coachPlan";
 import { __test } from "../services/platforms";
 import type { AnalyzedMove, GameAnalysisReport } from "../types/chess";
@@ -36,9 +36,47 @@ describe("classifyMistake", () => {
   });
   it("time trouble threshold", () => {
     expect(isTimeTrouble(20, 600)).toBe(true);
-    expect(isTimeTrouble(50, 600)).toBe(true);
+    expect(isTimeTrouble(50, 600)).toBe(false); // 600s base: threshold is 30s
     expect(isTimeTrouble(200, 600)).toBe(false);
     expect(isTimeTrouble(null, 600)).toBe(false);
+  });
+  it("threshold scales with the time control (5% of base, clamped to 5..45s)", () => {
+    const t = (s: number) => timeTroubleSeconds(s);
+    expect(t(60)).toBe(5);
+    expect(t(180)).toBeCloseTo(9);
+    expect(t(300)).toBeCloseTo(15);
+    expect(t(600)).toBeCloseTo(30);
+    expect(t(900)).toBe(45);
+    expect(t(1800)).toBe(45);
+    expect(t(5400)).toBe(45);
+  });
+  it("is relative per class: bullet is not all time trouble, classical is not nothing", () => {
+    expect(isTimeTrouble(40, 60)).toBe(false);
+    expect(isTimeTrouble(4, 60)).toBe(true);
+    expect(isTimeTrouble(12, 180)).toBe(false);
+    expect(isTimeTrouble(8, 180)).toBe(true);
+    expect(isTimeTrouble(14, 300)).toBe(true);
+    expect(isTimeTrouble(16, 300)).toBe(false);
+    expect(isTimeTrouble(40, 5400)).toBe(true);
+    expect(isTimeTrouble(50, 5400)).toBe(false);
+  });
+  it("boundaries are exclusive", () => {
+    expect(isTimeTrouble(15, 300)).toBe(false);
+    expect(isTimeTrouble(14.99, 300)).toBe(true);
+    expect(isTimeTrouble(5, 60)).toBe(false);
+    expect(isTimeTrouble(0, 60)).toBe(true);
+  });
+  it("unknown base time falls back to the flat 30 seconds", () => {
+    expect(isTimeTrouble(29, null)).toBe(true);
+    expect(isTimeTrouble(30, null)).toBe(false);
+    expect(isTimeTrouble(29)).toBe(true);
+    expect(isTimeTrouble(29, 0)).toBe(true);
+    expect(timeTroubleSeconds(null)).toBe(30);
+  });
+  it("shared wording", () => {
+    expect(timeTroubleLabel(300)).toBe("under 15s");
+    expect(timeTroubleLabel(null)).toBe("under 30s");
+    expect(timeTroubleRule()).toBe("under 5% of the starting clock (at least 5 and at most 45 seconds)");
   });
 });
 

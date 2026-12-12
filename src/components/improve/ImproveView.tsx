@@ -10,6 +10,9 @@ import { InsightsTab } from "./InsightsTab";
 import { GamesTab } from "./GamesTab";
 import { DrillTrainer } from "./DrillTrainer";
 import { useGames, useInsights } from "./hooks";
+import { useConfirmations } from "./useConfirmations";
+import { hiddenIds } from "../../services/confirmSearch";
+import { confirmStatusText } from "../../services/confirmWorker";
 import { resolveTaskGameId } from "../../services/planCalendar";
 import { pickBadgeSource } from "../../services/timeControlFilter";
 import { TimeControlSelector } from "./TimeControlSelector";
@@ -53,6 +56,8 @@ export function ImproveView({ theme, onOpenGame }: Props) {
   const [grade, setGrade] = useState<GradeFilter>(() => readImproveState().grade);
   const [showAll, setShowAll] = useState<boolean>(() => readImproveState().showAll);
   const [inacc, setInacc] = useState<boolean>(() => readImproveState().inaccuracies);
+  // Deeper re-search of mistakes (background, low priority, only while this tab is open). Covers all games.
+  const { confirmed, workerState } = useConfirmations(insAll.mistakes, progress, tab === "drills" && !loading);
   // The drill on screen is pinned by id so a re-sorted list (new analysis landing) can't swap it out.
   const [drillId, setDrillId] = useState<string | null>(null);
 
@@ -105,7 +110,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
     () => (filter.kind === "pattern" ? new Set(patterns.patterns.find((p) => p.id === filter.id)?.drillIds ?? []) : undefined),
     [filter, patterns],
   );
-  const drills = useMemo(() => {
+  const ordered = useMemo(() => {
     const list = filterDrills(ins, {
       grade,
       inaccuracies: inacc,
@@ -119,6 +124,16 @@ export function ImproveView({ theme, onOpenGame }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ins, grade, inacc, filter, plan.focus, patternIds]);
 
+  // Re-checked deeper and found not to be real mistakes: hidden by default (the All view keeps them, labelled).
+  // The drill on screen is exempt, so a result landing mid-drill never swaps it out.
+  const hidden = useMemo<ReadonlySet<string> | undefined>(() => {
+    if (showAll) return undefined;
+    const h = hiddenIds(confirmed);
+    if (drillId) h.delete(drillId);
+    return h.size ? h : undefined;
+  }, [showAll, confirmed, drillId]);
+  const drills = useMemo(() => (hidden ? ordered.filter((d) => !hidden.has(d.id)) : ordered), [ordered, hidden]);
+
   // "Now" is taken when progress changes (an attempt moves a drill's due date) or the list is rebuilt.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const now = useMemo(() => Date.now(), [progress, ins, tab]);
@@ -130,12 +145,13 @@ export function ImproveView({ theme, onOpenGame }: Props) {
     due,
     inaccuracies: inacc,
     ids: patternIds,
-  }), [filter, plan.focus, due, inacc, patternIds]);
+    hidden,
+  }), [filter, plan.focus, due, inacc, patternIds, hidden]);
   const counts = useMemo(() => gradeCounts(ins, scope), [ins, scope]);
-  const byType = useMemo(() => typeCounts(ins, grade, due, inacc), [ins, grade, due, inacc]);
-  const byMotif = useMemo(() => motifCounts(ins, grade, due, inacc), [ins, grade, due, inacc]);
+  const byType = useMemo(() => typeCounts(ins, grade, due, inacc, hidden), [ins, grade, due, inacc, hidden]);
+  const byMotif = useMemo(() => motifCounts(ins, grade, due, inacc, hidden), [ins, grade, due, inacc, hidden]);
   const totalInFilter = drills.length;
-  const dueCount = useMemo(() => filterDrills(ins, { ...scope, grade, due: { progress, now } }).length, [ins, scope, grade, progress, now]);
+  const dueCount = useMemo(() => filterDrills(ins, { ...scope, grade, due: { progress, now }, hidden }).length, [ins, scope, grade, progress, now, hidden]);
   // The drill on screen stays in the due list (pinned) until Next, even once solved.
   const shown = useMemo(() => visibleDrills(drills, progress, showAll, drillId, now), [drills, progress, showAll, drillId, now]);
   const captionN = captionCount(drills, progress, showAll, now);
@@ -151,8 +167,11 @@ export function ImproveView({ theme, onOpenGame }: Props) {
   // The Plan tab covers all games (selector disabled), so its badges must not show the remembered time control.
   const badgeIns = pickBadgeSource(tab, insAll, ins);
   const badgeGames = pickBadgeSource(tab, games, tcGames);
-  const mistakesTotal = badgeIns.mistakes.length;
-  const mistakesDue = badgeIns.mistakes.filter((m) => isDue(m.id, progress, now)).length;
+  // The badge never counts mistakes the deeper re-search cleared (same rule as the Due now view).
+  const hiddenAlways = useMemo(() => hiddenIds(confirmed), [confirmed]);
+  const badgeMistakes = badgeIns.mistakes.filter((m) => !hiddenAlways.has(m.id));
+  const mistakesTotal = badgeMistakes.length;
+  const mistakesDue = badgeMistakes.filter((m) => isDue(m.id, progress, now)).length;
 
   const tabs: { id: Tab; label: string; icon: typeof ListChecks; badge?: string; title?: string }[] = [
     { id: "plan", label: "Plan", icon: ListChecks },
@@ -255,12 +274,12 @@ export function ImproveView({ theme, onOpenGame }: Props) {
                 }
               }}
             >
-              <option value="all">All my mistakes ({filterDrills(ins, { grade, due, inaccuracies: inacc }).length})</option>
+              <option value="all">All my mistakes ({filterDrills(ins, { grade, due, inaccuracies: inacc, hidden }).length})</option>
               {plan.focus.map((f) => (
-                <option key={f.id} value={`focus:${f.id}`}>Focus: {f.title} ({focusCount(ins, grade, f, due, inacc)})</option>
+                <option key={f.id} value={`focus:${f.id}`}>Focus: {f.title} ({focusCount(ins, grade, f, due, inacc, hidden)})</option>
               ))}
               {patterns.patterns.map((p) => (
-                <option key={p.id} value={`pattern:${p.id}`}>Pattern: {p.title} ({filterDrills(ins, { grade, due, inaccuracies: inacc, ids: new Set(p.drillIds) }).length})</option>
+                <option key={p.id} value={`pattern:${p.id}`}>Pattern: {p.title} ({filterDrills(ins, { grade, due, inaccuracies: inacc, ids: new Set(p.drillIds), hidden }).length})</option>
               ))}
               {(Object.keys(MISTAKE_LABELS) as MistakeType[]).filter((t) => ins.mistakeCounts[t]).map((t) => (
                 <option key={t} value={`type:${t}`}>{MISTAKE_LABELS[t]} ({byType[t] ?? 0})</option>
@@ -315,6 +334,8 @@ export function ImproveView({ theme, onOpenGame }: Props) {
             </div>
             <span className="text-slate-500">{captionN} {captionN === 1 ? "position" : "positions"} · {showAll ? "due and costliest first" : "due now"}</span>
           </div>
+          {/* Reserved line: always the same height, so the status text never shifts the layout. */}
+          <p className="h-4 -mt-2 text-[11px] leading-4 text-slate-500 truncate" aria-live="polite">{confirmStatusText(workerState)}</p>
           {filter.kind !== "all" && filter.kind !== "pattern" && (
             <div className="bg-[#151822] border border-[#2b3142] rounded-xl px-4 py-2">
               <ResourceList focusId={filter.kind === "focus" ? filter.id : focusForMistakeType(filter.kind === "motif" ? "missed_tactic" : filter.id)} />
@@ -324,6 +345,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
             <DrillTrainer
               key={current.id}
               drill={current}
+              confirm={confirmed.get(current.id)}
               progress={progress[current.id]}
               theme={theme}
               onNext={() => setDrillId(nextVisibleDrillId(drills, progress, showAll, current.id, Date.now()))}

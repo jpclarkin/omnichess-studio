@@ -9,7 +9,7 @@
 import { Chess } from "chess.js";
 import type { GameMode } from "../types/chess";
 
-export type CoachBoardSource = "live-game" | "game-review" | "opening-explorer" | "puzzle" | "drill";
+export type CoachBoardSource = "live-game" | "game-review" | "opening-explorer" | "puzzle" | "drill" | "engine-match";
 
 export interface CoachContext {
   tab: GameMode;
@@ -98,6 +98,12 @@ export function selectCoachContext(tab: GameMode, inputs: CoachContextInputs): C
       if (!b) return null;
       return { tab, fen: b.fen, movesSan: b.movesSan, orientation: b.orientation, source: "opening-explorer", ...named(b.movesSan) };
     }
+    case "engine-match": {
+      // Published only after the guess, so the coach never sees the engine's answer first.
+      const b = inputs.published["engine-match"];
+      if (!b) return null;
+      return { tab, fen: b.fen, movesSan: b.movesSan, orientation: b.orientation, source: "engine-match", ...(b.label ? { label: b.label } : {}), ...(b.threadId ? { threadId: b.threadId } : {}) };
+    }
     case "puzzles":
     case "training": {
       const b = inputs.published[tab];
@@ -113,6 +119,7 @@ const SOURCE_LABEL: Record<CoachBoardSource, string> = {
   "opening-explorer": "Opening Explorer",
   puzzle: "Puzzle",
   drill: "Drill",
+  "engine-match": "Engine match",
 };
 
 /**

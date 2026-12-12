@@ -9,6 +9,7 @@ import { GameControls, BoardClock } from "./components/GameControls";
 import { AnalysisPanel } from "./components/AnalysisPanel";
 // Secondary views load on demand to keep the initial bundle small.
 const PuzzlesView = lazy(() => import("./components/PuzzlesView").then((m) => ({ default: m.PuzzlesView })));
+const EngineMatchView = lazy(() => import("./components/EngineMatchView").then((m) => ({ default: m.EngineMatchView })));
 const OpeningExplorer = lazy(() => import("./components/OpeningExplorer").then((m) => ({ default: m.OpeningExplorer })));
 const ImproveView = lazy(() => import("./components/improve/ImproveView").then((m) => ({ default: m.ImproveView })));
 import { AiCoachDrawer } from "./components/AiCoachDrawer";
@@ -23,7 +24,7 @@ import { displayGrade } from "./engine/gradeDisplay";
 import { EngineCancelled, stockfishService } from "./engine/stockfishService";
 import { resolveBarEval } from "./engine/reviewDisplay";
 import { engineHelpLocked } from "./engine/engineHelpLock";
-import { shouldWarnBeforeLeaving, isTimedGameLive, leaveWarningMessage, shouldConfirmReplacingGame, REPLACE_GAME_MESSAGE } from "./engine/leaveGameWarning";
+import { shouldWarnBeforeLeaving, isTimedGameLive, leaveWarningMessage, shouldConfirmReplacingGame, isLiveGameInProgress, REPLACE_GAME_MESSAGE } from "./engine/leaveGameWarning";
 import { playModeSwitch, playModeSwitchMessage, shouldStartFreshPassPlay,
   shouldStartFreshEnginePlay, newGameInitialMode, engineGameHeldOnPassPlay } from "./engine/playModeSwitch";
 import { LeaveGameDialog } from "./components/LeaveGameDialog";
@@ -40,6 +41,8 @@ import { openingLineForView } from "./services/openingLabel";
 import { useEcoTableReady } from "./data/useEcoTableReady";
 import { coachBoards, selectCoachContext, snapshotOf } from "./services/coachContext";
 import { summarizeGameForCoach } from "./services/coachGameSummary";
+import { confirmLog } from "./services/confirmSearch";
+import { setLiveGameInProgress } from "./services/confirmWorker";
 import { storedGameBanner, storedResultLine, reviewSideLabel, type PlayersByColor } from "./services/gameLabels";
 import { flagMessage, chargeElapsed, recordMoveClocks, restoreClocksAfterTakeback, type ClockSnapshots } from "./services/clock";
 import { BOT_PROFILES, TIME_CONTROLS } from "./data/bots";
@@ -150,6 +153,11 @@ export function App() {
   const [dismissedBannerFor, setDismissedBannerFor] = useState<string | null>(null);
   /** True while a live game is underway: Review hides engine help (lines, previews, book, eval). */
   const helpLocked = engineHelpLocked({ liveMode, gameOver: !!gameOverReason, openedForReview: !!storedGameId });
+  // Background deeper re-checks of mistakes pause while a live game is running.
+  const liveGameRunning = isLiveGameInProgress({ liveMode, gameOver: !!gameOverReason, moveCount: game.history().length, gameSetUp });
+  useEffect(() => {
+    setLiveGameInProgress(liveGameRunning);
+  }, [liveGameRunning]);
   // ONE open flag (isAiCoachOpen); placement (tab / docked drawer / bottom sheet) and the active Review tab are derived from it,
   // so crossing 1024 or 1400 changes where the coach is shown, never whether it is open.
   const coachView = resolveCoachView(viewportWidth, mode === "analysis" && analysisReport ? "analysis" : mode, isAiCoachOpen);
@@ -814,12 +822,14 @@ export function App() {
         )}
 
         {/* View Router */}
-        {mode === "training" || mode === "puzzles" || mode === "openings" ? (
+        {mode === "training" || mode === "puzzles" || mode === "engine-match" || mode === "openings" ? (
           <Suspense fallback={<div className="text-sm text-slate-400 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</div>}>
             {mode === "training" ? (
               <ImproveView theme={theme} onOpenGame={(id, ply) => confirmReplacingLiveGame(() => void handleOpenStoredGame(id, ply))} />
             ) : mode === "puzzles" ? (
               <PuzzlesView theme={theme} />
+            ) : mode === "engine-match" ? (
+              <EngineMatchView theme={theme} />
             ) : (
               <OpeningExplorer theme={theme} onOpenAccounts={() => {
                 accountsRequest.request();
@@ -1157,6 +1167,8 @@ export function App() {
               ? summarizeGameForCoach({
                   report: analysisReport,
                   initialSeconds: storedGameId ? reviewInitialSeconds : null,
+                  gameId: storedGameId,
+                  confirmed: confirmLog.snapshot(),
                   studentColor,
                   opponent,
                   resultText: storedGameId ? storedResult : gameOverReason,

@@ -1,6 +1,7 @@
 import type { AnalyzedMove, GameAnalysisReport, MoveGrade } from "../types/chess";
 import { isEngineTopFlagged } from "../engine/gradeDisplay";
-import { classifyMistake, isTimeTrouble } from "./insights";
+import { classifyMistake, isTimeTrouble, timeTroubleLabel } from "./insights";
+import type { ConfirmResult } from "./confirmSearch";
 import { motifsForMistake, MOTIF_LABELS, TAGGED_TYPES } from "./tacticMotifs";
 
 type Side = "w" | "b";
@@ -16,7 +17,14 @@ export interface GameSummaryInput {
   openingName?: string | null;
   /** Initial clock in seconds when known; sets the 10% time-trouble threshold. */
   initialSeconds?: number | null;
+  /** Stored game id and deeper-search results (keyed `${gameId}#${ply}`). Softened / reversed mistakes are left out of the key moments. */
+  gameId?: string | null;
+  confirmed?: ReadonlyMap<string, ConfirmResult>;
 }
+
+type ConfirmLookup = (m: AnalyzedMove) => ConfirmResult | undefined;
+const noConfirm: ConfirmLookup = () => undefined;
+const isCleared = (r: ConfirmResult | undefined) => r?.status === "softened" || r?.status === "reversed";
 
 const ERROR_GRADES: ReadonlySet<MoveGrade> = new Set(["mistake", "blunder", "missed_win"]);
 const GRADE_ORDER: MoveGrade[] = ["brilliant", "great", "best", "good", "inaccuracy", "mistake", "blunder", "missed_win"];
@@ -164,7 +172,7 @@ export function clockLine(moves: AnalyzedMove[], studentColor: Side | undefined,
   const all = moves.filter((m) => m.color === studentColor && ERROR_GRADES.has(m.grade) && !isEngineTopFlagged(m));
   if (all.length) {
     s += slips.length
-      ? ` ${slips.length} of your ${all.length} mistakes/blunders/missed wins came in time trouble (under 30s${initialSeconds ? " or 10% of the clock" : ""}): ${slips.slice(0, 4).map((m) => `${moveLabel(m)} at ${fmtClock(m.clock as number)}`).join(", ")}.`
+      ? ` ${slips.length} of your ${all.length} mistakes/blunders/missed wins came in time trouble (${timeTroubleLabel(initialSeconds)}): ${slips.slice(0, 4).map((m) => `${moveLabel(m)} at ${fmtClock(m.clock as number)}`).join(", ")}.`
       : ` None of your ${all.length} mistakes/blunders/missed wins came in time trouble.`;
   }
   return s;
@@ -198,9 +206,9 @@ function countsText(counts: Record<MoveGrade, number> | undefined): string {
   return bits.length ? bits.join(", ") : "none";
 }
 
-function topErrors(moves: AnalyzedMove[], color: Side, cap: number): AnalyzedMove[] {
+function topErrors(moves: AnalyzedMove[], color: Side, cap: number, confirmOf: ConfirmLookup = noConfirm): AnalyzedMove[] {
   return moves
-    .filter((m) => m.color === color && ERROR_GRADES.has(m.grade) && !isEngineTopFlagged(m))
+    .filter((m) => m.color === color && ERROR_GRADES.has(m.grade) && !isEngineTopFlagged(m) && !isCleared(confirmOf(m)))
     .sort((a, b) => moveCost(b) - moveCost(a))
     .slice(0, cap)
     .sort((a, b) => a.ply - b.ply);
@@ -213,8 +221,11 @@ function motifText(m: AnalyzedMove): string {
   return r?.primary && r.primary !== "other" ? ` (missed ${MOTIF_LABELS[r.primary].toLowerCase()})` : "";
 }
 
-function momentLine(m: AnalyzedMove, who: string): string {
-  const best = m.bestMoveSan && m.bestMoveSan !== m.san ? `; engine preferred ${preferredLabel(m)}` : "";
+function momentLine(m: AnalyzedMove, who: string, c?: ConfirmResult): string {
+  // A finished deeper search supplies the engine's preferred move; the stored move and cost stay as analysed.
+  const bestSan = c?.status === "confirmed" && c.bestSan ? c.bestSan : m.bestMoveSan;
+  const deeper = c?.status === "confirmed" && c.bestSan ? ` (depth ${c.depth})` : "";
+  const best = bestSan && bestSan !== m.san ? `; engine preferred ${preferredLabel({ ...m, bestMoveSan: bestSan })}${deeper}` : "";
   return `- ${who}${moveLabel(m)} (${gradeText(m.grade)}, ${costText(m)}${best})${motifText(m)}`;
 }
 
@@ -228,6 +239,7 @@ export function summarizeGameForCoach(input: GameSummaryInput): string {
   const moves = report.moves ?? [];
   const lines: string[] = [];
   const colorName = (c: Side) => (c === "w" ? "White" : "Black");
+  const confirmOf: ConfirmLookup = (m) => (input.gameId ? input.confirmed?.get(`${input.gameId}#${m.ply}`) : undefined);
 
   if (studentColor) {
     const opp = opponent?.name ? ` against ${opponent.name}${opponent.rating ? ` (${opponent.rating})` : ""}` : "";
@@ -252,9 +264,9 @@ export function summarizeGameForCoach(input: GameSummaryInput): string {
   }
 
   if (studentColor) {
-    const mine = topErrors(moves, studentColor, MAX_KEY_MOMENTS);
+    const mine = topErrors(moves, studentColor, MAX_KEY_MOMENTS, confirmOf);
     if (mine.length) {
-      lines.push(`Key moments (YOUR own mistakes as ${colorName(studentColor)}, in game order):`, ...mine.map((m) => momentLine(m, `You (${colorName(studentColor)}): `)));
+      lines.push(`Key moments (YOUR own mistakes as ${colorName(studentColor)}, in game order):`, ...mine.map((m) => momentLine(m, `You (${colorName(studentColor)}): `, confirmOf(m))));
     } else {
       lines.push("Key moments: the student made no mistakes, blunders or missed wins.");
     }

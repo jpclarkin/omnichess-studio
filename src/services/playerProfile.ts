@@ -12,7 +12,7 @@ import type { GamePhase } from "../types/chess";
 import type { GameRecord, TimeClass } from "./gameStore";
 import { profileComparisonLine, compareTimeControls } from "./timeControlCompare";
 import { computeInsightsByTimeControl, TC_LABELS, TC_KEYS, type TcKey } from "./timeControlFilter";
-import { computeInsights, MISTAKE_LABELS, type MistakeType } from "./insights";
+import { computeInsights, MISTAKE_LABELS, timeTroubleRule, type MistakeType } from "./insights";
 import { buildOpeningTree } from "./openingTree";
 import { compareToRepertoire, parseRepertoire, type RepertoireColor } from "./repertoire";
 
@@ -279,7 +279,7 @@ export function formatPlayerProfile(p: PlayerProfile): string {
 
   const ph = Object.entries(p.phaseAccuracy);
   if (ph.length) L.push("Accuracy by phase: " + ph.map(([k, v]) => `${k} ${v}%`).join(", ") + ".");
-  if (p.timeTroubleShare != null) L.push(`Time trouble overall: ${pct(p.timeTroubleShare)}% of mistakes came with under 30s or 10% of the clock left.`);
+  if (p.timeTroubleShare != null) L.push(`Time trouble overall: ${pct(p.timeTroubleShare)}% of mistakes came with ${timeTroubleRule()} left on the clock.`);
   for (const t of p.byTimeControl) {
     const bits = [`${t.games} games`];
     if (t.accuracy != null) bits.push(`accuracy ${t.accuracy}%`);
