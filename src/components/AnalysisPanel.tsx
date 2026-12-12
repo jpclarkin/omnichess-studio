@@ -1237,19 +1237,21 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
             </div>
             )}
           </div>
-          <ClockUseCard
-            moves={report.moves}
-            userSide={clockUser?.side ?? null}
-            initialSeconds={clockUser?.initialSeconds ?? null}
-            selectedPly={selectedPly}
-            onSelectPly={(ply) => {
-              setIsPreviewingEngine(false);
-              onSelectPly(ply);
-            }}
-            hidden={locked}
-          />
         </div>
       )}
+
+      {/* Time per move: its own collapsed card, not inside the Evaluation Timeline tab */}
+      <ClockUseCard
+        moves={report.moves}
+        userSide={clockUser?.side ?? null}
+        initialSeconds={clockUser?.initialSeconds ?? null}
+        selectedPly={selectedPly}
+        onSelectPly={(ply) => {
+          setIsPreviewingEngine(false);
+          onSelectPly(ply);
+        }}
+        hidden={locked}
+      />
 
       {/* Add to Personal Training Plan Button */}
       {onAddToTrainingPlan && (

@@ -10,6 +10,7 @@ import {
   taskLabel, tasksForDay, todaySummary, weekDays, weekRangeLabel, type ChipModel, type WeekDay,
 } from "../../services/planCalendar";
 import { readPlanViewState, savePlanViewState } from "../../services/planViewState";
+import { COST_TIP, patternExplanation } from "../../services/patterns";
 import type { FocusArea, PlanTask, WeeklyPlan, FocusId } from "../../services/coachPlan";
 
 export interface GoalView {
@@ -165,6 +166,8 @@ function PriorityCard({ f, rank, drillCount, dueCount, target, solved, open, onT
   open: boolean; onToggleLesson: () => void; onStartDrills: () => void;
 }) {
   const c = priorityColor(rank);
+  // Pattern priorities show the same "games' worth" wording as the Patterns card, even for plans saved with the old text.
+  const evidence = f.pattern ? patternExplanation({ title: f.title, ...f.pattern }) : f.evidence;
   const chipLabel = `${drillCount} ${drillCount === 1 ? "drill" : "drills"}${dueCount !== null ? ` · ${dueCount} due` : ""}`;
   const meta = (
     <>
@@ -183,7 +186,7 @@ function PriorityCard({ f, rank, drillCount, dueCount, target, solved, open, onT
           <h4 className="text-white font-bold text-sm break-words [@media(max-height:800px)]:leading-6">{f.title}</h4>
           {/* Short wide screens: evidence and the drills chip share one row (R12-1). */}
           <div className="min-w-0 flex items-center gap-2">
-            <p className={`min-w-0 text-xs text-slate-400 line-clamp-2 min-[900px]:line-clamp-1 [@media(max-height:800px)_and_(min-width:1100px)]:truncate`} title={f.evidence}>{f.evidence}</p>
+            <p className={`min-w-0 text-xs text-slate-400 line-clamp-2 min-[900px]:line-clamp-1 [@media(max-height:800px)_and_(min-width:1100px)]:truncate`} title={f.pattern ? `${evidence} ${COST_TIP}` : evidence}>{evidence}</p>
             <div className={`hidden [@media(max-height:800px)_and_(min-width:1100px)]:flex items-center gap-2 shrink-0`}>{meta}</div>
           </div>
         </div>

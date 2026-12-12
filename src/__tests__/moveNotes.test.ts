@@ -113,3 +113,41 @@ describe("noteLabel", () => {
     expect(noteLabel({ ...n, ply: 6, san: "Nc6" })).toBe("Move 3... Nc6");
   });
 });
+
+describe("undo a delete (R13-8)", () => {
+  const target = { gameId: "g", ply: 3, fen: FEN, san: "e5" };
+  it("remove returns the note and restore puts it back with its original createdAt", async () => {
+    const { notes } = mk();
+    const saved = (await notes.put(target, "keep the centre"))!;
+    const removed = await notes.remove(saved.id);
+    expect(removed?.text).toBe("keep the centre");
+    expect(notes.peek(saved.id)).toBeUndefined();
+    const back = await notes.restore(removed!);
+    expect(back?.text).toBe("keep the centre");
+    expect(back?.createdAt).toBe(saved.createdAt);
+    expect(back!.updatedAt).toBeGreaterThan(saved.updatedAt);
+    expect(notes.peek(saved.id)?.text).toBe("keep the centre");
+  });
+  it("the restored note is unsent and newer than the tombstone, so sync uploads it", async () => {
+    const { notes } = mk();
+    const saved = (await notes.put(target, "x"))!;
+    await notes.markSent([{ id: saved.id, updatedAt: saved.updatedAt }]);
+    const removed = (await notes.remove(saved.id))!;
+    const [tomb] = await notes.unsent();
+    expect(tomb.deleted).toBe(true);
+    await notes.restore(removed);
+    const [row] = await notes.unsent();
+    expect(row.deleted).toBeUndefined();
+    expect(row.text).toBe("x");
+    expect(row.updatedAt).toBeGreaterThan(tomb.updatedAt);
+  });
+  it("does not overwrite a note written after the delete, and ignores a missing delete", async () => {
+    const { notes } = mk();
+    const saved = (await notes.put(target, "old"))!;
+    const removed = (await notes.remove(saved.id))!;
+    await notes.put(target, "new");
+    expect(await notes.restore(removed)).toBeNull();
+    expect(notes.peek(saved.id)?.text).toBe("new");
+    expect(await notes.remove("nope")).toBeUndefined();
+  });
+});

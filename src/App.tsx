@@ -63,6 +63,7 @@ import { retrySide } from "./engine/retryEligibility";
 import { readLastTab, saveLastTab } from "./services/lastTab";
 import { accountsRequest } from "./services/accountsRequest";
 import { coachNoteLine, moveNotes, noteKey } from "./services/moveNotes";
+import { TodayReminder } from "./components/TodayReminder";
 
 // Read once: the tab to reopen on reload (see lastTab.ts). Never Review, never a tab that needs a game.
 const initialTab = readLastTab();
@@ -869,6 +870,10 @@ export function App() {
         engineLabel={engineReady ? stockfishService.getEngineName() : null}
         engineError={engineFailed}
       />
+
+      {mode !== "training" && (
+        <TodayReminder onBack={() => { if (guardLeave("training", "tab")) switchTab("training"); }} />
+      )}
 
       {/* Everything under the header reserves the coach's width while it is open; the header itself never reflows. */}
       <div className={`flex-1 min-w-0 flex flex-col${isAiCoachOpen && !coachInTab ? ` ${COACH_ROOT_RESERVE}` : ""}`}>

@@ -259,16 +259,33 @@ export function createMoveNotes(store: NoteStore, opts: MoveNotesOptions = {}) {
       await persist([checked]);
       return live(checked) ?? null;
     },
-    /** Delete a note. Kept as a tombstone so the delete can sync. */
-    async remove(id: string): Promise<void> {
+    /** Delete a note. Kept as a tombstone so the delete can sync. Returns the note that was removed (for Undo). */
+    async remove(id: string): Promise<MoveNote | undefined> {
       await ready();
       const prev = cache.get(id);
-      if (!prev || prev.deleted) return;
+      if (!prev || prev.deleted) return undefined;
+      const removed = live(prev);
       const row: StoredNote = { ...prev, text: "", deleted: true, sent: undefined, updatedAt: Math.max(now(), prev.updatedAt + 1) };
       delete row.sent;
       cache = new Map(cache).set(id, row);
       emit("local");
       await persist([row]);
+      return removed;
+    },
+    /**
+     * Undo a delete: put the note back with its original createdAt. The row is newer than the tombstone
+     * (so sync sees a fresh updatedAt and uploads it) and unsent. A note written in the meantime wins.
+     */
+    async restore(note: MoveNote): Promise<MoveNote | null> {
+      await ready();
+      const cur = cache.get(note.id);
+      if (cur && !cur.deleted) return null;
+      const row = parseStoredNote({ ...note, updatedAt: Math.max(now(), (cur?.updatedAt ?? 0) + 1) });
+      if (!row || !row.text) return null;
+      cache = new Map(cache).set(row.id, row);
+      emit("local");
+      await persist([row]);
+      return live(row) ?? null;
     },
     /** All live notes, newest edit first. */
     async all(): Promise<MoveNote[]> {
