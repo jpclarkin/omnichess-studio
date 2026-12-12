@@ -1,6 +1,7 @@
 import type { AnalyzedMove, GameAnalysisReport, MoveGrade } from "../types/chess";
 import { isEngineTopFlagged } from "../engine/gradeDisplay";
-import { isTimeTrouble } from "./insights";
+import { classifyMistake, isTimeTrouble } from "./insights";
+import { motifsForMistake, MOTIF_LABELS, TAGGED_TYPES } from "./tacticMotifs";
 
 type Side = "w" | "b";
 
@@ -205,9 +206,16 @@ function topErrors(moves: AnalyzedMove[], color: Side, cap: number): AnalyzedMov
     .sort((a, b) => a.ply - b.ply);
 }
 
+/** "; missed fork" when the engine's better move was a recognisable tactic. */
+function motifText(m: AnalyzedMove): string {
+  if (!m.bestLineSan?.length || !TAGGED_TYPES.has(classifyMistake(m))) return "";
+  const r = motifsForMistake(`${m.color}${m.ply}`, m.fenBefore, m.bestLineSan, m.bestMoveSan);
+  return r?.primary && r.primary !== "other" ? ` (missed ${MOTIF_LABELS[r.primary].toLowerCase()})` : "";
+}
+
 function momentLine(m: AnalyzedMove, who: string): string {
   const best = m.bestMoveSan && m.bestMoveSan !== m.san ? `; engine preferred ${preferredLabel(m)}` : "";
-  return `- ${who}${moveLabel(m)} (${gradeText(m.grade)}, ${costText(m)}${best})`;
+  return `- ${who}${moveLabel(m)} (${gradeText(m.grade)}, ${costText(m)}${best})${motifText(m)}`;
 }
 
 /**

@@ -464,3 +464,21 @@ export function countMotifs(list: readonly { motif?: MotifId }[]): { id: MotifId
 
 /** The Insights card needs at least this many specifically tagged tactics (not "other"). */
 export const MIN_TAGGED_FOR_CARD = 5;
+
+export interface TacticRow {
+  id: MotifId;
+  count: number;
+  label: string;
+  /** Lichess puzzle theme page for more practice, when the app has a validated one. */
+  url: string | null;
+}
+
+/**
+ * Rows for the Insights "Tactics you miss" card: specifically tagged tactics only ("other tactic"
+ * is not a pattern worth practising). Null when there are fewer than MIN_TAGGED_FOR_CARD of them.
+ */
+export function tacticsCardRows(list: readonly { motif?: MotifId }[]): TacticRow[] | null {
+  const rows = countMotifs(list).filter((r) => r.id !== "other");
+  if (rows.reduce((n, r) => n + r.count, 0) < MIN_TAGGED_FOR_CARD) return null;
+  return rows.map((r) => ({ ...r, label: MOTIF_PLURALS[r.id], url: motifPuzzleUrl(r.id) }));
+}
