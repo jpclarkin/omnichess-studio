@@ -11,6 +11,13 @@ import {
 import { readPlanViewState, savePlanViewState } from "../../services/planViewState";
 import type { FocusArea, PlanTask, WeeklyPlan, FocusId } from "../../services/coachPlan";
 
+export interface GoalView {
+  text: string;
+  complete: boolean;
+  why: string | null;
+  link: { label: string; url: string } | null;
+}
+
 interface Props {
   plan: WeeklyPlan;
   drillProgressFor: (focusId: FocusId) => number;
@@ -20,6 +27,8 @@ interface Props {
   dueCountFor?: (focusId: FocusId) => number;
   /** The stored game a task's "Open game" button opens (null = none available). Defaults to the task's own id. */
   gameIdFor?: (task: PlanTask) => string | null;
+  /** Progress for a tracked-goal task (time-control goal); null for every other task and for older plans. */
+  goalFor?: (task: PlanTask) => GoalView | null;
   onToggle: (taskId: string) => void;
   onRebuild: () => void;
   /** Starts or resumes the guided Today session. */
@@ -83,8 +92,8 @@ function DayChip({ chip, selected, onSelect, tabIndex, setRef, onKeyDown }: {
   );
 }
 
-function TaskRow({ t, rank, plan, solved, gameId, onToggle, onStartDrills, onOpenGame, available }: {
-  t: PlanTask; rank: number; plan: WeeklyPlan; solved: number | null; gameId: string | null; available: number;
+function TaskRow({ t, rank, plan, solved, gameId, goal, onToggle, onStartDrills, onOpenGame, available }: {
+  t: PlanTask; rank: number; plan: WeeklyPlan; solved: number | null; gameId: string | null; available: number; goal: GoalView | null;
   onToggle: () => void; onStartDrills: () => void; onOpenGame: (id: string, ply?: number) => void;
 }) {
   const done = !!plan.done[t.id];
@@ -106,12 +115,24 @@ function TaskRow({ t, rank, plan, solved, gameId, onToggle, onStartDrills, onOpe
             {solved !== null && t.target ? (
               <p className="text-[11px] text-emerald-300 sm:shrink-0 sm:whitespace-nowrap">{Math.min(solved, t.target)} / {t.target} solved this week</p>
             ) : null}
+            {goal ? <p className="text-[11px] text-emerald-300 sm:shrink-0 sm:whitespace-nowrap">{goal.text}</p> : null}
           </div>
+          {goal?.why && (
+            <details className="mt-0.5 text-[11px] text-slate-400">
+              <summary className={`cursor-pointer w-fit rounded ${BTN_FOCUS}`}>Why this goal</summary>
+              <p className="mt-0.5">{goal.why}</p>
+            </details>
+          )}
         </div>
       </div>
       <div className="flex sm:shrink-0 [&>*]:flex-1 sm:[&>*]:flex-none">
         {t.kind === "drills" && (
           <button type="button" onClick={onStartDrills} aria-label={taskLabel("Start", t.title)} className={PRIMARY_BTN}>Start</button>
+        )}
+        {goal?.link && (
+          <a href={goal.link.url} target="_blank" rel="noopener noreferrer" aria-label={taskLabel(goal.link.label, t.title)} className={SECONDARY_BTN}>
+            {goal.link.label} <ExternalLink className="w-3 h-3" aria-hidden />
+          </a>
         )}
         {t.url && (
           <a href={t.url} target="_blank" rel="noopener noreferrer" aria-label={taskLabel("Open", t.title)} className={SECONDARY_BTN}>
@@ -287,7 +308,7 @@ function DayPanel({ d, plan, children }: { d: WeekDay; plan: WeeklyPlan; childre
   );
 }
 
-export function PlanTab({ plan, drillProgressFor, drillCountFor, dueCountFor, gameIdFor, onToggle, onRebuild, onStartToday, todayActive, onStartDrills, onOpenGame }: Props) {
+export function PlanTab({ plan, drillProgressFor, drillCountFor, dueCountFor, gameIdFor, goalFor, onToggle, onRebuild, onStartToday, todayActive, onStartDrills, onOpenGame }: Props) {
   const [view, setView] = useState(readPlanViewState);
   useEffect(() => { savePlanViewState(view); }, [view]);
   const chipRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -419,6 +440,7 @@ export function PlanTab({ plan, drillProgressFor, drillCountFor, dueCountFor, ga
                       solved={t.kind === "drills" ? drillProgressFor(t.focusId) : null}
                       available={drillCountFor(t.focusId)}
                       gameId={t.gameId ? (gameIdFor ? gameIdFor(t) : t.gameId) : null}
+                      goal={goalFor ? goalFor(t) : null}
                       onToggle={() => onToggle(t.id)}
                       onStartDrills={() => onStartDrills(t.focusId)}
                       onOpenGame={onOpenGame}
