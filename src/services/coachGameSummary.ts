@@ -1,4 +1,5 @@
 import type { AnalyzedMove, GameAnalysisReport, MoveGrade } from "../types/chess";
+import { isEngineTopFlagged } from "../engine/gradeDisplay";
 
 type Side = "w" | "b";
 
@@ -53,9 +54,27 @@ function signedPawns(cp: number): string {
 
 function tableLine(m: AnalyzedMove, studentColor: Side | undefined): string {
   const ev = formatEval(m);
-  const pref = !PERFECT_GRADES.has(m.grade) && m.bestMoveSan && m.bestMoveSan !== m.san ? `; engine preferred ${m.bestMoveSan}` : "";
+  const g = effGrade(m);
+  const pref = !PERFECT_GRADES.has(g) && m.bestMoveSan && m.bestMoveSan !== m.san ? `; engine preferred ${m.bestMoveSan}` : "";
   const mark = studentColor && m.color === studentColor ? " *" : "";
-  return `${moveLabel(m)}${mark} (${gradeText(m.grade)}${ev ? `, ${ev}` : ""}${pref})`;
+  return `${moveLabel(m)}${mark} (${gradeText(g)}${ev ? `, ${ev}` : ""}${pref})`;
+}
+
+/** Grade shown to the coach: an error-graded move that is the engine's own top move counts as best (stored data unchanged). */
+function effGrade(m: AnalyzedMove): MoveGrade {
+  return isEngineTopFlagged(m) ? "best" : m.grade;
+}
+
+/** Stored per-side counts with engine-top "errors" moved from their error grade to best, so counts agree with the listed moves. */
+function adjustedCounts(moves: AnalyzedMove[], color: Side, counts: Record<MoveGrade, number> | undefined): Record<MoveGrade, number> | undefined {
+  if (!counts) return counts;
+  const out = { ...counts };
+  for (const m of moves) {
+    if (m.color !== color || !isEngineTopFlagged(m) || (out[m.grade] ?? 0) <= 0) continue;
+    out[m.grade]--;
+    out.best = (out.best ?? 0) + 1;
+  }
+  return out;
 }
 
 /** Per-side average accuracy by phase, e.g. "Accuracy by phase: opening You 94 / Opponent 88, ...". Null without phase+accuracy data. */
@@ -88,7 +107,7 @@ function evalTable(moves: AnalyzedMove[], studentColor: Side | undefined): strin
   }
   const keep = new Set<number>();
   ordered.forEach((m, i) => {
-    if (i < TABLE_HEAD_PLIES || i >= ordered.length - TABLE_TAIL_PLIES || m.grade !== "good" && !PERFECT_GRADES.has(m.grade)) keep.add(i);
+    if (i < TABLE_HEAD_PLIES || i >= ordered.length - TABLE_TAIL_PLIES || effGrade(m) !== "good" && !PERFECT_GRADES.has(effGrade(m))) keep.add(i);
   });
   out.push(
     `Move-by-move evaluations (trimmed: this game has ${ordered.length} plies, so only the first ${TABLE_HEAD_PLIES}, every inaccuracy/mistake/blunder/missed win, and the last ${TABLE_TAIL_PLIES} are listed; "..." marks omitted good or best moves). ${legend}`
@@ -133,7 +152,7 @@ function countsText(counts: Record<MoveGrade, number> | undefined): string {
 
 function topErrors(moves: AnalyzedMove[], color: Side, cap: number): AnalyzedMove[] {
   return moves
-    .filter((m) => m.color === color && ERROR_GRADES.has(m.grade))
+    .filter((m) => m.color === color && ERROR_GRADES.has(m.grade) && !isEngineTopFlagged(m))
     .sort((a, b) => moveCost(b) - moveCost(a))
     .slice(0, cap)
     .sort((a, b) => a.ply - b.ply);
@@ -169,12 +188,12 @@ export function summarizeGameForCoach(input: GameSummaryInput): string {
   if (studentColor) {
     const opp: Side = studentColor === "w" ? "b" : "w";
     lines.push(`Accuracy: student ${accOf(studentColor)}%, opponent ${accOf(opp)}%.`);
-    lines.push(`Student moves: ${countsText(report.gradeCounts?.[studentColor])}.`);
-    lines.push(`Opponent moves: ${countsText(report.gradeCounts?.[opp])}.`);
+    lines.push(`Student moves: ${countsText(adjustedCounts(moves, studentColor, report.gradeCounts?.[studentColor]))}.`);
+    lines.push(`Opponent moves: ${countsText(adjustedCounts(moves, opp, report.gradeCounts?.[opp]))}.`);
   } else {
     lines.push(`Accuracy: White ${accOf("w")}%, Black ${accOf("b")}%.`);
-    lines.push(`White moves: ${countsText(report.gradeCounts?.w)}.`);
-    lines.push(`Black moves: ${countsText(report.gradeCounts?.b)}.`);
+    lines.push(`White moves: ${countsText(adjustedCounts(moves, "w", report.gradeCounts?.w))}.`);
+    lines.push(`Black moves: ${countsText(adjustedCounts(moves, "b", report.gradeCounts?.b))}.`);
   }
 
   if (studentColor) {

@@ -8,6 +8,7 @@
 import { Chess } from "chess.js";
 import type { AnalyzedMove, EngineCandidateLine } from "../types/chess";
 import { generateCoachExplanation } from "./commentaryEngine";
+import { isEngineTopFlagged, ENGINE_TOP_MOVE_NOTE } from "./gradeDisplay";
 
 /** White-POV eval text: "+1.20", "-1.44", "0.00", "+M3" / "-M3". */
 export function formatWhiteEval(score: number, isMate?: boolean, mateIn?: number): string {
@@ -52,10 +53,16 @@ export function resolveEngineBest(
  * numbers, so the panel regenerates it from the stored evals; falls back to the stored text.
  */
 export function explanationForDisplay(m: AnalyzedMove): string {
+  const flagged = isEngineTopFlagged(m);
+  const text = explanationText(m, flagged);
+  return flagged ? `${text} ${ENGINE_TOP_MOVE_NOTE}` : text;
+}
+
+function explanationText(m: AnalyzedMove, flagged: boolean): string {
   try {
     const mv = new Chess(m.fenBefore).move(m.san);
     return generateCoachExplanation({
-      grade: m.grade,
+      grade: flagged ? "best" : m.grade,
       san: m.san,
       piece: mv.piece,
       from: mv.from,
@@ -73,7 +80,7 @@ export function explanationForDisplay(m: AnalyzedMove): string {
       fenAfter: m.fenAfter,
     });
   } catch {
-    return m.explanation;
+    return flagged ? `${m.san} is the engine's top move.` : m.explanation;
   }
 }
 

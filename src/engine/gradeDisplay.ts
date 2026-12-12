@@ -10,6 +10,8 @@
  *   - stored `best` and the played move IS the engine's top move -> "best"
  *   - stored `best` but the engine preferred another move        -> "excellent"
  *     (still within 0.02 win-chance of the top move, i.e. a tiny eval loss)
+ *   - stored inaccuracy/mistake/blunder/missed_win but the played move IS the engine's top move
+ *     (deeper "after" search came out lower)                       -> "best" (see isEngineTopFlagged)
  *   - every other stored grade is shown as stored.
  * If we cannot tell what the engine's top move was, the stored grade is kept.
  */
@@ -30,7 +32,23 @@ export function playedEngineTop(m: TopInfo): boolean | null {
   return null;
 }
 
+const TOP_MOVE_FLAGGED_GRADES: ReadonlySet<MoveGrade> = new Set(["inaccuracy", "mistake", "blunder", "missed_win"]);
+
+/** Note shown in place of a "better move" claim when the played move is the engine's own top move. */
+export const ENGINE_TOP_MOVE_NOTE = "Engine's top move; its evaluation dropped on a deeper search.";
+
+/**
+ * True when the stored grade is an error (inaccuracy/mistake/blunder/missed win) although the played
+ * move IS the engine's top move. gameAnalysis grades a move by comparing two independent searches, so
+ * the deeper "after" search can come out lower even for the engine's own choice. Display-only: the
+ * stored grade, accuracy and performance numbers are untouched.
+ */
+export function isEngineTopFlagged(m: TopInfo & Pick<AnalyzedMove, "grade">): boolean {
+  return TOP_MOVE_FLAGGED_GRADES.has(m.grade) && playedEngineTop(m) === true;
+}
+
 export function displayGrade(m: TopInfo & Pick<AnalyzedMove, "grade">): DisplayGrade {
+  if (isEngineTopFlagged(m)) return "best";
   if (m.grade !== "best") return m.grade;
   return playedEngineTop(m) === false ? "excellent" : "best";
 }

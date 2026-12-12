@@ -6,6 +6,7 @@
 import { Chess } from "chess.js";
 import type { AnalyzedMove, GamePhase } from "../types/chess";
 import { materialBalance } from "../engine/grading";
+import { isEngineTopFlagged } from "../engine/gradeDisplay";
 import { aggregateExpected, expectedScoreAfterMove12 } from "./openingExpected";
 import { uciLineFens } from "../engine/stockfishService";
 import type { GameRecord, Outcome, Platform, TimeClass } from "./gameStore";
@@ -128,6 +129,8 @@ export interface Insights {
   mistakeCounts: Record<MistakeType, number>;
   timeTroubleMistakes: number;
   totalMistakes: number;
+  /** Error-graded moves skipped because the played move was the engine's top move (a deeper search lowered its eval). */
+  engineTopMoveFlags: number;
   conversion: ConversionStats;
   openings: OpeningStat[];
   recent: PeriodStats;
@@ -264,6 +267,7 @@ export function computeInsights(games: GameRecord[], window = 100): Insights {
   const inaccuracies: MistakeExample[] = [];
   const mistakeCounts = Object.fromEntries(Object.keys(MISTAKE_LABELS).map((k) => [k, 0])) as Record<MistakeType, number>;
   let timeTroubleMistakes = 0;
+  let engineTopMoveFlags = 0;
   const conversion: ConversionStats = { windowGames: win.length, winningGames: 0, converted: 0, thrown: [] as string[] };
   const openingMap = new Map<string, { stat: OpeningStat; evals: number[]; accs: number[]; scores: number[]; exps: (number | null)[] }>();
   const accAll: number[] = [];
@@ -288,6 +292,8 @@ export function computeInsights(games: GameRecord[], window = 100): Insights {
       if (m.accuracy != null) phaseAcc[phase].push(m.accuracy);
       const isInaccuracy = m.grade === "inaccuracy";
       if (!isInaccuracy && !MISTAKE_GRADES.has(m.grade)) continue;
+      // The engine's own top move is never a "better move was X" drill, whatever the deeper search said.
+      if (isEngineTopFlagged(m)) { engineTopMoveFlags++; continue; }
       const type = classifyMistake(m);
       const tt = isTimeTrouble(m.clock, g.initialSeconds);
       if (!isInaccuracy) {
@@ -373,6 +379,7 @@ export function computeInsights(games: GameRecord[], window = 100): Insights {
     mistakeCounts,
     timeTroubleMistakes,
     totalMistakes: mistakes.length,
+    engineTopMoveFlags,
     conversion,
     openings,
     recent: periodStats(analyzed.slice(0, 20)),
