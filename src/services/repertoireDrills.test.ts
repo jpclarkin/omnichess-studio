@@ -4,7 +4,7 @@ import { buildOpeningTree } from "./openingTree";
 import { parseRepertoire } from "./repertoire";
 import {
   buildRepertoireDrills, dueRepertoireDrills, isRepertoireAnswer, isRepertoireId, loadRepertoireProgress, MAX_REPERTOIRE_DRILLS,
-  recordRepertoireAttempt, REP_PROGRESS_KEY, repertoireDrillId,
+  recordRepertoireAttempt, REP_PROGRESS_KEY, repertoireDrillId, drillPositionLabel, repertoireTabLabel,
 } from "./repertoireDrills";
 import { loadDrillProgress, recordDrillAttempt, scheduleNext, solvedThisWeek } from "./coachPlan";
 import { computePracticeStats, indexMistakes } from "./progress";
@@ -145,5 +145,18 @@ describe("Today repertoire step", () => {
     const back = parseToday(JSON.stringify({ ...s, repIds: [...reps.slice(0, 2), "g#9"] }), now)!;
     expect(back.repIds).toEqual(reps.slice(0, 2));
     expect(parseToday(JSON.stringify({ ...s, repIds: undefined }), now)!.repIds).toBeUndefined();
+  });
+});
+
+describe("R13-11 labels", () => {
+  const start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+  it("names the standard start position", () => {
+    expect(drillPositionLabel({ fen: start, lineSan: [] })).toBe("Starting position");
+    expect(drillPositionLabel({ fen: "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1", lineSan: [] })).toBe("Position from your repertoire");
+    expect(drillPositionLabel({ fen: start, lineSan: ["e4"] })).toBeNull();
+  });
+  it("says drills and due in the colour tab", () => {
+    expect(repertoireTabLabel("w", 7, 3)).toBe("White (7 drills, 3 due)");
+    expect(repertoireTabLabel("b", 1, 0)).toBe("Black (1 drill, 0 due)");
   });
 });

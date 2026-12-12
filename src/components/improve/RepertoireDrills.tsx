@@ -8,7 +8,7 @@ import { coachBoards } from "../../services/coachContext";
 import { soundManager } from "../../audio/soundManager";
 import type { DrillProgress } from "../../services/coachPlan";
 import type { RepertoireColor } from "../../services/repertoire";
-import { dueRepertoireDrills, isRepertoireAnswer, LOW_REPERTOIRE_POSITIONS, recordRepertoireAttempt, type RepertoireDrill } from "../../services/repertoireDrills";
+import { dueRepertoireDrills, drillPositionLabel, repertoireTabLabel, isRepertoireAnswer, LOW_REPERTOIRE_POSITIONS, recordRepertoireAttempt, type RepertoireDrill } from "../../services/repertoireDrills";
 import { formatLine } from "../../services/openingTree";
 import { formatNextReview } from "../../services/drillFilter";
 import { logPractice } from "../../services/practiceLog";
@@ -98,7 +98,7 @@ export function RepertoireDrills({ data, progress, theme, onProgress, onOpenOpen
                 onClick={() => { setColor(c); setPinned(null); }}
                 className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer ${color === c ? "bg-[#222736] text-white" : "text-slate-400 hover:text-slate-200"}`}
               >
-                {c === "w" ? "White" : "Black"} <span className="text-[10px] text-slate-500">{data.drills[c].length}</span>
+                {repertoireTabLabel(c, data.drills[c].length, dueRepertoireDrills(data.drills[c], progress, now).length)}
               </button>
             ))}
           </div>
@@ -189,7 +189,7 @@ function DrillCard({ drill, progress, theme, onAttempt, onNext }: {
         <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-4">
           <div className="text-[11px] uppercase tracking-wider text-emerald-400 font-semibold">Repertoire · {drill.color === "w" ? "White" : "Black"}</div>
           <h3 className="text-white font-bold mt-1">What is your repertoire move here?</h3>
-          <p className="text-xs text-slate-400 mt-1 font-mono">{drill.lineSan.length ? formatLine(drill.lineSan) : "Position from your repertoire"}</p>
+          <p className="text-xs text-slate-400 mt-1 font-mono">{drill.lineSan.length ? formatLine(drill.lineSan) : drillPositionLabel(drill)}</p>
           {drill.leftGames > 0 && (
             <p className="text-[11px] text-amber-300/80 mt-1">You left book here in {plural(drill.leftGames, "game")}.</p>
           )}
