@@ -32,10 +32,11 @@ Chess.com/Lichess games (`syncService`, or the Edge Function when cloud sync is 
 | IndexedDB `omnichess` / `games` | The game archive and stored analysis (via `gameStore`) |
 | IndexedDB `omnichess_practice` / `events` | Append-only practice log |
 | IndexedDB `omnichess_confirm` / `results` | Cache of confirm-search results |
+| IndexedDB `omnichess_notes` / `notes` | Notes on a move (`moveNotes`; deletes kept as tombstones for sync) |
 | `omnichess_sync_settings_v1`, `_last_sync_v1` | Usernames, last sync time |
 | `omnichess_weekly_plan_v1`, `_drill_progress_v1` | Saved plan, spaced-repetition progress |
 | `omnichess_improve_state_v1`, `_plan_view_v2` (sessionStorage), `omnichess_last_tab_v1`, `_review_tab` | UI state |
-| `omnichess_cloud_v1`, `_cloud_pending_v1`, `_cloud_pulled_v2_*`, `_practice_pulled_v1_*` | Cloud-sync config, queue, pull cursors |
+| `omnichess_cloud_v1`, `_cloud_pending_v1`, `_cloud_pulled_v2_*`, `_practice_pulled_v1_*`, `_notes_pulled_v1_*` | Cloud-sync config, queue, pull cursors |
 | `omnichess_coaching_prefs_v1` (+`_backup_v1`), `omnichess_repertoire_v1` (+`_backup_v1`) | Coaching prefs, repertoires |
 | `omnichess_ai_coach_settings_v1` | Coach provider and API keys (never leave the browser except to their service) |
 | `omnichess_engine_match_v1`, `_recent_v1`, `omnichess_puzzle_*_v1`, `_daily_puzzle_cache_v1`, `_resource_history_v1`, `omnichess.showEvalBar` | Training stats and caches |
@@ -44,7 +45,7 @@ Changing a stored shape means bumping the versioned key or migrating; real users
 
 ## Supabase (optional; the app must work with no project)
 
-Migrations in `supabase/migrations/` (timestamped): `games`, `sync_accounts` (cloud_sync, sync_schedule, sync_safety), `repertoires`, `practice_events` + `coaching_prefs` (practice_log), `practice_events` kind check extended for `engine_match`. Owner-only RLS via `private.is_project_owner()`. **A human reviews SQL before it is applied; never apply a migration (or run any Supabase write/DDL) unprompted.** Use the `add-migration` skill. Cloud code must tolerate a table not being migrated yet. `src/services/cloudRecord.ts` and `platforms.ts` are also imported by the `sync-games` Edge Function (Deno): no browser-only APIs, no runtime imports from other app modules (type imports are fine).
+Migrations in `supabase/migrations/` (timestamped): `games`, `sync_accounts` (cloud_sync, sync_schedule, sync_safety), `repertoires`, `practice_events` + `coaching_prefs` (practice_log), `practice_events` kind check extended for `engine_match`, `move_notes`. Owner-only RLS via `private.is_project_owner()`. **A human reviews SQL before it is applied; never apply a migration (or run any Supabase write/DDL) unprompted.** Use the `add-migration` skill. Cloud code must tolerate a table not being migrated yet. `src/services/cloudRecord.ts` and `platforms.ts` are also imported by the `sync-games` Edge Function (Deno): no browser-only APIs, no runtime imports from other app modules (type imports are fine).
 
 ## Invariants (each has cost us bugs)
 
