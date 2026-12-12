@@ -125,8 +125,8 @@ export function SyncPanel({
           needed, so controls above never move. */}
       {hasAccounts && (
         <>
+          {(busy || status.message) && (
           <div className="mt-3 min-h-6 text-xs flex items-center gap-2">
-            {(busy || status.message) && (
               <>
                 {busy ? (
                   <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin text-emerald-400" />
@@ -156,8 +156,8 @@ export function SyncPanel({
                   </button>
                 )}
               </>
-            )}
           </div>
+          )}
           {analyzing && status.analyzeTotal > 0 && (
             <div className="mt-1 w-full h-1.5 rounded-full overflow-hidden">
               <div className="bg-emerald-500 h-full transition-all" style={{ width: `${(status.analyzeDone / status.analyzeTotal) * 100}%` }} />
