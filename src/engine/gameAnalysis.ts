@@ -5,6 +5,7 @@
  * N+1 is reused as the "after" score of move N. If the engine is unavailable
  * the review fails loudly instead of silently substituting a weaker engine.
  */
+import { moveNumberAtPly } from "./moveNumbering";
 import { Chess, type Move } from "chess.js";
 import type { AnalyzedMove, EngineCandidateLine, GameAnalysisReport, MoveGrade } from "../types/chess";
 import { stockfishService, uciLineFens, type SearchResult, type StockfishService } from "./stockfishService";
@@ -85,6 +86,7 @@ export async function analyzeGame(pgnOrSans: string | string[], opts: AnalyzeOpt
 
   // Positions 0..N (start position and after each move).
   const fens = [moves[0]?.before ?? new Chess().fen(), ...moves.map((m) => m.after)];
+  const startFen = fens[0];
   const results: SearchResult[] = [];
   const scores: Score[] = [];
 
@@ -132,7 +134,8 @@ export async function analyzeGame(pgnOrSans: string | string[], opts: AnalyzeOpt
     acc[move.color].push(accuracy);
     gradeCounts[move.color][grade]++;
 
-    const moveNumber = Math.floor(i / 2) + 1;
+    const moveNumber = moveNumberAtPly(startFen, i + 1); // displayed number
+    const phaseMove = Math.floor(i / 2) + 1; // plies from the start: phase and commentary keep their calibrated meaning
     const evalBefore = scoreToDisplayCp(scores[i]);
     const evalAfter = scoreToDisplayCp(scores[i + 1]);
     const bestSan = before.bestMoveSan || move.san;
@@ -164,7 +167,7 @@ export async function analyzeGame(pgnOrSans: string | string[], opts: AnalyzeOpt
         evalBefore,
         evalAfter,
         ply: i + 1,
-        moveNumber,
+        moveNumber: phaseMove,
         fenBefore: move.before,
         fenAfter: move.after,
         allSansSoFar: [...sans],
@@ -176,7 +179,7 @@ export async function analyzeGame(pgnOrSans: string | string[], opts: AnalyzeOpt
       scoreAfter: scores[i + 1],
       winDrop: drop,
       accuracy: Math.round(accuracy),
-      phase: gamePhase(move.before, moveNumber),
+      phase: gamePhase(move.before, phaseMove),
       clock: clocks[i],
       bestLineSan: before.lines[0]?.pvSan.slice(0, 8) ?? [],
       replyLineUci: replyLine.slice(0, 6),

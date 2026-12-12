@@ -1,3 +1,4 @@
+import { pairMoveRows } from "../engine/moveNumbering";
 import React, { useEffect, useRef } from "react";
 import type { MoveGrade } from "../types/chess";
 import { gradeForDisplay } from "../engine/engineHelpLock";
@@ -32,14 +33,7 @@ export const MoveHistory: React.FC<MoveHistoryProps> = ({
     }
   }, [moves.length]);
 
-  const rows: { number: number; white?: MoveHistoryItem; black?: MoveHistoryItem }[] = [];
-  for (let i = 0; i < moves.length; i += 2) {
-    rows.push({
-      number: Math.floor(i / 2) + 1,
-      white: moves[i],
-      black: moves[i + 1],
-    });
-  }
+  const rows = pairMoveRows(moves).map((r) => ({ ...r, number: r.moveNumber }));
 
   const renderBadge = (grade?: MoveGrade) => {
     if (!grade) return null;
