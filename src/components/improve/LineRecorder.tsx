@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from "react";
 import { Chess } from "chess.js";
-import { CircleDot, ChevronDown, ChevronRight, Pencil, Trash2 } from "lucide-react";
+import { CircleDot, ChevronDown, ChevronRight, Pencil, Trash2, X } from "lucide-react";
 import { Chessboard } from "../Chessboard";
 import { RECORDER_LAYOUT, RECORDER_BOARD } from "../reviewLayout";
 import type { BoardTheme } from "../../types/chess";
@@ -17,7 +17,9 @@ import {
   isValidFen,
   lastMoveAt,
   listChapters,
+  defaultLineName,
   nodeAt,
+  sansAlong,
   pathNext,
   pathPrev,
   playMove,
@@ -31,6 +33,8 @@ import {
   type Path,
   type RecTree,
 } from "../../services/lineRecorder";
+import { detectOpening } from "../../data/openings";
+import { useEcoTableReady } from "../../data/useEcoTableReady";
 import { useOpenRequest } from "./useOpenRequest";
 import { displayBlocks } from "../../services/lineRecorderView";
 import { clearOpenRecorder, loadCourse, peekOpenRecorder, saveCourse } from "../../services/lineRecorderPrefs";
@@ -70,6 +74,9 @@ export const LineRecorder: React.FC<Props> = ({ colour, onColourChange, saved, o
   const plies = countMoves(tree);
   const chapters = useMemo(() => listChapters(saved), [saved]);
   const node = nodeAt(tree, path);
+  const ecoReady = useEcoTableReady();
+  const openingName = useMemo(() => (ecoReady ? (detectOpening(sansAlong(tree, endOfLine(tree, []))) ?? null)?.name ?? null : null), [tree, ecoReady]);
+  const defaultName = useMemo(() => defaultLineName(tree, openingName), [tree, openingName]);
 
   const setCourseAndRemember = (v: string) => {
     setCourse(v);
@@ -104,7 +111,7 @@ export const LineRecorder: React.FC<Props> = ({ colour, onColourChange, saved, o
   };
 
   const save = (opts: { next: boolean; allowDuplicate?: boolean }) => {
-    const pgn = toPgn(tree, { event: lineName.trim() || "Recorded line", colour, course });
+    const pgn = toPgn(tree, { event: lineName.trim() || defaultName || "Recorded line", colour, course });
     const before = parseRepertoire(saved, colour);
     const r = editing !== null && chapters[editing] ? replaceChapter(saved, editing, pgn) : appendChapter(saved, pgn, { allowDuplicate: opts.allowDuplicate });
     if (r.error) return setMessage({ kind: "error", text: r.error });
@@ -185,11 +192,24 @@ export const LineRecorder: React.FC<Props> = ({ colour, onColourChange, saved, o
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <label className="flex flex-col gap-1 text-[10px] text-slate-400">
           Course / source
-          <input value={course} onChange={(e) => setCourseAndRemember(e.target.value)} maxLength={120} placeholder="e.g. Chessable: Caro-Kann in 2 hours" className={field} />
+          <span className="relative">
+            <input value={course} onChange={(e) => setCourseAndRemember(e.target.value)} maxLength={120} placeholder="e.g. Chessable: Caro-Kann in 2 hours" className={`${field} w-full pr-7`} />
+            {course && (
+              <button
+                type="button"
+                onClick={() => setCourseAndRemember("")}
+                aria-label="Clear course"
+                title="Clear course"
+                className="absolute right-1 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </span>
         </label>
         <label className="flex flex-col gap-1 text-[10px] text-slate-400">
           Line name
-          <input value={lineName} onChange={(e) => setLineName(e.target.value)} maxLength={120} placeholder="e.g. Caro-Kann Advance: 3...c5 line" className={field} />
+          <input value={lineName} onChange={(e) => setLineName(e.target.value)} maxLength={120} placeholder={defaultName || "e.g. Caro-Kann Advance: 3...c5 line"} className={field} />
         </label>
       </div>
 
