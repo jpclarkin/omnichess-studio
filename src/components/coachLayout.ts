@@ -29,3 +29,53 @@ export function shouldCloseCoachOnKey(e: CoachKeyInfo): boolean {
 export function isModalDialogOpen(doc: Document = document): boolean {
   return doc.querySelector('[aria-modal="true"]') !== null;
 }
+
+// Game Review at 1024-1399px: the overlay drawer would cover the whole Review panel, so the coach docks as a tab inside it.
+export const COACH_TAB_MIN_WIDTH = 1024;
+export const COACH_TAB_MAX_WIDTH = 1399;
+export const REVIEW_TAB_ENGINE_ID = "review-tab-engine";
+export const REVIEW_TAB_COACH_ID = "review-tab-coach";
+export const REVIEW_PANEL_ENGINE_ID = "review-panel-engine";
+
+export type CoachPlacement = "drawer" | "tab";
+
+/** 'tab' only in Game Review ('analysis') at 1024-1399px; everywhere else the drawer (docked >= 1400, bottom sheet < 1024). */
+export function coachPlacement(width: number, mode: string): CoachPlacement {
+  return mode === "analysis" && width >= COACH_TAB_MIN_WIDTH && width <= COACH_TAB_MAX_WIDTH ? "tab" : "drawer";
+}
+
+export type ReviewTab = "engine" | "coach";
+const REVIEW_TABS: ReviewTab[] = ["engine", "coach"];
+
+/** Which tab an arrow/Home/End key moves to inside the tablist, or null to leave the key alone. */
+export function reviewTabKeyTarget(key: string, current: ReviewTab): ReviewTab | null {
+  const i = REVIEW_TABS.indexOf(current);
+  if (key === "ArrowLeft" || key === "ArrowUp") return REVIEW_TABS[(i + REVIEW_TABS.length - 1) % REVIEW_TABS.length];
+  if (key === "ArrowRight" || key === "ArrowDown") return REVIEW_TABS[(i + 1) % REVIEW_TABS.length];
+  if (key === "Home") return REVIEW_TABS[0];
+  if (key === "End") return REVIEW_TABS[REVIEW_TABS.length - 1];
+  return null;
+}
+
+const REVIEW_TAB_STORAGE_KEY = "omnichess_review_tab";
+
+/** Defensive parse of the remembered tab: anything unexpected means the Engine tab. */
+export function parseReviewTab(raw: unknown): ReviewTab {
+  return raw === "coach" ? "coach" : "engine";
+}
+
+export function loadReviewTab(): ReviewTab {
+  try {
+    return parseReviewTab(window.sessionStorage.getItem(REVIEW_TAB_STORAGE_KEY));
+  } catch {
+    return "engine";
+  }
+}
+
+export function saveReviewTab(tab: ReviewTab): void {
+  try {
+    window.sessionStorage.setItem(REVIEW_TAB_STORAGE_KEY, tab);
+  } catch {
+    /* storage unavailable: the tab just isn't remembered */
+  }
+}

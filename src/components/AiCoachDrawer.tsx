@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import {
   aiCoachService,
   cancelCoachSearch,
@@ -21,6 +22,10 @@ import {
   Send,
   Settings,
   Cpu,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
 } from "lucide-react";
 
 interface AiCoachDrawerProps {
@@ -32,6 +37,14 @@ interface AiCoachDrawerProps {
   getExtras: () => CoachExtras;
   /** A live game is in progress: the coach could name engine moves, so it stays closed (same rule as engine help). */
   locked?: boolean;
+  /**
+   * 'drawer' (default): fixed overlay/dock. 'tab': the same body is portalled into `slot` (the Review panel's Coach tab).
+   * This component stays mounted in both, so the thread, drafts and settings survive a window resize between placements.
+   */
+  placement?: "drawer" | "tab";
+  slot?: HTMLElement | null;
+  /** Game Review navigation: shows a |< < > >| move bar under the context line. */
+  reviewNav?: { ply: number; total: number; onFirst: () => void; onPrev: () => void; onNext: () => void; onLast: () => void };
 }
 
 let messageCounter = 0;
@@ -51,6 +64,9 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
   getBoard,
   getExtras,
   locked: gameLocked = false,
+  placement = "drawer",
+  slot = null,
+  reviewNav,
 }) => {
   const [messages, setMessages] = useState<CoachMessage[]>(() => [
     {
@@ -116,6 +132,11 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
       else if (opener && opener.isConnected) opener.focus();
     };
   }, [isOpen]);
+
+  // In the tab placement the slot element arrives after the first render: focus the message box once it is there.
+  useEffect(() => {
+    if (isOpen && slot) inputRef.current?.focus();
+  }, [isOpen, slot]);
 
   useEffect(() => {
     if (isOpen) {
@@ -202,16 +223,12 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
 
   const greetingText = coachGreeting(aiCoachService.hasLanguageModel() ? modelLabels[settings.selectedModel].replace(" • ", " (") + ")" : null);
 
-  return (
-    <aside
-      role="complementary"
-      aria-label="AI Coach"
-      id={COACH_DRAWER_ID}
-      onKeyDown={(e) => {
-        if (shouldCloseCoachOnKey({ key: e.key, defaultPrevented: e.defaultPrevented, isComposing: e.nativeEvent.isComposing, dialogOpen: isModalDialogOpen() })) onClose();
-      }}
-      className={`${COACH_PANEL_POSITION} bg-[#141620] border-[#2e3444] shadow-2xl flex flex-col`}
-    >
+  const inTab = placement === "tab";
+  const closeKeys = (e: React.KeyboardEvent) => {
+    if (shouldCloseCoachOnKey({ key: e.key, defaultPrevented: e.defaultPrevented, isComposing: e.nativeEvent.isComposing, dialogOpen: isModalDialogOpen() })) onClose();
+  };
+
+  const body = (
       <div className="flex flex-col h-full min-h-0">
         {/* Header */}
         <div className="p-3 sm:p-4 border-b border-[#252a37] bg-[#10121a] flex items-center justify-between gap-2 shrink-0">
@@ -253,8 +270,8 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
             </button>
             <button
               onClick={onClose}
-              aria-label="Close AI Coach"
-              title="Close (Esc)"
+              aria-label={inTab ? "Back to Engine tab" : "Close AI Coach"}
+              title={inTab ? "Back to Engine (Esc)" : "Close (Esc)"}
               className="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-[#1f2432] transition cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -420,6 +437,32 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
           </div>
         </div>
 
+        {reviewNav && (
+          <div className="bg-[#10121a] px-3 sm:px-4 py-1 border-b border-[#212634] flex items-center justify-between gap-2 shrink-0" role="group" aria-label="Move through the game">
+            <div className="flex items-center gap-1">
+              {([
+                { label: "First move", icon: <ChevronsLeft className="w-4 h-4" />, onClick: reviewNav.onFirst, disabled: reviewNav.ply <= 1 },
+                { label: "Previous move", icon: <ChevronLeft className="w-4 h-4" />, onClick: reviewNav.onPrev, disabled: reviewNav.ply <= 1 },
+                { label: "Next move", icon: <ChevronRight className="w-4 h-4" />, onClick: reviewNav.onNext, disabled: reviewNav.ply >= reviewNav.total },
+                { label: "Last move", icon: <ChevronsRight className="w-4 h-4" />, onClick: reviewNav.onLast, disabled: reviewNav.ply >= reviewNav.total },
+              ]).map((b) => (
+                <button
+                  key={b.label}
+                  type="button"
+                  onClick={b.onClick}
+                  disabled={b.disabled}
+                  aria-label={b.label}
+                  title={b.label}
+                  className="p-1.5 rounded-lg hover:bg-[#202534] disabled:opacity-30 text-slate-300 hover:text-white transition cursor-pointer"
+                >
+                  {b.icon}
+                </button>
+              ))}
+            </div>
+            <span className="text-[11px] font-mono text-slate-400">Ply {reviewNav.ply} / {reviewNav.total}</span>
+          </div>
+        )}
+
         {locked ? (
           <div className="flex-1 flex flex-col items-center justify-center gap-2 p-6 text-center" role="status">
             <Lock className="w-6 h-6 text-amber-300" />
@@ -523,6 +566,21 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
           </>
         )}
       </div>
+  );
+
+  if (inTab) {
+    return slot ? createPortal(<div className="h-full" onKeyDown={closeKeys}>{body}</div>, slot) : null;
+  }
+
+  return (
+    <aside
+      role="complementary"
+      aria-label="AI Coach"
+      id={COACH_DRAWER_ID}
+      onKeyDown={closeKeys}
+      className={`${COACH_PANEL_POSITION} bg-[#141620] border-[#2e3444] shadow-2xl flex flex-col`}
+    >
+      {body}
     </aside>
   );
 };

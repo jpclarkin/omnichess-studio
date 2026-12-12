@@ -11,7 +11,8 @@ const PuzzlesView = lazy(() => import("./components/PuzzlesView").then((m) => ({
 const OpeningExplorer = lazy(() => import("./components/OpeningExplorer").then((m) => ({ default: m.OpeningExplorer })));
 const ImproveView = lazy(() => import("./components/improve/ImproveView").then((m) => ({ default: m.ImproveView })));
 import { AiCoachDrawer } from "./components/AiCoachDrawer";
-import { COACH_ROOT_RESERVE } from "./components/coachLayout";
+import { COACH_ROOT_RESERVE, REVIEW_TAB_ENGINE_ID, coachPlacement, loadReviewTab, saveReviewTab, type ReviewTab } from "./components/coachLayout";
+import { useViewportWidth } from "./components/useViewportWidth";
 import { Navbar } from "./components/Navbar";
 import { NewGameModal } from "./components/NewGameModal";
 import { soundManager } from "./audio/soundManager";
@@ -96,6 +97,10 @@ export function App() {
   // Modals & Analysis
   const [isNewGameModalOpen, setIsNewGameModalOpen] = useState(false);
   const [isAiCoachOpen, setIsAiCoachOpen] = useState(false);
+  // Game Review at 1024-1399px docks the coach as a tab in the Review panel instead of the overlay drawer.
+  const [reviewTab, setReviewTabState] = useState<ReviewTab>(loadReviewTab);
+  const [coachSlot, setCoachSlot] = useState<HTMLDivElement | null>(null);
+  const viewportWidth = useViewportWidth();
   const [engineReady, setEngineReady] = useState(stockfishService.isReady());
   const [engineFailed, setEngineFailed] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -145,6 +150,22 @@ export function App() {
   const [dismissedBannerFor, setDismissedBannerFor] = useState<string | null>(null);
   /** True while a live game is underway: Review hides engine help (lines, previews, book, eval). */
   const helpLocked = engineHelpLocked({ liveMode, gameOver: !!gameOverReason, openedForReview: !!storedGameId });
+  const coachInTab = coachPlacement(viewportWidth, mode === "analysis" && analysisReport ? "analysis" : mode) === "tab";
+  // "Open" means the Coach tab is showing in the tab placement, otherwise the drawer is open.
+  const coachOpen = coachInTab ? reviewTab === "coach" : isAiCoachOpen;
+  const setReviewTab = (tab: ReviewTab, opts?: { focus?: boolean }) => {
+    setReviewTabState(tab);
+    saveReviewTab(tab);
+    // Leaving the Coach tab by Esc/Close: put focus on the Engine tab button (the Coach tab's contents are gone).
+    if (tab === "engine" && opts?.focus !== false) requestAnimationFrame(() => document.getElementById(REVIEW_TAB_ENGINE_ID)?.focus());
+  };
+  const openCoach = () => (coachInTab ? setReviewTab("coach", { focus: false }) : setIsAiCoachOpen(true));
+  const closeCoach = () => (coachInTab ? setReviewTab("engine") : setIsAiCoachOpen(false));
+  const toggleCoach = () => (coachOpen ? closeCoach() : openCoach());
+  const selectReviewPly = (ply: number) => {
+    setAnalysisPly(ply);
+    handleSelectPly(ply);
+  };
   // A new game clears the game-over reason, which also re-arms a dismissed banner.
   if (!gameOverReason && dismissedBannerFor) setDismissedBannerFor(null);
   const showGameOverBanner = shouldShowGameOverBanner({
@@ -179,16 +200,16 @@ export function App() {
     const refresh = () => void refreshPlayerProfile(() => gameStore.all(), () => ({ repertoire: loadRepertoire(), planFocus: planFocusLines() }));
     const stale = () => {
       invalidatePlayerProfile();
-      if (isAiCoachOpen) refresh();
+      if (coachOpen) refresh();
     };
-    if (isAiCoachOpen) refresh();
+    if (coachOpen) refresh();
     const offGames = onGamesChanged(stale);
     const offRep = subscribeRepertoire(stale);
     return () => {
       offGames();
       offRep();
     };
-  }, [isAiCoachOpen]);
+  }, [coachOpen]);
   const prevModeRef = useRef(mode);
   useEffect(() => {
     if (prevModeRef.current === mode) return;
@@ -726,14 +747,14 @@ export function App() {
           const muted = soundManager.toggleMute();
           setIsMuted(muted);
         }}
-        onOpenCoach={() => setIsAiCoachOpen((open) => !open)}
-        isCoachOpen={isAiCoachOpen}
+        onOpenCoach={toggleCoach}
+        isCoachOpen={coachOpen}
         engineLabel={engineReady ? stockfishService.getEngineName() : null}
         engineError={engineFailed}
       />
 
       {/* Everything under the header reserves the coach's width while it is open; the header itself never reflows. */}
-      <div className={`flex-1 min-w-0 flex flex-col${isAiCoachOpen ? ` ${COACH_ROOT_RESERVE}` : ""}`}>
+      <div className={`flex-1 min-w-0 flex flex-col${isAiCoachOpen && !coachInTab ? ` ${COACH_ROOT_RESERVE}` : ""}`}>
       {/* Main Container */}
       <main className="flex-1 max-w-7xl w-full mx-auto p-3 md:p-4 flex flex-col justify-start">
         {notice && (
@@ -946,19 +967,18 @@ export function App() {
                   timeClass={storedGameId ? reviewTimeClass : null}
                   ratingOffset={storedGameId ? reviewOffset : null}
                   selectedPly={analysisPly}
-                  onSelectPly={(ply) => {
-                    setAnalysisPly(ply);
-                    handleSelectPly(ply);
-                  }}
+                  onSelectPly={selectReviewPly}
                   onRetryBlunder={handleRetryBlunder}
                   retrySide={retrySide({ liveMode, storedGameId, playerColor })}
                   currentFen={viewGame.fen()}
                   pgn={game.pgn() || moves.map((m) => m.san).join(" ")}
                   onLoadPgn={(pgn) => confirmReplacingLiveGame(() => void handleLoadPgn(pgn))}
                   onAddToTrainingPlan={storedGameId ? undefined : handleAddToTrainingPlan}
-                  onOpenCoach={() => setIsAiCoachOpen(true)}
+                  onOpenCoach={openCoach}
                   onPreviewEngineMove={handlePreviewEngineMove}
                   engineHelpLocked={helpLocked}
+                  coachTab={coachInTab ? { active: reviewTab, onChange: setReviewTab } : undefined}
+                  onCoachSlot={setCoachSlot}
                 />
               ) : (
                 <>
@@ -1062,9 +1082,23 @@ export function App() {
 
       {/* AI Coach Drawer */}
       <AiCoachDrawer
-        isOpen={isAiCoachOpen}
+        isOpen={coachOpen}
         locked={helpLocked}
-        onClose={() => setIsAiCoachOpen(false)}
+        onClose={closeCoach}
+        placement={coachInTab ? "tab" : "drawer"}
+        slot={coachInTab ? coachSlot : null}
+        reviewNav={
+          mode === "analysis" && analysisReport
+            ? {
+                ply: analysisPly,
+                total: analysisReport.moves.length,
+                onFirst: () => selectReviewPly(1),
+                onPrev: () => analysisPly > 1 && selectReviewPly(analysisPly - 1),
+                onNext: () => analysisPly < analysisReport.moves.length && selectReviewPly(analysisPly + 1),
+                onLast: () => selectReviewPly(analysisReport.moves.length),
+              }
+            : undefined
+        }
         getBoard={() =>
           selectCoachContext(mode, {
             live: snapshotOf(game),
