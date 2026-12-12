@@ -29,7 +29,7 @@ import { playModeSwitch, playModeSwitchMessage, shouldStartFreshPassPlay,
   shouldStartFreshEnginePlay, newGameInitialMode, engineGameHeldOnPassPlay } from "./engine/playModeSwitch";
 import { LeaveGameDialog } from "./components/LeaveGameDialog";
 import { gameStore, onGamesChanged, type GameRecord } from "./services/gameStore";
-import { formatPlayerProfile, getCachedPlayerProfile, invalidatePlayerProfile, ratingForTimeClass, refreshPlayerProfile } from "./services/playerProfile";
+import { ensurePlayerProfile, formatPlayerProfile, getCachedPlayerProfile, invalidatePlayerProfile, ratingForTimeClass, refreshPlayerProfile } from "./services/playerProfile";
 import { loadRepertoire, subscribeRepertoire } from "./services/repertoire";
 import { cloudSync } from "./services/cloudSync";
 import { getRatingOffsets, offsetKey, type RatingOffset } from "./services/ratingOffset";
@@ -1211,6 +1211,7 @@ export function App() {
       <AiCoachDrawer
         isOpen={coachOpen}
         locked={helpLocked}
+        prepare={() => ensurePlayerProfile(() => gameStore.all(), () => ({ repertoire: loadRepertoire(), planFocus: planFocusLines(), weeklyGoal: currentPlanGoal() }))}
         onClose={closeCoach}
         placement={coachInTab ? "tab" : "drawer"}
         slot={coachInTab ? coachSlot : null}

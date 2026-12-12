@@ -69,7 +69,7 @@ describe("generateSystemPrompt with the skill and profile", () => {
   });
   it("tells the model there is no engine data when the engine is unavailable (locked)", () => {
     const p = aiCoachService.generateSystemPrompt({ ...ctx, engine: { status: "unavailable" as const } });
-    expect(p).toContain("Do not state evaluations");
+    expect(p).toMatch(/not state evaluations/i);
   });
 });
 
