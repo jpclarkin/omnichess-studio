@@ -208,10 +208,35 @@ function classifyMistakeUncached(m: AnalyzedMove): MistakeType {
   return "positional";
 }
 
-export function isTimeTrouble(clock: number | null | undefined, initialSeconds: number | null): boolean {
+/**
+ * Time-trouble threshold, relative to the time control:
+ *   threshold seconds = clamp(share * initialSeconds, floorSeconds, capSeconds)
+ * With the defaults (5%, 5s..45s): 60s -> 5s, 180s -> 9s, 300s -> 15s, 600s -> 30s, 900s+ -> 45s.
+ * Unknown base time falls back to the old flat 30 seconds. (Increment is not stored on GameRecord.)
+ */
+export const TIME_TROUBLE = { share: 0.05, floorSeconds: 5, capSeconds: 45, unknownSeconds: 30 } as const;
+
+/** Seconds on the clock below which a move counts as time trouble. */
+export function timeTroubleSeconds(initialSeconds?: number | null): number {
+  const c = TIME_TROUBLE;
+  if (!initialSeconds || initialSeconds <= 0) return c.unknownSeconds;
+  return Math.max(c.floorSeconds, Math.min(c.capSeconds, c.share * initialSeconds));
+}
+
+/** General wording of the rule, for text that spans time controls. */
+export function timeTroubleRule(): string {
+  const c = TIME_TROUBLE;
+  return `under ${Math.round(c.share * 100)}% of the starting clock (at least ${c.floorSeconds} and at most ${c.capSeconds} seconds)`;
+}
+
+/** Wording for one game's threshold, e.g. "under 15s". */
+export function timeTroubleLabel(initialSeconds?: number | null): string {
+  return `under ${Math.round(timeTroubleSeconds(initialSeconds))}s`;
+}
+
+export function isTimeTrouble(clock: number | null | undefined, initialSeconds?: number | null): boolean {
   if (clock == null) return false;
-  if (clock < 30) return true;
-  return initialSeconds ? clock < initialSeconds * 0.1 : false;
+  return clock < timeTroubleSeconds(initialSeconds);
 }
 
 function periodStats(games: GameRecord[]): PeriodStats {

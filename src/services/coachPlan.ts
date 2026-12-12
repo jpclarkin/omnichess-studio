@@ -4,7 +4,7 @@
  * drills from your own mistakes, themed puzzles, lessons and game reviews.
  */
 import type { Insights, MistakeExample, MistakeType, OpeningStat } from "./insights";
-import { MISTAKE_LABELS, conversionCaption } from "./insights";
+import { MISTAKE_LABELS, conversionCaption, timeTroubleRule } from "./insights";
 import { scoreToCp } from "../engine/grading";
 import { LESSONS } from "../data/lessons";
 import { resourcesFor, type Resource } from "../data/resources";
@@ -186,7 +186,7 @@ export function rankFocusAreas(ins: Insights, patterns: readonly Pattern[] = [])
     areas.push({
       id: "time_trouble", title: LESSONS.time_trouble.title, lessonId: "time_trouble",
       drillTypes: Object.keys(MISTAKE_LABELS) as MistakeType[], timeTroubleOnly: true,
-      evidence: `${pct(ins.timeTroubleMistakes / ins.totalMistakes)} of your mistakes (${ins.timeTroubleMistakes} of ${ins.totalMistakes}, last ${plural(g, "analyzed game")}) came with under 30 seconds (or under 10% of your time) left.`,
+      evidence: `${pct(ins.timeTroubleMistakes / ins.totalMistakes)} of your mistakes (${ins.timeTroubleMistakes} of ${ins.totalMistakes}, last ${plural(g, "analyzed game")}) came with ${timeTroubleRule()} left on your clock.`,
       severity: (ins.timeTroubleMistakes / g) * 0.9,
     });
   }

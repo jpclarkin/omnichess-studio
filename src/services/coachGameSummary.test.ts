@@ -197,14 +197,14 @@ describe("attribution and clocks", () => {
     const timed = [
       { ...mv(1, "e4", "good", 0), clock: 290 },
       { ...mv(2, "e5", "good", 0), clock: 280 },
-      { ...mv(3, "Qh5", "blunder", 0.3), clock: 20 },
+      { ...mv(3, "Qh5", "blunder", 0.3), clock: 10 },
       { ...mv(4, "Nc6", "good", 0), clock: 270 },
       { ...mv(5, "Bc4", "mistake", 0.1), clock: 200 },
     ];
     const t = summarizeGameForCoach({ report: report(timed), studentColor: "w", initialSeconds: 300 });
-    expect(t).toContain("Clock times are available for 3 of your moves: you had 0:20 left at your lowest, after 2. Qh5");
-    expect(t).toContain("1 of your 2 mistakes/blunders/missed wins came in time trouble");
-    expect(t).toContain("2. Qh5 at 0:20");
+    expect(t).toContain("Clock times are available for 3 of your moves: you had 0:10 left at your lowest, after 2. Qh5");
+    expect(t).toContain("1 of your 2 mistakes/blunders/missed wins came in time trouble (under 15s)");
+    expect(t).toContain("2. Qh5 at 0:10");
     expect(t).not.toContain("not saved");
   });
 });

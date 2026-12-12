@@ -88,7 +88,7 @@ describe("minePatterns", () => {
     const games = Array.from({ length: 30 }, (_, i) =>
       build(i, Array.from({ length: 20 }, (_, k) => {
         const low = k >= 14;
-        return { san: low ? "Bxe5+" : "Nf3", clock: low ? 20 : 250, bad: low };
+        return { san: low ? "Bxe5+" : "Nf3", clock: low ? 10 : 250, bad: low };
       })));
     const r = minePatterns(games);
     const t = r.patterns.find((p) => p.dimensions.time === "low");

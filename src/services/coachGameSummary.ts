@@ -1,6 +1,6 @@
 import type { AnalyzedMove, GameAnalysisReport, MoveGrade } from "../types/chess";
 import { isEngineTopFlagged } from "../engine/gradeDisplay";
-import { classifyMistake, isTimeTrouble } from "./insights";
+import { classifyMistake, isTimeTrouble, timeTroubleLabel } from "./insights";
 import { motifsForMistake, MOTIF_LABELS, TAGGED_TYPES } from "./tacticMotifs";
 
 type Side = "w" | "b";
@@ -164,7 +164,7 @@ export function clockLine(moves: AnalyzedMove[], studentColor: Side | undefined,
   const all = moves.filter((m) => m.color === studentColor && ERROR_GRADES.has(m.grade) && !isEngineTopFlagged(m));
   if (all.length) {
     s += slips.length
-      ? ` ${slips.length} of your ${all.length} mistakes/blunders/missed wins came in time trouble (under 30s${initialSeconds ? " or 10% of the clock" : ""}): ${slips.slice(0, 4).map((m) => `${moveLabel(m)} at ${fmtClock(m.clock as number)}`).join(", ")}.`
+      ? ` ${slips.length} of your ${all.length} mistakes/blunders/missed wins came in time trouble (${timeTroubleLabel(initialSeconds)}): ${slips.slice(0, 4).map((m) => `${moveLabel(m)} at ${fmtClock(m.clock as number)}`).join(", ")}.`
       : ` None of your ${all.length} mistakes/blunders/missed wins came in time trouble.`;
   }
   return s;
