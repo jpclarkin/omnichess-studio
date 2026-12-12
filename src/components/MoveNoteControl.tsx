@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { NotebookPen, Pencil, Trash2 } from "lucide-react";
 import { useNoteUndo } from "./useNoteUndo";
+import { noteAreaMinHeight } from "./noteArea";
 import { MAX_NOTE_CHARS, moveNotes, noteKey, type MoveNote, type NoteTarget } from "../services/moveNotes";
 
 interface Props {
@@ -24,6 +25,8 @@ export function MoveNoteControl({ target, heading, prominent }: Props) {
   const [saved, setSaved] = useState(false);
   const { deleted, remove, undo } = useNoteUndo();
   const box = useRef<HTMLDivElement>(null);
+  const area = useRef<HTMLDivElement>(null);
+  const [held, setHeld] = useState<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -60,6 +63,7 @@ export function MoveNoteControl({ target, heading, prominent }: Props) {
 
   return (
     <div ref={box} className="text-xs" data-testid="move-note">
+      <div ref={area} style={{ minHeight: noteAreaMinHeight(editing, held) }}>
       {editing ? (
         <div className="flex flex-col gap-1.5">
           <label className="sr-only" htmlFor={`note-${id}`}>
@@ -87,6 +91,7 @@ export function MoveNoteControl({ target, heading, prominent }: Props) {
               <button
                 type="button"
                 onClick={() => {
+                  setHeld(area.current?.offsetHeight ?? null);
                   void remove(id);
                   setEditing(false);
                 }}
@@ -132,6 +137,7 @@ export function MoveNoteControl({ target, heading, prominent }: Props) {
           <NotebookPen className="w-3.5 h-3.5" /> Add a note
         </button>
       )}
+      </div>
       <div className="h-4 text-[10px] text-slate-500 mt-0.5" aria-live="polite">
         {deleted ? (
           <>

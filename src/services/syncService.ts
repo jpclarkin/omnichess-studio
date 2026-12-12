@@ -34,6 +34,8 @@ export interface SyncSettings {
 export interface SyncStatus {
   phase: "idle" | "fetching" | "analyzing" | "error";
   message: string;
+  /** When `message` last changed (ms), so the UI can fade a transient result like "No new games." */
+  messageAt: number | null;
   lastSyncAt: number | null;
   newGames: number;
   /** Games finished in the current analysis run. */
@@ -98,6 +100,7 @@ class SyncService {
   private status: SyncStatus = {
     phase: "idle",
     message: "",
+    messageAt: null,
     lastSyncAt: readJson<{ at: number | null }>(LAST_SYNC_KEY, { at: null }).at,
     newGames: 0,
     analyzeDone: 0,
@@ -134,7 +137,7 @@ class SyncService {
   }
 
   private set(patch: Partial<SyncStatus>) {
-    this.status = { ...this.status, ...patch };
+    this.status = { ...this.status, ...patch, ...("message" in patch ? { messageAt: Date.now() } : {}) };
     this.emit();
   }
 
