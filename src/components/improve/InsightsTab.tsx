@@ -1,3 +1,4 @@
+import { ChartYAxis } from "./ChartYAxis";
 import type { ReactNode } from "react";
 import { TrendingUp, TrendingDown, Minus } from "lucide-react";
 import { MISTAKE_LABELS, conversionCaption, timeTroubleRule, type Insights, type OpeningStat, type MistakeType, type RatingSeries } from "../../services/insights";
@@ -39,9 +40,18 @@ function Sparkline({ s }: { s: RatingSeries }) {
   const span = Math.max(1, max - min);
   const d = pts.map((p, i) => `${i ? "L" : "M"}${(i / Math.max(1, pts.length - 1)) * 160},${36 - ((p.rating - min) / span) * 32}`).join(" ");
   return (
-    <svg viewBox="0 0 160 40" className="w-40 h-10" aria-label={`Rating history from ${min} to ${max}`}>
-      <path d={d} fill="none" stroke="currentColor" strokeWidth="1.5" className="text-emerald-400" />
-    </svg>
+    <div className="flex items-stretch gap-1.5 pt-3">
+      <ChartYAxis min={min} max={max} viewH={40} plotTop={4} plotBottom={36} heightClass="h-10" title="Rating" />
+      <div>
+        <svg viewBox="0 0 160 40" className="w-40 h-10" aria-label={`Rating history from ${min} to ${max}, last ${pts.length} games`}>
+          {[4, 20, 36].map((gy) => (
+            <line key={gy} x1="0" x2="160" y1={gy} y2={gy} stroke="currentColor" strokeWidth="0.5" className="text-slate-700" />
+          ))}
+          <path d={d} fill="none" stroke="currentColor" strokeWidth="1.5" className="text-emerald-400" />
+        </svg>
+        <div className="flex justify-between text-[10px] text-slate-500" aria-hidden="true"><span>older</span><span>latest</span></div>
+      </div>
+    </div>
   );
 }
 
@@ -55,10 +65,22 @@ function PerfChart({ t }: { t: PerfTrend }) {
   const y = (v: number) => 56 - ((v - min) / span) * 52;
   const path = (f: (p: (typeof pts)[number]) => number) => pts.map((p, i) => `${i ? "L" : "M"}${x(i)},${y(f(p))}`).join(" ");
   return (
-    <svg viewBox="0 0 300 60" className="w-full h-20" role="img" aria-label={`${t.timeClass}: rating about ${Math.round(pts[pts.length - 1].rating)}, rolling performance estimate about ${Math.round(pts[pts.length - 1].perfAvg)}`}>
-      <path d={path((p) => p.rating)} fill="none" stroke="currentColor" strokeWidth="1.5" className="text-sky-400" />
-      <path d={path((p) => p.perfAvg)} fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="4 2" className="text-amber-400" />
-    </svg>
+    <div className="flex items-stretch gap-1.5">
+      <ChartYAxis min={min} max={max} viewH={60} plotTop={4} plotBottom={56} heightClass="h-20" title="Rating" />
+      <div className="flex-1 min-w-0">
+        <svg viewBox="0 0 300 60" className="w-full h-20" role="img" aria-label={`${t.timeClass}: rating about ${Math.round(pts[pts.length - 1].rating)}, rolling performance estimate about ${Math.round(pts[pts.length - 1].perfAvg)}; vertical axis is rating from ${Math.round(min)} to ${Math.round(max)}`}>
+          {[4, 30, 56].map((gy) => (
+            <line key={gy} x1="0" x2="300" y1={gy} y2={gy} stroke="currentColor" strokeWidth="0.5" className="text-slate-700" />
+          ))}
+          <path d={path((p) => p.rating)} fill="none" stroke="currentColor" strokeWidth="1.5" className="text-sky-400" />
+          <path d={path((p) => p.perfAvg)} fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="4 2" className="text-amber-400" />
+        </svg>
+        <div className="flex justify-between text-[10px] text-slate-500" aria-hidden="true">
+          <span>older games</span>
+          <span>latest ({pts.length} {pts.length === 1 ? "game" : "games"} shown)</span>
+        </div>
+      </div>
+    </div>
   );
 }
 
