@@ -44,6 +44,15 @@ export function requestOpenRecorder(store: Store | null = session()): void {
   }
 }
 
+/** True when the flag is set, without clearing it (so the page can choose the right tab first). */
+export function peekOpenRecorder(store: Store | null = session()): boolean {
+  try {
+    return store?.getItem(OPEN_RECORDER_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 /** One-shot: true once if the flag was set, and clears it. */
 export function consumeOpenRecorder(store: Store | null = session()): boolean {
   try {

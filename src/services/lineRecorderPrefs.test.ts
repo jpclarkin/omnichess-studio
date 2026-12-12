@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { consumeOpenRecorder, loadCourse, requestOpenRecorder, saveCourse } from "./lineRecorderPrefs";
+import { consumeOpenRecorder, loadCourse, peekOpenRecorder, requestOpenRecorder, saveCourse } from "./lineRecorderPrefs";
 
 const fake = () => {
   const m = new Map<string, string>();
@@ -19,6 +19,15 @@ describe("lineRecorderPrefs", () => {
     requestOpenRecorder(s);
     expect(consumeOpenRecorder(s)).toBe(true);
     expect(consumeOpenRecorder(s)).toBe(false);
+  });
+  it("peeking does not clear the flag, so the page can pick the right tab first", () => {
+    const s = fake();
+    expect(peekOpenRecorder(s)).toBe(false);
+    requestOpenRecorder(s);
+    expect(peekOpenRecorder(s)).toBe(true);
+    expect(peekOpenRecorder(s)).toBe(true);
+    expect(consumeOpenRecorder(s)).toBe(true);
+    expect(peekOpenRecorder(s)).toBe(false);
   });
   it("tolerates missing or throwing storage", () => {
     expect(loadCourse(null)).toBe("");

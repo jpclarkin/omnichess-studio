@@ -247,12 +247,14 @@ export function clearReturnTo(): void {
 
 // ---- Practice log ----
 
-export type PlayItOutSource = "drill" | "review";
+export type PlayItOutSource = "drill" | "review" | "endgame_set";
 
 export interface PositionGameInfo {
   fen: string;
   source: PlayItOutSource;
   drillId?: string;
+  /** Set when the game was started from the must-know endgames card; the result is recorded against it. */
+  endgameId?: string;
   label: string;
   returnTo: ReturnTo | null;
 }
@@ -290,6 +292,7 @@ export interface PlayItOutRequest {
   label: string;
   source: PlayItOutSource;
   drillId?: string;
+  endgameId?: string;
   /** Undefined = let the App decide (Review: reopen the stored game on screen). */
   returnTo?: ReturnTo | null;
 }

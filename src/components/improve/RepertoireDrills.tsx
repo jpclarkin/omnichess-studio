@@ -1,3 +1,4 @@
+import { requestOpenRecorder } from "../../services/lineRecorderPrefs";
 import { useEffect, useMemo, useState } from "react";
 import { Chess } from "chess.js";
 import { CheckCircle2, ChevronRight, Eye, XCircle } from "lucide-react";
@@ -55,9 +56,21 @@ export function RepertoireDrills({ data, progress, theme, onProgress, onOpenOpen
       <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-6 text-sm text-slate-300 flex flex-col gap-3 items-start">
         <span>No repertoire yet. Import your repertoire in Opening Explorer &gt; My games, then come back to practise it from memory.</span>
         {onOpenOpenings && (
-          <button type="button" onClick={onOpenOpenings} className="px-4 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold rounded-lg cursor-pointer">
-            Open Opening Explorer
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={onOpenOpenings} className="px-4 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold rounded-lg cursor-pointer">
+              Open Opening Explorer
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                requestOpenRecorder();
+                onOpenOpenings();
+              }}
+              className="px-4 py-1.5 bg-[#212634] hover:bg-[#2a3042] text-slate-200 border border-[#30384c] text-xs font-semibold rounded-lg cursor-pointer"
+            >
+              Record lines from your course
+            </button>
+          </div>
         )}
       </div>
     );

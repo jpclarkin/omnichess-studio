@@ -1,3 +1,4 @@
+import type { EndgamePlayPosition } from "./EndgameSet";
 import { logPractice } from "../../services/practiceLog";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TodayBanner } from "./TodayBanner";
@@ -43,9 +44,11 @@ interface Props {
   onOpenGame: (gameId: string, ply?: number) => void;
   /** Switch to Opening Explorer (to import a repertoire). */
   onOpenOpenings?: () => void;
+  /** Starts a must-know endgame as a game against Stockfish (the Plan tab card). */
+  onPlayEndgame?: (position: EndgamePlayPosition) => void;
 }
 
-export function ImproveView({ theme, onOpenGame, onOpenOpenings }: Props) {
+export function ImproveView({ theme, onOpenGame, onOpenOpenings, onPlayEndgame }: Props) {
   // Coming back from a "Play it out" game: reopen the drill it started from (read once, cleared below).
   const [comeback] = useState(() => peekReturnTo());
   const { games, loading } = useGames();
@@ -390,6 +393,7 @@ export function ImproveView({ theme, onOpenGame, onOpenOpenings }: Props) {
           goalFor={(t) => goalProgressById[t.id] ?? null}
           onStartToday={startToday}
           todayActive={!!today && !today.ended}
+          onPlayEndgame={onPlayEndgame}
           onToggle={toggleTask}
           onRebuild={() => {
             const rebuilt = buildWeeklyPlan(insAll, plan, patternsAll.patterns, suggestedGoal);

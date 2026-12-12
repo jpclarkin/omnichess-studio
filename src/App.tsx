@@ -48,7 +48,10 @@ import { setConfirmContext } from "./services/confirmSchedule";
 import { storedGameBanner, storedResultLine, reviewSideLabel, type PlayersByColor } from "./services/gameLabels";
 import { flagMessage, chargeElapsed, recordMoveClocks, restoreClocksAfterTakeback, type ClockSnapshots } from "./services/clock";
 import { BOT_PROFILES, TIME_CONTROLS } from "./data/bots";
-import { buildPositionGame, positionGamePayload, saveReturnTo, setPlayItOutHandler, type PlayItOutRequest, type PositionGameInfo } from "./services/playItOut";
+import { botForLevel, buildPositionGame, latestRatingsByClass, pickPlayItOutElo, positionGamePayload, resolvePlayItOutBot, saveReturnTo, setPlayItOutHandler, type PlayItOutRequest, type PositionGameInfo } from "./services/playItOut";
+import { loadCoachingPrefs } from "./services/coachingPrefs";
+import { recordEndgameResult } from "./services/endgameProgress";
+import type { EndgamePlayPosition } from "./components/improve/EndgameSet";
 import { statusText } from "./services/statusText";
 import type { GameMode, BoardTheme, BotProfile, TimeControl, GameAnalysisReport, AnalyzedMove } from "./types/chess";
 import { BarChart2, BookOpen, Flag, RefreshCw, Loader2, AlertTriangle, X } from "lucide-react";
@@ -622,6 +625,8 @@ export function App() {
         positionGame,
       ),
     );
+    // A must-know endgame: remember how it went (a draw counts for a draw goal, a win for either).
+    if (positionGame?.endgameId) recordEndgameResult(positionGame.endgameId, result === "win" ? "won" : result === "draw" ? "drew" : "lost");
     // Only the game ending matters here, not later changes to the move list or settings.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameOverReason]);
@@ -666,7 +671,25 @@ export function App() {
   // "Play it out" from a drill or Review: same, at the chosen strength, remembering where to go back to.
   const handlePlayItOut = (req: PlayItOutRequest) => {
     const returnTo = req.returnTo !== undefined ? req.returnTo : storedGameId ? { kind: "review" as const, gameId: storedGameId, ply: analysisPly } : null;
-    confirmReplacingLiveGame(() => startGameFromPosition(req.fen, req.userColor, req.bot, { fen: req.fen, source: req.source, drillId: req.drillId, label: req.label, returnTo }));
+    confirmReplacingLiveGame(() => startGameFromPosition(req.fen, req.userColor, req.bot, { fen: req.fen, source: req.source, drillId: req.drillId, endgameId: req.endgameId, label: req.label, returnTo }));
+  };
+  // A must-know endgame from the Plan tab's card: untimed game vs Stockfish at about the player's level.
+  const handlePlayEndgame = async (p: EndgamePlayPosition) => {
+    let bot: BotProfile;
+    if (p.botElo) bot = botForLevel({ elo: p.botElo });
+    else {
+      const ratings = await gameStore.all().then(latestRatingsByClass).catch(() => null);
+      bot = resolvePlayItOutBot("auto", pickPlayItOutElo(loadCoachingPrefs(), ratings, null, "hold"));
+    }
+    handlePlayItOut({
+      fen: p.fen,
+      userColor: p.userColor === "white" ? "w" : "b",
+      bot,
+      label: p.label,
+      source: "endgame_set",
+      endgameId: p.endgameId,
+      returnTo: { kind: "improve", tab: "plan" },
+    });
   };
   const playItOutRef = useRef(handlePlayItOut);
   useEffect(() => {
@@ -889,7 +912,7 @@ export function App() {
         {mode === "training" || mode === "puzzles" || mode === "engine-match" || mode === "openings" ? (
           <Suspense fallback={<div className="text-sm text-slate-400 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</div>}>
             {mode === "training" ? (
-              <ImproveView theme={theme} onOpenGame={(id, ply) => confirmReplacingLiveGame(() => void handleOpenStoredGame(id, ply))} onOpenOpenings={() => setMode("openings")} />
+              <ImproveView theme={theme} onOpenGame={(id, ply) => confirmReplacingLiveGame(() => void handleOpenStoredGame(id, ply))} onOpenOpenings={() => setMode("openings")} onPlayEndgame={(p) => void handlePlayEndgame(p)} />
             ) : mode === "puzzles" ? (
               <PuzzlesView theme={theme} />
             ) : mode === "engine-match" ? (
