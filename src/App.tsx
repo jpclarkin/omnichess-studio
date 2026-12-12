@@ -19,6 +19,7 @@ import { Navbar } from "./components/Navbar";
 import { NewGameModal } from "./components/NewGameModal";
 import { soundManager } from "./audio/soundManager";
 import { replayToPly } from "./engine/replayToPly";
+import { moveNumberAtPly, withStartNumbering } from "./engine/moveNumbering";
 import { analyzeGame, scoreToDisplayCp } from "./engine/gameAnalysis";
 import { displayGrade } from "./engine/gradeDisplay";
 import { EngineCancelled, stockfishService } from "./engine/stockfishService";
@@ -373,7 +374,7 @@ export function App() {
       setLastMove({ from: executedMove.from, to: executedMove.to });
 
       const ply = moves.length + 1;
-      const moveNumber = Math.floor(moves.length / 2) + 1;
+      const moveNumber = moveNumberAtPly(gameCopy.getHeaders().FEN, ply);
       const historyItem: MoveHistoryItem = {
         ply,
         moveNumber,
@@ -429,11 +430,15 @@ export function App() {
   }, [game, mode, gameOverReason, playerColor, bot, makeMove]);
 
   // Jump to Ply in Move History
-  const handleSelectPly = (ply: number, sans: string[] = moves.map((m) => m.san)) => {
-    setReviewView(replayToPly(sans, ply));
+  const handleSelectPly = (ply: number, sans: string[] = moves.map((m) => m.san), startFen?: string) => {
+    // A game that began from a custom FEN replays from it; ply 0 is that start position.
+    const from = startFen ?? analysisReport?.moves[0]?.fenBefore ?? game.getHeaders().FEN;
+    setReviewView(replayToPly(sans, ply, from));
   };
 
-  const applyReport = (report: GameAnalysisReport, ply?: number) => {
+  const applyReport = (rawReport: GameAnalysisReport, ply?: number) => {
+    // Numbers come from the start position (stored games analysed before the fix counted from 1).
+    const report = { ...rawReport, moves: withStartNumbering(rawReport.moves, rawReport.moves[0]?.fenBefore) };
     setAnalysisReport(report);
     setAnalysisPly(ply ?? report.moves.length);
     setMoves((prev) => prev.map((m, idx) => ({ ...m, grade: report.moves[idx]?.grade })));
@@ -504,7 +509,7 @@ export function App() {
     const history = newG.history({ verbose: true });
     setGame(newG);
     setReviewView(null);
-    setMoves(history.map((m, idx) => ({ ply: idx + 1, moveNumber: Math.floor(idx / 2) + 1, san: m.san, color: m.color })));
+    setMoves(history.map((m, idx) => ({ ply: idx + 1, moveNumber: moveNumberAtPly(newG.getHeaders().FEN, idx + 1), san: m.san, color: m.color })));
     setCurrentPly(history.length);
     const last = history[history.length - 1];
     setLastMove(last ? { from: last.from, to: last.to } : null);
@@ -562,7 +567,7 @@ export function App() {
     setMode("analysis");
     if (rec.analysis) {
       applyReport(rec.analysis, ply);
-      if (ply !== undefined) handleSelectPly(ply, g.history());
+      if (ply !== undefined) handleSelectPly(ply, g.history(), g.getHeaders().FEN);
     } else {
       await runReview(rec.pgn, g.history().length);
     }

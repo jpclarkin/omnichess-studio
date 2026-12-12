@@ -1,3 +1,4 @@
+import { pairMoveRows } from "../engine/moveNumbering";
 import { PlayItOutButton } from "./PlayItOutButton";
 import { MoveNoteControl } from "./MoveNoteControl";
 import { canRetryMove } from "../engine/retryEligibility";
@@ -424,14 +425,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   }, "");
 
   // Pair moves into rows for the score sheet table
-  const moveRows: { moveNumber: number; white?: AnalyzedMove; black?: AnalyzedMove }[] = [];
-  for (let i = 0; i < report.moves.length; i += 2) {
-    moveRows.push({
-      moveNumber: Math.floor(i / 2) + 1,
-      white: report.moves[i],
-      black: report.moves[i + 1],
-    });
-  }
+  const moveRows = pairMoveRows(report.moves);
 
   const coachActive = !!coachTab && coachTab.active === "coach";
 
