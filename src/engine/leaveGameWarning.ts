@@ -16,7 +16,7 @@ export interface LeaveGameState extends TimedGameState {
   nextMode: GameMode;
   /** Plies on the live board; with `gameSetUp` decides whether the game counts as running. */
   moveCount?: number;
-  /** A new game or Retry position was set up (counts as running before the first move). */
+  /** A new game or Retry position was set up. Kept for callers; it no longer counts as running before the first move. */
   gameSetUp?: boolean;
 }
 
@@ -44,11 +44,11 @@ export interface ReplaceGameState {
   gameSetUp?: boolean;
 }
 
-/** THE definition of "a live game is running": engine or pass and play, not over, set up or with moves. */
+/** THE definition of "a live game is running": engine or pass and play, not over, and at least one move played. */
 export function isLiveGameInProgress(s: ReplaceGameState): boolean {
   if (s.gameOver) return false;
   if (s.liveMode !== "vs-computer" && s.liveMode !== "pass-play") return false;
-  return s.moveCount >= 1 || !!s.gameSetUp;
+  return s.moveCount >= 1;
 }
 
 /**

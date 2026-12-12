@@ -81,11 +81,14 @@ describe("leave warning: tab transition table", () => {
   });
 });
 
-describe("a game runs from the moment it is set up", () => {
+describe("a game runs from its first move, not from setup", () => {
   const fresh: LeaveGameState = { ...base, isClockActive: false, moveCount: 0 };
-  it("warns leaving a Retry/new game before the first move", () => {
-    expect(shouldWarnBeforeLeaving({ ...fresh, gameSetUp: true })).toBe(true);
-    expect(shouldWarnBeforeLeaving({ ...fresh, gameSetUp: true, timeControl: { category: "unlimited" } })).toBe(true);
+  it("does not warn leaving a set-up game before the first move", () => {
+    expect(shouldWarnBeforeLeaving({ ...fresh, gameSetUp: true })).toBe(false);
+    expect(shouldWarnBeforeLeaving({ ...fresh, gameSetUp: true, timeControl: { category: "unlimited" } })).toBe(false);
+  });
+  it("warns once a move has been played", () => {
+    expect(shouldWarnBeforeLeaving({ ...fresh, gameSetUp: true, moveCount: 1, timeControl: { category: "unlimited" } })).toBe(true);
   });
   it("does not warn on the untouched default board", () => {
     expect(shouldWarnBeforeLeaving({ ...fresh, gameSetUp: false })).toBe(false);
@@ -93,10 +96,10 @@ describe("a game runs from the moment it is set up", () => {
   it("isLiveGameInProgress / shouldConfirmReplacingGame", () => {
     const s = { liveMode: "vs-computer" as const, gameOver: false, moveCount: 0 };
     expect(isLiveGameInProgress(s)).toBe(false);
-    expect(shouldConfirmReplacingGame({ ...s, gameSetUp: true })).toBe(true);
+    expect(shouldConfirmReplacingGame({ ...s, gameSetUp: true })).toBe(false);
     expect(shouldConfirmReplacingGame({ ...s, moveCount: 2 })).toBe(true);
-    expect(shouldConfirmReplacingGame({ ...s, gameSetUp: true, gameOver: true })).toBe(false);
-    expect(shouldConfirmReplacingGame({ ...s, gameSetUp: true, liveMode: null })).toBe(false);
+    expect(shouldConfirmReplacingGame({ ...s, moveCount: 2, gameOver: true })).toBe(false);
+    expect(shouldConfirmReplacingGame({ ...s, moveCount: 2, liveMode: null })).toBe(false);
   });
   it("message is accurate for untimed games", () => {
     expect(leaveWarningMessage("puzzles", false)).toMatch(/game is still running/);
