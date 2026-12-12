@@ -5,14 +5,20 @@ import { syncService } from "../../services/syncService";
 import { gameResultLabel } from "../../services/gameLabels";
 import { fmtDate } from "./hooks";
 import { AccountGames } from "./AccountGames";
+import { MyNotes } from "./MyNotes";
 
 const PAGE = 25;
 
 /** `games` is the (time-control filtered) list shown; `allGames` feeds account management. */
-export function GamesTab({ games, allGames, onOpenGame }: { games: GameRecord[]; allGames?: GameRecord[]; onOpenGame: (id: string) => void }) {
+export function GamesTab({ games, allGames, onOpenGame }: { games: GameRecord[]; allGames?: GameRecord[]; onOpenGame: (id: string, ply?: number) => void }) {
   const [shown, setShown] = useState(PAGE);
   // Rendered in both cases so its "deleted N games" note survives when the last games are removed.
-  const manage = <AccountGames games={allGames ?? games} />;
+  const manage = (
+    <>
+      <AccountGames games={allGames ?? games} />
+      <MyNotes games={allGames ?? games} onOpenGame={onOpenGame} />
+    </>
+  );
   if (!games.length) {
     return (
       <>
