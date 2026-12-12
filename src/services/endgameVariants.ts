@@ -26,6 +26,8 @@ export interface EndgameVariant {
   kind: VariantKind;
   /** "Variant: ..." text for the card. */
   label: string;
+  /** The idea paragraph for THIS variant (squares, colours and sides follow the symmetry; see `transformIdeaText`). */
+  idea: string;
   fen: string;
   userColor: "white" | "black";
   /** The user's own moves for THIS variant (empty for a random placement, which has no stored line). */
@@ -36,7 +38,7 @@ export interface EndgameVariant {
 
 export const VARIANT_LABEL: Record<VariantKind, string> = {
   original: "original position",
-  mirrored: "mirrored (a-file and h-file swapped)",
+  mirrored: "mirrored: a-file and h-file swapped",
   "colours-swapped": "colours swapped",
   "mirrored-swapped": "mirrored, colours swapped",
   random: "new random placement",
@@ -131,6 +133,44 @@ export function transformLine(fen: string, line: readonly string[], t: SymmetryC
   return out;
 }
 
+function matchCase(from: string, to: string): string {
+  return from[0] === from[0].toUpperCase() ? to[0].toUpperCase() + to.slice(1) : to;
+}
+
+// A square or SAN move such as "a4", "Kd3", "bxa6", "a8=Q": the optional piece letter and file prefix are kept
+// (the prefix file is mirrored too), the square is transformed. "..." is never used in idea texts.
+const MOVE_OR_SQUARE = /(?<![A-Za-z0-9])([KQRBN]?)([a-h]?)(x?)([a-h][1-8])(=[QRBN])?(?![A-Za-z0-9])/g;
+const FILE_WORD = /\b([a-h])-(file|pawn)\b/g;
+const COLOUR_WORD = /\b(white|black)\b/gi;
+const SIDE_WORD = /\b(kingside|queenside)\b/gi;
+const SQUARE_COLOUR = /\b(light|dark)(?=[- ]square)/gi;
+
+/**
+ * An idea text under a symmetry. Idea texts are written so that this is exact:
+ *  - every square and SAN move ("e4", "Kd3", "bxa6", "a8=Q") is mapped through the symmetry; moves never carry "...";
+ *  - white/black (and White's, Black's) swap on a colour swap;
+ *  - a mirror swaps kingside/queenside and the file letter of "a-file", "h-pawn", ...;
+ *  - light/dark before "square(s)" or "-squared" flips when exactly one of mirror and colour swap applies (each of them
+ *    turns a1 into a square of the other colour);
+ *  - ordinals ("sixth rank", "seventh") count from the side of the original White, which a colour swap hands to Black,
+ *    so they stay as they are.
+ * Random placements are not transformed (their idea has no squares).
+ */
+export function transformIdeaText(text: string, t: SymmetryChoice): string {
+  if (!t.mirror && !t.swap) return text;
+  let out = text.replace(MOVE_OR_SQUARE, (_m, piece: string, file: string, x: string, square: string, promo: string | undefined) => {
+    const f = file && t.mirror ? FILES[7 - FILES.indexOf(file)] : file;
+    return `${piece}${f}${x}${transformSquare(square, t)}${promo ?? ""}`;
+  });
+  if (t.mirror) {
+    out = out.replace(FILE_WORD, (_m, f: string, w: string) => `${FILES[7 - FILES.indexOf(f)]}-${w}`);
+    out = out.replace(SIDE_WORD, (m: string) => matchCase(m, m.toLowerCase() === "kingside" ? "queenside" : "kingside"));
+  }
+  if (t.swap) out = out.replace(COLOUR_WORD, (m: string) => matchCase(m, m.toLowerCase() === "white" ? "black" : "white"));
+  if (t.mirror !== t.swap) out = out.replace(SQUARE_COLOUR, (m: string) => matchCase(m, m.toLowerCase() === "light" ? "dark" : "light"));
+  return out;
+}
+
 const SYMMETRIES: { kind: VariantKind; t: SymmetryChoice }[] = [
   { kind: "original", t: { mirror: false, swap: false } },
   { kind: "mirrored", t: { mirror: true, swap: false } },
@@ -144,7 +184,7 @@ function symmetryVariant(e: Endgame, index: number): EndgameVariant {
   const userColor = t.swap ? (e.userColor === "white" ? "black" : "white") : e.userColor;
   const fen = t.mirror || t.swap ? transformFen(e.fen, t) : e.fen;
   const userFirst = new Chess(fen).turn() === (userColor === "white" ? "w" : "b");
-  return { kind, label: VARIANT_LABEL[kind], fen, userColor, line, keyMoves: line.filter((_, i) => (i % 2 === 0) === userFirst) };
+  return { kind, label: VARIANT_LABEL[kind], idea: transformIdeaText(e.idea, t), fen, userColor, line, keyMoves: line.filter((_, i) => (i % 2 === 0) === userFirst) };
 }
 
 /** All four symmetric variants of an endgame (identity, mirror, colour swap, both). */
@@ -258,7 +298,7 @@ export function makeVariant(e: Endgame, seed: number): EndgameVariant {
     const swapped = next() < 0.5;
     const placement = randomMatePlacement(e.random, Math.floor(next() * 4294967296));
     const fen = swapped ? transformFen(placement.fen, { mirror: false, swap: true }) : placement.fen;
-    return { kind: "random", label: VARIANT_LABEL.random, fen, userColor: swapped ? "black" : "white", keyMoves: [], line: [] };
+    return { kind: "random", label: VARIANT_LABEL.random, idea: e.idea, fen, userColor: swapped ? "black" : "white", keyMoves: [], line: [] };
   }
   return symmetryVariant(e, Math.floor(next() * SYMMETRIES.length));
 }

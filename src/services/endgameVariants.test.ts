@@ -1,7 +1,7 @@
 import { Chess } from "chess.js";
 import { describe, expect, it } from "vitest";
 import { ENDGAMES, ENDGAME_CATEGORIES, type Endgame, type RandomMate } from "../data/endgames";
-import { makeVariant, randomMatePlacement, randomMatePieces, symmetryVariants, transformFen, transformLine, transformSquare } from "./endgameVariants";
+import { makeVariant, randomMatePlacement, randomMatePieces, symmetryVariants, transformFen, transformIdeaText, transformLine, transformSquare, VARIANT_LABEL } from "./endgameVariants";
 
 const pieceCount = (fen: string) => [...fen.split(" ")[0]].filter((c) => /[a-zA-Z]/.test(c)).length;
 const material = (fen: string) => [...fen.split(" ")[0]].filter((c) => /[a-zA-Z]/.test(c)).map((c) => c.toLowerCase()).sort().join("");
@@ -150,5 +150,109 @@ describe("random mate placements are wins by construction (2,000 seeds each)", (
       const v = makeVariant(e, i + 1);
       expect(new Chess(v.fen).turn()).toBe(v.userColor === "white" ? "w" : "b");
     }
+  });
+});
+
+// ---- Idea texts (R14-8, R14-9) ----
+
+const SQUARE = /(?<![A-Za-z0-9])[a-h][1-8](?![A-Za-z0-9])/g;
+const SYMS = [
+  { name: "mirror", t: { mirror: true, swap: false } },
+  { name: "swap", t: { mirror: false, swap: true } },
+  { name: "both", t: { mirror: true, swap: true } },
+];
+const PIECE_LETTER: Record<string, string> = { king: "k", rook: "r", queen: "q", bishop: "b", knight: "n", pawn: "p" };
+
+/** Every square occupied in the FEN or moved from/to along the line. */
+function knownSquares(e: Endgame): Set<string> {
+  const known = new Set<string>();
+  const g = new Chess(e.fen);
+  for (const row of g.board()) for (const c of row) if (c) known.add(c.square);
+  for (const san of e.line) {
+    const m = g.move(san);
+    known.add(m.from);
+    known.add(m.to);
+  }
+  return known;
+}
+
+/** Each "white king on e1" style phrase must name a square that holds that piece in the FEN. */
+function phraseProblems(text: string, fen: string): string[] {
+  const g = new Chess(fen);
+  const bad: string[] = [];
+  for (const m of text.matchAll(/\b(white|black) (king|rook|queen|bishop|knight|pawn) on ([a-h][1-8])\b/gi)) {
+    const piece = g.get(m[3] as never);
+    const want = PIECE_LETTER[m[2].toLowerCase()];
+    const color = m[1].toLowerCase() === "white" ? "w" : "b";
+    if (!piece || piece.type !== want || piece.color !== color) bad.push(m[0]);
+  }
+  return bad;
+}
+
+describe("idea texts", () => {
+  it.each(ENDGAMES.map((e) => [e.id, e] as const))("%s: names only squares that are occupied or visited in the line", (_id, e) => {
+    const known = knownSquares(e);
+    const named = e.idea.match(SQUARE) ?? [];
+    expect(named.filter((s) => !known.has(s))).toEqual([]);
+  });
+
+  it.each(ENDGAMES.map((e) => [e.id, e] as const))("%s: has no ellipsis and its phrases match the FEN", (_id, e) => {
+    expect(e.idea).not.toContain("...");
+    expect(phraseProblems(e.idea, e.fen)).toEqual([]);
+  });
+
+  it("random mates name no squares or moves (their placement is new every time)", () => {
+    for (const e of ENDGAMES.filter((x) => x.random)) expect(e.idea.match(SQUARE) ?? []).toEqual([]);
+  });
+
+  it("the identity symmetry leaves the text unchanged", () => {
+    for (const e of ENDGAMES) expect(transformIdeaText(e.idea, { mirror: false, swap: false })).toBe(e.idea);
+  });
+
+  it("every symmetry is its own inverse", () => {
+    for (const e of ENDGAMES) for (const { t } of SYMS) expect(transformIdeaText(transformIdeaText(e.idea, t), t)).toBe(e.idea);
+  });
+
+  it.each(SYMS.map((x) => [x.name, x.t] as const))("%s: squares and phrases follow the transformed FEN for all positions", (_n, t) => {
+    for (const e of ENDGAMES.filter((x) => !x.random)) {
+      const text = transformIdeaText(e.idea, t);
+      expect(phraseProblems(text, transformFen(e.fen, t)), e.id).toEqual([]);
+      // every square named is the image of the square named in the original text
+      const want = (e.idea.match(SQUARE) ?? []).map((s) => transformSquare(s, t));
+      expect(text.match(SQUARE) ?? [], e.id).toEqual(want);
+    }
+  });
+
+  it("the variants carry the transformed idea (R14-9: 'a4 to a8' follows the mirror)", () => {
+    const e = ENDGAMES.find((x) => x.id === "sq-win")!;
+    const vs = symmetryVariants(e);
+    expect(vs[0].idea).toBe(e.idea);
+    expect(vs[1].idea).toContain("h4 to h8");
+    expect(vs[1].idea).toContain("black king on c6");
+    expect(vs[2].idea).toContain("a5 to a1");
+    expect(vs[2].idea).toContain("white king on f3");
+    expect(vs[1].keyMoves.at(-1)).toBe("h8=Q");
+  });
+
+  it("moves, colours, sides and square colours are transformed together", () => {
+    const text = "White's bishop (Bc1) and the a-pawn on the kingside; a light-squared bishop on a dark square, bxa6, Kxh7, a8=Q+ and Rad1.";
+    expect(transformIdeaText(text, { mirror: true, swap: false })).toBe(
+      "White's bishop (Bf1) and the h-pawn on the queenside; a dark-squared bishop on a light square, gxh6, Kxa7, h8=Q+ and Rhe1.",
+    );
+    expect(transformIdeaText(text, { mirror: false, swap: true })).toBe(
+      "Black's bishop (Bc8) and the a-pawn on the kingside; a dark-squared bishop on a light square, bxa3, Kxh2, a1=Q+ and Rad8.",
+    );
+    // both together keep the square colour
+    expect(transformIdeaText(text, { mirror: true, swap: true })).toContain("a light-squared bishop on a dark square");
+  });
+
+  it("the mirrored label has no nested parentheses (R14-16)", () => {
+    expect(VARIANT_LABEL.mirrored).toBe("mirrored: a-file and h-file swapped");
+    for (const l of Object.values(VARIANT_LABEL)) expect(l).not.toMatch(/\(/);
+  });
+
+  it("random variants keep the (square-free) idea", () => {
+    const e = ENDGAMES.find((x) => x.random === "krk")!;
+    expect(makeVariant(e, 5).idea).toBe(e.idea);
   });
 });

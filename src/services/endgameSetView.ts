@@ -41,11 +41,37 @@ export function buildPlayPosition(e: Endgame, botElo?: number, seed: number = Da
   };
 }
 
-/** What "Show me" displays: key moves of the variant being played (empty for a random placement, which has none). */
-export function shownKeyMoves(e: Endgame, variant: EndgameVariant | null): { moves: string[]; note: string } {
-  if (!variant || variant.kind === "original") return { moves: e.keyMoves, note: "" };
-  if (variant.kind === "random") return { moves: [], note: "Fresh random placement: no fixed key moves, use the idea above." };
-  return { moves: variant.keyMoves, note: "" };
+/** What "Show me" displays: the idea, the user's key moves and the whole line of the variant being played (no moves for a random placement). */
+export function shownKeyMoves(e: Endgame, variant: EndgameVariant | null): { idea: string; moves: string[]; line: LineSegment[]; userColor: "white" | "black"; note: string } {
+  if (!variant || variant.kind === "original") {
+    return { idea: e.idea, moves: e.keyMoves, line: lineSegments(e.fen, e.line, e.userColor), userColor: e.userColor, note: "" };
+  }
+  if (variant.kind === "random") {
+    return { idea: variant.idea, moves: [], line: [], userColor: variant.userColor, note: "Fresh random placement: no fixed key moves, use the idea above." };
+  }
+  return { idea: variant.idea, moves: variant.keyMoves, line: lineSegments(variant.fen, variant.line, variant.userColor), userColor: variant.userColor, note: "" };
+}
+
+/** One move of the stored line for the "Show me" panel; `mine` marks the user's own moves (the others are the engine's replies). */
+export interface LineSegment {
+  /** "1." before a White move, "1..." before the first move when Black starts; null otherwise. */
+  number: string | null;
+  san: string;
+  mine: boolean;
+}
+
+/** The stored line with move numbers, from the FEN the line starts at. */
+export function lineSegments(fen: string, line: readonly string[], userColor: "white" | "black"): LineSegment[] {
+  const parts = fen.split(" ");
+  let white = parts[1] !== "b";
+  let moveNo = Number(parts[5]) || 1;
+  const out: LineSegment[] = [];
+  line.forEach((san, i) => {
+    out.push({ number: white ? `${moveNo}.` : i === 0 ? `${moveNo}...` : null, san, mine: white === (userColor === "white") });
+    if (!white) moveNo++;
+    white = !white;
+  });
+  return out;
 }
 
 // ---- Card state kept for the session (open/closed, and which variant was last started) ----
