@@ -1,5 +1,6 @@
 import type { AnalyzedMove, GameAnalysisReport, MoveGrade } from "../types/chess";
 import { isEngineTopFlagged } from "../engine/gradeDisplay";
+import { clockUse, hasClockUse, coachClockSentence } from "./clockUse";
 import { classifyMistake, isTimeTrouble, timeTroubleLabel } from "./insights";
 import type { ConfirmResult } from "./confirmSearch";
 import { motifsForMistake, MOTIF_LABELS, TAGGED_TYPES } from "./tacticMotifs";
@@ -174,6 +175,11 @@ export function clockLine(moves: AnalyzedMove[], studentColor: Side | undefined,
     s += slips.length
       ? ` ${slips.length} of your ${all.length} mistakes/blunders/missed wins came in time trouble (${timeTroubleLabel(initialSeconds)}): ${slips.slice(0, 4).map((m) => `${moveLabel(m)} at ${fmtClock(m.clock as number)}`).join(", ")}.`
       : ` None of your ${all.length} mistakes/blunders/missed wins came in time trouble.`;
+  }
+  const use = clockUse(moves, studentColor, initialSeconds);
+  if (hasClockUse(use)) {
+    const t = coachClockSentence(use);
+    if (t) s += ` ${t}`;
   }
   return s;
 }

@@ -1020,6 +1020,7 @@ export function App() {
                   onOpenCoach={openCoach}
                   onPreviewEngineMove={handlePreviewEngineMove}
                   engineHelpLocked={helpLocked}
+                  clockUser={{ side: retrySide({ liveMode, storedGameId, playerColor }), initialSeconds: storedGameId ? reviewInitialSeconds : null }}
                   coachTab={coachInTab ? { active: reviewTab, onChange: setReviewTab } : undefined}
                   onCoachSlot={setCoachSlot}
                 />
