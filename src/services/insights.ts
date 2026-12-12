@@ -239,6 +239,51 @@ export function isTimeTrouble(clock: number | null | undefined, initialSeconds?:
   return clock < timeTroubleSeconds(initialSeconds);
 }
 
+/** The slice of a game a drill / mistake example needs (a GameRecord satisfies it). */
+export interface MistakeGameSource {
+  id: string;
+  playerColor: "w" | "b";
+  initialSeconds?: number | null;
+  white: { name: string };
+  black: { name: string };
+  endTime: number;
+  url: string;
+}
+
+/**
+ * The ONE place a graded move of the user's becomes a drill (`MistakeExample`, id `${gameId}#${ply}`).
+ * `computeInsights` and the Review "Review my mistakes" walkthrough both call it, so ids, classification
+ * and fields cannot drift. The caller decides inclusion (grade filter + `isEngineTopFlagged`).
+ */
+export function mistakeExampleFor(g: MistakeGameSource, m: AnalyzedMove): { example: MistakeExample; type: MistakeType; timeTrouble: boolean } {
+  const phase = m.phase ?? "middlegame";
+  const type = classifyMistake(m);
+  const tt = isTimeTrouble(m.clock, g.initialSeconds);
+  const tags = TAGGED_TYPES.has(type) ? motifsForMistake(`${g.id}#${m.ply}`, m.fenBefore, m.bestLineSan, m.bestMoveSan) : undefined;
+  const example: MistakeExample = {
+    id: `${g.id}#${m.ply}`,
+    gameId: g.id,
+    ply: m.ply,
+    moveNumber: m.moveNumber,
+    fen: m.fenBefore,
+    color: m.color,
+    playedSan: m.san,
+    bestSan: m.bestMoveSan,
+    bestLineSan: m.bestLineSan ?? [m.bestMoveSan],
+    scoreBefore: m.scoreBefore ?? null,
+    type,
+    ...(tags ? { motif: tags.primary!, motifs: tags.motifs } : {}),
+    grade: m.grade,
+    winDrop: m.winDrop ?? 0,
+    phase,
+    timeTrouble: tt,
+    opponent: g.playerColor === "w" ? g.black.name : g.white.name,
+    endTime: g.endTime,
+    url: g.url,
+  };
+  return { example, type, timeTrouble: tt };
+}
+
 function periodStats(games: GameRecord[]): PeriodStats {
   if (!games.length) return { games: 0, accuracy: null, blundersPerGame: null, score: null };
   const accs: number[] = [];
@@ -307,7 +352,6 @@ export function computeInsights(games: GameRecord[], window = 100): Insights {
     const mine = a.moves.filter((m) => m.color === g.playerColor);
     accAll.push(g.playerColor === "w" ? a.whiteAccuracy : a.blackAccuracy);
     const s = sideSign(g.playerColor);
-    const opponent = g.playerColor === "w" ? g.black.name : g.white.name;
 
     // Converting winning positions: you reached ≥ +3 (from your side) at some point.
     if (reachedWinning(g)) {
@@ -323,35 +367,13 @@ export function computeInsights(games: GameRecord[], window = 100): Insights {
       if (!isInaccuracy && !MISTAKE_GRADES.has(m.grade)) continue;
       // The engine's own top move is never a "better move was X" drill, whatever the deeper search said.
       if (isEngineTopFlagged(m)) { engineTopMoveFlags++; continue; }
-      const type = classifyMistake(m);
-      const tt = isTimeTrouble(m.clock, g.initialSeconds);
+      const { example, type, timeTrouble: tt } = mistakeExampleFor(g, m);
       if (!isInaccuracy) {
         phaseErr[phase]++;
         mistakeCounts[type]++;
         if (tt) timeTroubleMistakes++;
       }
-      const tags = TAGGED_TYPES.has(type) ? motifsForMistake(`${g.id}#${m.ply}`, m.fenBefore, m.bestLineSan, m.bestMoveSan) : undefined;
-      (isInaccuracy ? inaccuracies : mistakes).push({
-        id: `${g.id}#${m.ply}`,
-        gameId: g.id,
-        ply: m.ply,
-        moveNumber: m.moveNumber,
-        fen: m.fenBefore,
-        color: m.color,
-        playedSan: m.san,
-        bestSan: m.bestMoveSan,
-        bestLineSan: m.bestLineSan ?? [m.bestMoveSan],
-        scoreBefore: m.scoreBefore ?? null,
-        type,
-        ...(tags ? { motif: tags.primary!, motifs: tags.motifs } : {}),
-        grade: m.grade,
-        winDrop: m.winDrop ?? 0,
-        phase,
-        timeTrouble: tt,
-        opponent,
-        endTime: g.endTime,
-        url: g.url,
-      });
+      (isInaccuracy ? inaccuracies : mistakes).push(example);
     }
 
     // Openings, grouped by your color + opening family (text before ":").

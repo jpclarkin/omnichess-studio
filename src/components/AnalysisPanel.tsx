@@ -2,6 +2,7 @@ import { pairMoveRows } from "../engine/moveNumbering";
 import { PlayItOutButton } from "./PlayItOutButton";
 import { ACTION_ROW, ACTION_GROUP, ACTION_BTN } from "./reviewLayout";
 import { MoveNoteControl } from "./MoveNoteControl";
+import { ReviewMistakes, type ReviewMistakesProps } from "./ReviewMistakes";
 import { canRetryMove } from "../engine/retryEligibility";
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { scrollChildIntoContainer } from "../services/scrollIntoContainer";
@@ -74,6 +75,8 @@ interface AnalysisPanelProps {
   onCoachSlot?: (el: HTMLDivElement | null) => void;
   /** Stored game id, so a move note shares its key with the drill for that move (null/absent: keyed by position). */
   noteGameId?: string | null;
+  /** Review my mistakes: the stored game and the board hooks. Absent = no entry button. */
+  reviewMistakes?: Pick<ReviewMistakesProps, "game" | "onBoard" | "moveRef" | "onOpenMyMistakes">;
 }
 
 type Adj = { offset: number; n: number; platform: string } | null | undefined;
@@ -127,6 +130,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   timeClass,
   ratingOffset,
   noteGameId,
+  reviewMistakes,
 }) => {
   const perf = useMemo(
     () => ({
@@ -145,6 +149,12 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   const [previewingMoveSan, setPreviewingMoveSan] = useState<string | null>(null);
   const [maxLines, setMaxLines] = useState<number>(3);
   const [activeTab, setActiveTab] = useState<"moves" | "overview">("moves");
+  // Review my mistakes owns the board and hides the engine answers below while it runs.
+  const [mistakesActive, setMistakesActive] = useState(false);
+  const mistakesActiveRef = useRef(false);
+  useEffect(() => {
+    mistakesActiveRef.current = mistakesActive;
+  }, [mistakesActive]);
 
   // Tablebase & Opening Book state (Phase 2)
   // Lookups are stored with the FEN they belong to; "loading" and "stale" are derived from that.
@@ -195,12 +205,12 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
 
   // Autoplay / Replay functionality
   useEffect(() => {
-    if (!isPlaying) return;
+    if (!isPlaying || mistakesActive) return;
     const timer = setInterval(() => {
       onSelectPly(selectedPly >= totalPlies ? 1 : selectedPly + 1);
     }, 1200);
     return () => clearInterval(timer);
-  }, [isPlaying, selectedPly, totalPlies, onSelectPly]);
+  }, [isPlaying, mistakesActive, selectedPly, totalPlies, onSelectPly]);
 
   // Keyboard navigation (Left / Right arrow keys)
   // The listener is registered once; it reads the latest ply through a ref.
@@ -216,7 +226,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const step = reviewKeyStep(e);
-      if (step === null) return;
+      if (step === null || mistakesActiveRef.current) return;
       e.preventDefault(); // stop the arrow from also scrolling the page
       stepReviewRef.current(step);
     };
@@ -522,6 +532,10 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
         </div>
       </div>
 
+      {reviewMistakes && (
+        <ReviewMistakes {...reviewMistakes} locked={locked} active={mistakesActive} onActiveChange={setMistakesActive} />
+      )}
+      {!(reviewMistakes && mistakesActive) && (<>
       {/* Move-by-Move Navigation Bar */}
       <div className="bg-[#11131a] p-2 rounded-xl border border-[#242938] flex items-center justify-between shadow-sm">
         <div className="flex items-center gap-1">
@@ -1283,6 +1297,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
         </button>
       </div>
 
+      </>)}
       {/* PGN Import Modal */}
       </div>
       {coachTab && (

@@ -12,7 +12,7 @@ import { winProbFor } from "../../engine/grading";
 import { soundManager } from "../../audio/soundManager";
 import { fmtDate } from "./hooks";
 import { plural } from "../../services/plural";
-import { formatNextReview } from "../../services/drillFilter";
+import { formatNextReview, DRILL_ALT_TOLERANCE } from "../../services/drillFilter";
 import { logPractice } from "../../services/practiceLog";
 import { NOT_REALLY_A_MISTAKE, type ConfirmResult } from "../../services/confirmSearch";
 import { MOTIF_LABELS } from "../../services/tacticMotifs";
@@ -130,7 +130,7 @@ export function DrillTrainer({ drill, confirm, progress, theme, onNext, onProgre
     }
     const target = winProbFor(drill.scoreBefore, drill.color);
     const got = winProbFor(res.lines[0].score, drill.color);
-    if (target - got <= 0.03) {
+    if (target - got <= DRILL_ALT_TOLERANCE) {
       soundManager.playSuccess();
       setState({ kind: "correct", note: `${played.san} also works — the engine rates it about as well as ${drill.bestSan}.` });
       record(!showHint && !revealed);
