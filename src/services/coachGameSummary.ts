@@ -1,5 +1,6 @@
 import type { AnalyzedMove, GameAnalysisReport, MoveGrade } from "../types/chess";
 import { isEngineTopFlagged } from "../engine/gradeDisplay";
+import { isTimeTrouble } from "./insights";
 
 type Side = "w" | "b";
 
@@ -12,6 +13,8 @@ export interface GameSummaryInput {
   /** Result and how it ended, e.g. "You lost on time". */
   resultText?: string | null;
   openingName?: string | null;
+  /** Initial clock in seconds when known; sets the 10% time-trouble threshold. */
+  initialSeconds?: number | null;
 }
 
 const ERROR_GRADES: ReadonlySet<MoveGrade> = new Set(["mistake", "blunder", "missed_win"]);
@@ -113,9 +116,10 @@ export function phaseAccuracyLine(moves: AnalyzedMove[], studentColor?: Side): s
 function evalTable(moves: AnalyzedMove[], studentColor: Side | undefined): string[] {
   if (!moves.length) return [];
   const ordered = [...moves].sort((a, b) => a.ply - b.ply);
+  const evalLegend = "Evals are in pawns from White's point of view (M3 = White mates in 3, -M3 = Black mates in 3).";
   const legend = studentColor
-    ? "Evals are in pawns from White's point of view (M3 = White mates in 3, -M3 = Black mates in 3); * marks the student's moves."
-    : "Evals are in pawns from White's point of view (M3 = White mates in 3, -M3 = Black mates in 3).";
+    ? `${evalLegend} Moves marked * are YOURS (the student plays ${studentColor === "w" ? "White" : "Black"}); unmarked moves are the opponent's (${studentColor === "w" ? "Black" : "White"}). Never attribute a * move to the opponent.`
+    : `${evalLegend} The student's side is unknown, so no move is marked as theirs; refer to moves by colour (White/Black).`;
   const legendEval =
     ' "eval after" is the evaluation after the played move; "would have kept" is the evaluation the engine\'s preferred move keeps (its top line before the move). They are two alternatives from the same position, NOT a before/after change. Quote the move numbers exactly as listed. If the preferred move uses a different piece than the played move, just say the engine preferred it.';
   const out: string[] = [];
@@ -139,6 +143,30 @@ function evalTable(moves: AnalyzedMove[], studentColor: Side | undefined): strin
     prev = i;
   });
   return out;
+}
+
+function fmtClock(s: number): string {
+  const t = Math.max(0, Math.round(s));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+}
+
+/** One line saying whether clock times were saved for this game and, if so, the student's low point and time-trouble mistakes. */
+export function clockLine(moves: AnalyzedMove[], studentColor: Side | undefined, initialSeconds: number | null): string {
+  const timed = moves.filter((m) => typeof m.clock === "number" && Number.isFinite(m.clock));
+  if (!timed.length) return "Clock times were not saved for this game (do not guess about time use).";
+  if (!studentColor) return `Clock times are available for ${timed.length} of ${moves.length} plies (seconds left after each move), but the student's side is unknown, so say nothing about the student's time use.`;
+  const mine = timed.filter((m) => m.color === studentColor);
+  if (!mine.length) return "Clock times were saved for the opponent's moves only; your own clock is unknown.";
+  const low = mine.reduce((a, b) => ((b.clock as number) < (a.clock as number) ? b : a));
+  let s = `Clock times are available for ${mine.length} of your moves: you had ${fmtClock(low.clock as number)} left at your lowest, after ${moveLabel(low)}.`;
+  const slips = mine.filter((m) => ERROR_GRADES.has(m.grade) && !isEngineTopFlagged(m) && isTimeTrouble(m.clock, initialSeconds));
+  const all = moves.filter((m) => m.color === studentColor && ERROR_GRADES.has(m.grade) && !isEngineTopFlagged(m));
+  if (all.length) {
+    s += slips.length
+      ? ` ${slips.length} of your ${all.length} mistakes/blunders/missed wins came in time trouble (under 30s${initialSeconds ? " or 10% of the clock" : ""}): ${slips.slice(0, 4).map((m) => `${moveLabel(m)} at ${fmtClock(m.clock as number)}`).join(", ")}.`
+      : ` None of your ${all.length} mistakes/blunders/missed wins came in time trouble.`;
+  }
+  return s;
 }
 
 /** "12." for White, "12..." for Black, then the SAN. */
@@ -218,13 +246,13 @@ export function summarizeGameForCoach(input: GameSummaryInput): string {
   if (studentColor) {
     const mine = topErrors(moves, studentColor, MAX_KEY_MOMENTS);
     if (mine.length) {
-      lines.push("Key moments (student's own mistakes, in game order):", ...mine.map((m) => momentLine(m, "")));
+      lines.push(`Key moments (YOUR own mistakes as ${colorName(studentColor)}, in game order):`, ...mine.map((m) => momentLine(m, `You (${colorName(studentColor)}): `)));
     } else {
       lines.push("Key moments: the student made no mistakes, blunders or missed wins.");
     }
     const theirs = topErrors(moves, studentColor === "w" ? "b" : "w", MAX_OPPONENT_ERRORS);
     if (theirs.length) {
-      lines.push("Opponent's biggest errors:", ...theirs.map((m) => momentLine(m, "opponent ")));
+      lines.push(`Opponent's biggest errors (the opponent plays ${colorName(studentColor === "w" ? "b" : "w")}):`, ...theirs.map((m) => momentLine(m, `Opponent (${colorName(studentColor === "w" ? "b" : "w")}): `)));
     }
   } else {
     for (const c of ["w", "b"] as Side[]) {
@@ -234,6 +262,7 @@ export function summarizeGameForCoach(input: GameSummaryInput): string {
   }
   const phases = phaseAccuracyLine(moves, studentColor);
   if (phases) lines.push(phases);
+  lines.push(clockLine(moves, studentColor, input.initialSeconds ?? null));
   lines.push(...evalTable(moves, studentColor));
   return lines.join("\n");
 }

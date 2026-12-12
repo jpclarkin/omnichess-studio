@@ -265,6 +265,11 @@ export function loadPlan(): WeeklyPlan | null {
   }
 }
 
+/** The saved plan's priorities as "title — evidence" lines, most important first (empty when there is no plan). */
+export function planFocusLines(): string[] {
+  return loadPlan()?.focus.slice(0, 3).map((f) => `${f.title} — ${f.evidence}`) ?? [];
+}
+
 export function savePlan(p: WeeklyPlan) {
   localStorage.setItem(PLAN_KEY, JSON.stringify(p));
 }

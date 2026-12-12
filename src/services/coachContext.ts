@@ -27,6 +27,8 @@ export interface CoachContext {
   label?: string;
   /** Stable id for the coach thread (e.g. the puzzle id), so a label that changes on reveal does not split the thread. */
   threadId?: string;
+  /** Game Review is showing a previewed engine line, not a position from the game. */
+  preview?: boolean;
 }
 
 /** What a tab publishes about its own board. */
@@ -51,6 +53,8 @@ export interface CoachContextInputs {
   /** The board Game Review is showing (viewed ply or engine preview). */
   review: BoardSnapshot;
   isFlipped: boolean;
+  /** The review board is an engine-line preview rather than a game position. */
+  reviewPreview?: boolean;
   /** The live game has ended. */
   gameOver?: boolean;
   /** Boards published by tabs that keep their own state, keyed by tab id. */
@@ -88,7 +92,7 @@ export function selectCoachContext(tab: GameMode, inputs: CoachContextInputs): C
     case "pass-play":
       return { tab, fen: inputs.live.fen, movesSan: inputs.live.movesSan, orientation: flip, source: "live-game", ...(inputs.gameOver ? { gameOver: true } : {}), ...named(inputs.live.movesSan) };
     case "analysis":
-      return { tab, fen: inputs.review.fen, movesSan: inputs.review.movesSan, orientation: flip, source: "game-review", ...named(inputs.review.movesSan) };
+      return { tab, fen: inputs.review.fen, movesSan: inputs.review.movesSan, orientation: flip, source: "game-review", ...(inputs.reviewPreview ? { preview: true } : {}), ...named(inputs.review.movesSan) };
     case "openings": {
       const b = inputs.published.openings;
       if (!b) return null;
@@ -141,6 +145,11 @@ export function fallbackPositionName(ctx: Pick<CoachContext, "fen" | "movesSan">
 export function describeCoachContext(ctx: CoachContext | null, label?: string): string {
   if (!ctx) return "No board on this tab. General questions only.";
   const side = ctx.fen.split(" ")[1] === "b" ? "Black" : "White";
+  if (ctx.preview && ctx.source === "game-review") {
+    const [, , , , , full] = ctx.fen.split(" ");
+    const move = Number.parseInt(full ?? "", 10);
+    return `Previewing engine line${Number.isFinite(move) && move >= 1 ? ` (move ${move})` : ""} (${side} to move)`;
+  }
   const name = label ?? ctx.label ?? ctx.openingName ?? fallbackPositionName(ctx);
   return `${ctx.source === "live-game" && ctx.gameOver ? "Finished game" : SOURCE_LABEL[ctx.source]}: ${name} (${side} to move)`;
 }

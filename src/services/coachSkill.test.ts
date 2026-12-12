@@ -87,3 +87,24 @@ describe("coach skill accuracy guidance", () => {
     expect(t).toContain("different piece than the played move, just say so");
   });
 });
+
+describe("R10-13 skill rules", () => {
+  it("tells the model to use plan priorities, conversion and own-type figures", () => {
+    const t = buildCoachSkill({ ...base, hasProfile: true });
+    expect(t).toContain("Current weekly plan priorities");
+    expect(t).toContain("Never say the Plan or a conversion figure is missing when it is listed");
+    expect(t).toContain("never use one mistake type, or one time control, as evidence for another");
+    expect(t).toContain("same mistake type is the top one in more than one control");
+  });
+  it("tells the model to attribute by marker, use clock statements and call previews hypothetical", () => {
+    const t = buildCoachSkill({ ...base, hasGameSummary: true });
+    expect(t).toContain("Never attribute a * move to the opponent");
+    expect(t).toContain("whether clock times were saved");
+    expect(t).toContain("hypothetical line");
+  });
+  it("labels plan priorities in the system prompt", () => {
+    const p = aiCoachService.generateSystemPrompt({ board: null, engine: { status: "no-board" }, weaknesses: ["Hanging pieces — 45% of mistakes", "Time — 30%"] });
+    expect(p).toContain("current weekly Plan priorities, 1 = most important");
+    expect(p).toContain("1. Hanging pieces — 45% of mistakes; 2. Time — 30%");
+  });
+});
