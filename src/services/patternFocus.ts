@@ -36,5 +36,6 @@ export function nearestStaticFocus(d: { time?: string; state?: string; opening?:
  * Phase, move-number bucket, colour and time control alone ("Moves in the middlegame") are too generic.
  */
 export function isSpecificPattern(d: { piece?: string; opening?: string; state?: string; time?: string; capture?: string; check?: string; opponent?: string }): boolean {
-  return !!(d.piece || d.opening || d.time || d.capture || d.check || d.opponent || d.state === "ahead" || d.state === "behind");
+  // Only a low clock names something to fix; "a moderate clock" or "plenty of time" alone does not.
+  return !!(d.piece || d.opening || d.time === "low" || d.capture || d.check || d.opponent || d.state === "ahead" || d.state === "behind");
 }

@@ -6,7 +6,7 @@ import { ResourceList } from "./ResourceList";
 import { CoachingPrefsDialog } from "./CoachingPrefsDialog";
 import { PREFERENCES_UI_ENABLED } from "../../services/coachingPrefs";
 import {
-  chipModels, isOverdue, liveDetail, nextChipIndex, priorityColor, priorityIndexFor, priorityShortName, resolveSelectedDay,
+  chipModels, isOverdue, isWeeklyGoalTask, NEUTRAL_COLOR, WEEKLY_GOAL_TAG, liveDetail, nextChipIndex, priorityColor, priorityIndexFor, priorityShortName, resolveSelectedDay,
   taskLabel, tasksForDay, todaySummary, weekDays, weekRangeLabel, type ChipModel, type WeekDay,
 } from "../../services/planCalendar";
 import { readPlanViewState, savePlanViewState } from "../../services/planViewState";
@@ -46,6 +46,18 @@ const BTN_FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-
 const PRIMARY_BTN = `text-xs font-semibold px-3 py-1.5 rounded-md bg-emerald-800 hover:bg-emerald-700 text-white cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-emerald-800 ${BTN_FOCUS}`;
 const SECONDARY_BTN = `text-xs px-3 py-1.5 rounded-md bg-[#212634] hover:bg-[#2a3042] border border-[#30384c] text-slate-200 cursor-pointer whitespace-nowrap inline-flex items-center justify-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed ${BTN_FOCUS}`;
 
+function GoalTag() {
+  return (
+    <span
+      className="inline-flex items-center max-w-full text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap"
+      style={{ color: NEUTRAL_COLOR.color, background: NEUTRAL_COLOR.tint }}
+      title="Serves your weekly time-control goal, not a priority"
+    >
+      <span className="truncate">{WEEKLY_GOAL_TAG}</span>
+    </span>
+  );
+}
+
 function PriorityTag({ rank, title }: { rank: number; title: string }) {
   const c = priorityColor(rank);
   return (
@@ -59,8 +71,8 @@ function PriorityTag({ rank, title }: { rank: number; title: string }) {
   );
 }
 
-function Dot({ priority, done }: { priority: number; done: boolean }) {
-  const c = priorityColor(priority).color;
+function Dot({ priority, done, neutral }: { priority: number; done: boolean; neutral?: boolean }) {
+  const c = neutral ? NEUTRAL_COLOR.color : priorityColor(priority).color;
   return <span aria-hidden className="inline-block w-2 h-2 rounded-full shrink-0" style={done ? { background: c, border: `1.5px solid ${c}` } : { border: `1.5px solid ${c}` }} />;
 }
 
@@ -85,7 +97,7 @@ function DayChip({ chip, selected, onSelect, tabIndex, setRef, onKeyDown }: {
       <span className="text-[10px] sm:text-xs uppercase tracking-wide opacity-80">{chip.weekday}</span>
       <span className="text-base sm:text-xl font-bold leading-none">{chip.dateNum}</span>
       <span className="flex flex-wrap justify-center gap-0.5 sm:gap-1 min-h-2">
-        {chip.dots.map((d, i) => <Dot key={i} priority={d.priority} done={d.done} />)}
+        {chip.dots.map((d, i) => <Dot key={i} priority={d.priority} done={d.done} neutral={d.neutral} />)}
       </span>
       <span className="sm:hidden text-[10px] leading-none whitespace-nowrap">{chip.rest ? "Rest" : count}</span>
       <span className="hidden sm:block text-[11px] whitespace-nowrap max-w-full truncate opacity-90">
@@ -111,7 +123,7 @@ function TaskRow({ t, rank, plan, solved, gameId, goal, onToggle, onStartDrills,
         <div className="flex-1 min-w-0">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className={`text-sm font-medium ${done ? "text-slate-500 line-through" : "text-white"}`}>{t.title}</span>
-            {area && <PriorityTag rank={rank} title={area.title} />}
+            {isWeeklyGoalTask(t) ? <GoalTag /> : area && <PriorityTag rank={rank} title={area.title} />}
           </div>
           {/* One line with an ellipsis on desktop (full text in the tooltip); the solved count shares the line. */}
           <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-x-3 mt-0.5">
