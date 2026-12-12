@@ -51,6 +51,7 @@ Then open **My Improvement**, click **Accounts**, enter your usernames and press
 | `npm run build` | Type-check and production build |
 | `npm test` | Unit tests (Vitest) for grading, insights, plan building and API mapping |
 | `npm run lint` | Oxlint |
+| `npm run check:resources` | Link-checks the Plan resources (YouTube via oEmbed, others by request); run by hand every few months, not in CI. Exits non-zero if a link is dead |
 
 ## License
 
