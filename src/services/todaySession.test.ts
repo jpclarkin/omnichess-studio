@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   advance, buildSession, completeTask, currentStep, dayKey, dueTomorrow, endSession, parseToday, practiceDays, practiceStreak,
-  progressLabel, recordDrill, sessionDrillCap, stepsOf, summarize, drillsLeft, taskAction, dueHeaderText, stepTab, reminderVisible,
+  progressLabel, recordDrill, sessionDrillCap, stepsOf, summarize, drillsLeft, taskAction, dueHeaderText, stepTab, reminderVisible, planTaskCounts, tasksLine,
 } from "./todaySession";
 
 const now = new Date(2026, 11, 11, 10, 0).getTime();
@@ -133,5 +133,21 @@ describe("R13-4 helpers", () => {
     expect(reminderVisible(s)).toBe(true);
     expect(reminderVisible(endSession(s))).toBe(false);
     expect(reminderVisible(null)).toBe(false);
+  });
+});
+
+describe("summary task count uses the plan's effective done (R15-6)", () => {
+  const empty = buildSession({ now: 0, dueIds: [], tasks: [{ id: "a", title: "A", kind: "play", done: true }, { id: "b", title: "B", kind: "drills" }] });
+  it("session tasks exclude done and drill tasks, so the session alone would say 0 of 0", () => {
+    expect(summarize(empty, { streakDays: 0, tomorrowDue: 0 })).toMatchObject({ tasksCompleted: 0, tasksTotal: 0 });
+  });
+  it("planTaskCounts counts auto-ticked tasks", () => {
+    expect(planTaskCounts([{ id: "a" }, { id: "b" }], { a: true, b: true })).toEqual({ done: 2, total: 2 });
+    expect(planTaskCounts([{ id: "a" }, { id: "b" }], { a: true })).toEqual({ done: 1, total: 2 });
+  });
+  it("summarize prefers the plan counts and the line reads naturally", () => {
+    const sum = summarize(empty, { streakDays: 0, tomorrowDue: 0, plan: { done: 2, total: 2 } });
+    expect(tasksLine(sum)).toBe("Tasks: 2 of 2 done");
+    expect(tasksLine(summarize(empty, { streakDays: 0, tomorrowDue: 0, plan: { done: 0, total: 0 } }))).toBe("No plan tasks today");
   });
 });

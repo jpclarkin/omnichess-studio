@@ -171,15 +171,26 @@ export interface TodaySummary {
   tomorrowDue: number;
 }
 
-export function summarize(s: TodayState, extra: { streakDays: number; tomorrowDue: number }): TodaySummary {
+/** Today's plan tasks counted the way the Plan shows them: `done` is the plan's effective done map (auto-ticked included). */
+export function planTaskCounts(tasks: readonly { id: string }[], done: Readonly<Record<string, boolean>>): { done: number; total: number } {
+  return { done: tasks.filter((t) => !!done[t.id]).length, total: tasks.length };
+}
+
+/** The summary's task line, e.g. "Tasks: 2 of 2 done", or "No plan tasks today". */
+export function tasksLine(sum: Pick<TodaySummary, "tasksCompleted" | "tasksTotal">): string {
+  return sum.tasksTotal === 0 ? "No plan tasks today" : `Tasks: ${sum.tasksCompleted} of ${sum.tasksTotal} done`;
+}
+
+export function summarize(s: TodayState, extra: { streakDays: number; tomorrowDue: number; plan?: { done: number; total: number } | null }): TodaySummary {
   const tried = Object.values(s.attempts);
   const good = tried.filter((a) => a.correct).length;
   return {
     drillsSolved: tried.filter((a) => a.solved).length,
     drillsTried: tried.length,
     firstTryPct: tried.length ? Math.round((good / tried.length) * 100) : null,
-    tasksCompleted: s.doneTasks.length,
-    tasksTotal: s.tasks.length,
+    // The plan's own count when given (it includes auto-ticked and drill tasks the session leaves out).
+    tasksCompleted: extra.plan ? extra.plan.done : s.doneTasks.length,
+    tasksTotal: extra.plan ? extra.plan.total : s.tasks.length,
     streakDays: extra.streakDays,
     tomorrowDue: extra.tomorrowDue,
   };

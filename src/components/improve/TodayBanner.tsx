@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
 import { CalendarCheck, ExternalLink } from "lucide-react";
 import { practiceLog } from "../../services/practiceLog";
-import { currentStep, drillsLeft, taskAction, repertoireLeft, practiceDays, practiceStreak, progressLabel, summarize, type TodayState, type TodayTask } from "../../services/todaySession";
+import { currentStep, drillsLeft, taskAction, repertoireLeft, practiceDays, practiceStreak, progressLabel, summarize, tasksLine, type TodayState, type TodayTask } from "../../services/todaySession";
 import { plural } from "../../services/plural";
 
 interface Props {
   state: TodayState;
   /** Drills due by the end of tomorrow (for the summary). */
   tomorrowDue: number;
+  /** Today's plan tasks as the Plan counts them (effective done), for the summary. */
+  planToday?: { done: number; total: number } | null;
   onNext: () => void;
   onSkip: () => void;
   onEnd: () => void;
@@ -27,7 +29,7 @@ const BTN = "text-xs px-3 py-1.5 rounded-md border border-[#30384c] bg-[#212634]
 const PRIMARY = "text-xs font-semibold px-3 py-1.5 rounded-md bg-emerald-700 hover:bg-emerald-600 text-white cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed";
 
 /** Stepper for the guided "Today" session: due drills, then today's plan tasks, then a summary. */
-export function TodayBanner({ state, tomorrowDue, onNext, onSkip, onEnd, onClose, onOpenTask, onDoneTask, play = null, goalFor, summaryExpanded = true, onShowSummary }: Props) {
+export function TodayBanner({ state, tomorrowDue, planToday = null, onNext, onSkip, onEnd, onClose, onOpenTask, onDoneTask, play = null, goalFor, summaryExpanded = true, onShowSummary }: Props) {
   const step = currentStep(state);
   const [streak, setStreak] = useState(0);
   const summaryShown = step.kind === "summary";
@@ -52,14 +54,14 @@ export function TodayBanner({ state, tomorrowDue, onNext, onSkip, onEnd, onClose
   }
   if (step.kind === "summary") {
     const active = Object.keys(state.attempts).length > 0 || state.doneTasks.length > 0;
-    const sum = summarize(state, { streakDays: Math.max(streak, active ? 1 : 0), tomorrowDue });
+    const sum = summarize(state, { streakDays: Math.max(streak, active ? 1 : 0), tomorrowDue, plan: planToday });
     return (
       <section role="region" aria-label="Today's session" className={frame}>
         <h3 className="text-sm font-bold text-white flex items-center gap-1.5"><CalendarCheck className="w-4 h-4 text-emerald-400" aria-hidden /> Done for today</h3>
         <ul className="text-xs text-slate-300 flex flex-col gap-0.5">
           <li>Drills solved: {sum.drillsSolved}{sum.drillsTried > sum.drillsSolved ? ` of ${sum.drillsTried} tried` : ""}</li>
           <li>First-try accuracy: {sum.firstTryPct === null ? "no drills tried" : `${sum.firstTryPct}%`}</li>
-          <li>Tasks completed: {sum.tasksCompleted} of {sum.tasksTotal}</li>
+          <li>{tasksLine(sum)}</li>
           <li>Streak: {plural(sum.streakDays, "day")} practised</li>
           <li>Due tomorrow: {sum.tomorrowDue}</li>
         </ul>

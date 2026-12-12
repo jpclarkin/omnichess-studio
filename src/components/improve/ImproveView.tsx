@@ -2,7 +2,7 @@ import type { EndgamePlayPosition } from "./EndgameSet";
 import { logPractice } from "../../services/practiceLog";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TodayBanner } from "./TodayBanner";
-import { advance, buildSession, completeTask, currentStep, drillsLeft, dueHeaderText, dueTomorrow, endSession, loadToday, recordDrill, saveToday, todayMinutes, type TodayState, type TodayTask } from "../../services/todaySession";
+import { advance, buildSession, completeTask, currentStep, drillsLeft, dueHeaderText, dueTomorrow, endSession, loadToday, planTaskCounts, recordDrill, saveToday, todayMinutes, type TodayState, type TodayTask } from "../../services/todaySession";
 import { ListChecks, Target, BarChart3, History, SlidersHorizontal, BookOpen } from "lucide-react";
 import type { BoardTheme } from "../../types/chess";
 import { SyncPanel } from "./SyncPanel";
@@ -400,6 +400,10 @@ export function ImproveView({ theme, onOpenGame, onOpenOpenings, onPlayEndgame }
         <TodayBanner
           state={today}
           tomorrowDue={tomorrowDue}
+          planToday={(() => {
+            const d = weekDays(planForView.weekKey).find((x) => x.isToday);
+            return d ? planTaskCounts(tasksForDay(planForView.tasks, d.day), planForView.done) : null;
+          })()}
           onNext={() => enterStep(advance(today))}
           onSkip={() => enterStep(advance(today))}
           onEnd={() => enterStep(endSession(today))}
