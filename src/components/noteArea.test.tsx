@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { noteAreaMinHeight } from "./noteArea";
+import { NOTE_AREA_FLOOR, noteAreaMinHeight } from "./noteArea";
 
 describe("note area keeps one height across delete / undo (no page jump)", () => {
   const held = 98; // the editor's height captured when Delete is pressed
@@ -13,6 +13,10 @@ describe("note area keeps one height across delete / undo (no page jump)", () =>
   });
   it("does not constrain the editor itself or a control that never deleted anything", () => {
     expect(noteAreaMinHeight(true, held)).toBeUndefined();
-    expect(noteAreaMinHeight(false, null)).toBeUndefined();
+    expect(noteAreaMinHeight(false, null)).toBe(NOTE_AREA_FLOOR);
+  });
+  it("gives 'Add a note' and the saved note the same floor from the start, before any edit", () => {
+    expect(noteAreaMinHeight(false, null)).toBe(58);
+    expect(noteAreaMinHeight(false, 30)).toBe(58);
   });
 });
