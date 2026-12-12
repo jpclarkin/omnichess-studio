@@ -51,11 +51,13 @@ export function matchPercent(matches: number, guesses: number): string {
 export const ENGINE_BOARD_MAX = 640;
 export const ENGINE_BOARD_MIN = 300;
 /**
- * Height budget (px) outside the board per view, from the fixed classes: app header ~60 (py-2.5 + controls) + main p-4 16 + exercise switch 38 + gap 16
- * + (match only: Mode/Source row 32 + gap 16) + side/status row 16 + gap 8 = 154 (eval) / 202 (match, calc); below the board:
- * eval/match prompt+note 16+8+16 (+ bottom pad 16) = 56; calc line 32 + gap 8 + Take back/Submit row 36 + gaps 8+8 + pad 16 = 108 -> 310, less 10 of slack taken from the line's min height.
+ * Height budget (px) outside the board per view, MEASURED at 1084 x 703 (R15): Calculate the line had 253 above the board and 93 from the board's bottom
+ * to Submit's bottom (+16 bottom padding), so 362 at the old layout. The exercise switch and the Mode/Source selectors now share one wrapping row
+ * (-48 above, no separate hint line), so calc is ~314; 315 leaves the Submit row's bottom about 12px inside the fold. match/eval are unchanged.
  */
-export const ENGINE_BOARD_RESERVE = { calc: 300, match: 250, eval: 220 } as const;
+export const ENGINE_BOARD_RESERVE = { calc: 315, match: 250, eval: 220 } as const;
+/** Measured chrome for the Calculate the line view (px): above the board (after the merged selector row) and from the board's bottom to Submit's bottom. */
+export const CALC_CHROME = { above: 205, belowToSubmit: 93, aboveBefore: 253 } as const;
 export type EngineBoardKind = keyof typeof ENGINE_BOARD_RESERVE;
 export const engineBoardSize = (k: EngineBoardKind) => `min(${ENGINE_BOARD_MAX}px, max(${ENGINE_BOARD_MIN}px, calc(100dvh - ${ENGINE_BOARD_RESERVE[k]}px)))`;
 /** The same rule in pixels, for tests. */

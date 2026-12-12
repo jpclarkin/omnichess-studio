@@ -197,14 +197,32 @@ export function describeReviewMove(
 
 /** Registry where tabs with their own board publish it. Module-level on purpose: App never mirrors it into state. */
 const boards: Partial<Record<GameMode, PublishedBoard>> = {};
+let boardsVersion = 0;
+const boardListeners = new Set<() => void>();
+const bumpBoards = () => {
+  boardsVersion++;
+  boardListeners.forEach((l) => l());
+};
 
 export const coachBoards = {
   /** Publish a tab's board. Returns a cleanup that clears it only if it is still the published one. */
   publish(tab: GameMode, board: PublishedBoard): () => void {
     boards[tab] = board;
+    bumpBoards();
     return () => {
-      if (boards[tab] === board) delete boards[tab];
+      if (boards[tab] === board) {
+        delete boards[tab];
+        bumpBoards();
+      }
     };
+  },
+  /** For useSyncExternalStore: lets an open coach drawer re-render when a tab publishes or clears its board (e.g. a drill gets answered). */
+  subscribe(listener: () => void): () => void {
+    boardListeners.add(listener);
+    return () => void boardListeners.delete(listener);
+  },
+  version(): number {
+    return boardsVersion;
   },
   snapshot(): Partial<Record<GameMode, PublishedBoard>> {
     return { ...boards };

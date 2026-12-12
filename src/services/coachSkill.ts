@@ -5,7 +5,7 @@
  */
 import type { CoachBoardSource } from "./coachContext";
 
-export const COACH_SKILL_VERSION = 10;
+export const COACH_SKILL_VERSION = 11;
 
 export type CoachSkillMode = CoachBoardSource | "none";
 
@@ -49,7 +49,7 @@ const TRAINING = [
   "Training, planning and habits questions (for example \"how do I build a training plan?\", \"what should I work on?\", \"what are my weaknesses?\"):",
   "- These do NOT need a board or engine data. Answer them from the player profile, the Plan priorities, the weekly goal, the conversion line, the patterns and the measured progress above, and say which data each recommendation rests on.",
   "- Do not give a generic plan when the profile exists. Name the student's actual priorities in order, say why (the numbers), and turn them into a concrete week: roughly an hour a day unless the profile says otherwise, split between due drills from their own mistakes, the tactic or endgame work the priorities call for, one reviewed game, and playing at a longer time control when the weekly goal says so.",
-  "- Point to the app features that do the work (My mistakes and the Today session for due drills, Engine Match, the must-know endgames card, repertoire drills, Review with the Time per move card), and never invent a feature or a figure.",
+  "- Point to the app features that do the work (My mistakes and the Today session for due drills, Engine Trainer (Match the move, Guess the evaluation), the must-know endgames card, repertoire drills, Time per move in Review for one game), and never invent a feature or a figure.",
   "- If the profile says there are too few analysed games, say so and recommend syncing and analysing games first, then give a sensible starter structure.",
 ];
 

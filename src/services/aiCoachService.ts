@@ -14,6 +14,8 @@ export const GAME_REVIEW_PROMPT = "Review this game with me";
 
 /** The only suggestions offered for a puzzle or drill the student has not solved or revealed yet. */
 export const HINT_PROMPTS = ["Give me a hint without the answer", "What kind of mistake is this?", "What should I check before moving here?"] as const;
+/** A puzzle is not the player's own mistake, so its hint prompt asks about the theme instead. */
+export const PUZZLE_HINT_PROMPTS = ["Give me a hint without the answer", "What theme should I look for?", "What should I check before moving here?"] as const;
 
 /** What Stockfish said about the coached position (or why we have nothing). */
 export type EngineFacts =
@@ -611,7 +613,7 @@ class AiCoachService {
     const src = context.board.source;
     if ((src === "drill" || src === "puzzle") && context.board.answered === false) {
       // Unsolved: only hint-style questions, never one whose answer is the solution.
-      return [...HINT_PROMPTS];
+      return [...(src === "puzzle" ? PUZZLE_HINT_PROMPTS : HINT_PROMPTS)];
     }
     const side = context.board.fen.split(" ")[1] === "b" ? "Black" : "White";
     prompts.push(`What should ${side} play here and why?`);

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import {
   aiCoachService,
@@ -9,7 +9,7 @@ import {
   DEFAULT_GROQ_MODEL,
   DEFAULT_CLAUDE_MODEL,
 } from "../services/aiCoachService";
-import { coachContextLocked, coachThreadKey, coachThreadTitle, describeCoachContext, describeReviewMove, type CoachContext } from "../services/coachContext";
+import { coachBoards, coachContextLocked, coachThreadKey, coachThreadTitle, describeCoachContext, describeReviewMove, type CoachContext } from "../services/coachContext";
 import { claudeModelOptions } from "../services/claudeMessages";
 import { coachGreeting } from "../services/coachPrompts";
 import { CoachMarkdown } from "./CoachMarkdown";
@@ -146,6 +146,9 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
       chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }
   }, [messages, isOpen]);
+
+  // Re-render when a tab publishes or clears its board (Show answer flips `answered`), so the suggested prompts follow it while the coach stays open.
+  useSyncExternalStore(coachBoards.subscribe, coachBoards.version);
 
   // The lock follows the coach's context: only boards that show the live game are locked.
   const locked = gameLocked && coachContextLocked(isOpen ? getBoard() : null);
