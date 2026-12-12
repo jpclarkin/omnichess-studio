@@ -147,6 +147,6 @@ describe("notesStatusText", () => {
   it("shows waiting counts and errors", () => {
     expect(notesStatusText({ notesError: null, notesUnsent: 0 })).toBe("");
     expect(notesStatusText({ notesError: null, notesUnsent: 3 })).toBe("Notes: 3 waiting");
-    expect(notesStatusText({ notesError: "cloud table missing", notesUnsent: 3 })).toBe("Notes: cloud table missing");
+    expect(notesStatusText({ notesError: "cloud table missing", notesUnsent: 3 })).toBe("Notes: cloud table missing · 3 waiting");
   });
 });
