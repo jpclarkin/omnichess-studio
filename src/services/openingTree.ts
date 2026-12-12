@@ -10,6 +10,7 @@
  */
 import { Chess, type Move } from "chess.js";
 import type { GameRecord, Outcome } from "./gameTypes";
+import { expectedScoreAfterMove12 } from "./openingExpected";
 
 /** Grades counted as a mistake; same set the Insights tab uses. */
 const MISTAKE_GRADES = new Set(["mistake", "blunder", "missed_win"]);
@@ -30,6 +31,10 @@ export interface MoveStat {
   mistakeWinDropSum: number;
   /** Engine's preferred move, counted across the mistakes (user moves only). */
   bestAlternatives: Map<string, number>;
+  /** Sum of the per-game expected score (0..1) after move 12, over games that reach it with an analysis. */
+  expectedSum: number;
+  /** Games contributing to expectedSum. */
+  expectedGames: number;
   /** Position key after this move. */
   nextKey: string;
   /** Games that played this move, newest first (capped). */
@@ -115,7 +120,7 @@ export const positionKey = (color: "w" | "b", fen: string) => `${color}|${fen4(f
 
 function emptyMove(san: string, by: MoveStat["by"], nextKey: string): MoveStat {
   return {
-    san, by, games: 0, wins: 0, draws: 0, losses: 0, mistakes: 0, mistakeWinDropSum: 0,
+    san, by, games: 0, wins: 0, draws: 0, losses: 0, mistakes: 0, mistakeWinDropSum: 0, expectedSum: 0, expectedGames: 0,
     bestAlternatives: new Map(), nextKey, gameIds: [],
   };
 }
@@ -185,6 +190,8 @@ export function buildOpeningTree(
       analyzedByColor[g.playerColor]++;
     }
 
+    // Per-game expected score after ply 24 (null if unanalyzed or the game ended earlier).
+    const gameExpected = expectedScoreAfterMove12(g.analysis?.moves, g.playerColor);
     const analysisByPly = new Map(g.analysis?.moves.map((m) => [m.ply, m]) ?? []);
     const line: string[] = [];
     for (let i = 0; i < history.length; i++) {
@@ -198,6 +205,10 @@ export function buildOpeningTree(
         node.moves.set(mv.san, stat);
       }
       tally(stat, g.outcome, g.id);
+      if (gameExpected != null) {
+        stat.expectedSum += gameExpected;
+        stat.expectedGames++;
+      }
 
       if (by === "me") {
         const am = analysisByPly.get(i + 1);

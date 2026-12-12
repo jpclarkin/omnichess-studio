@@ -126,3 +126,18 @@ describe("profile cache", () => {
     expect(getCachedPlayerProfile()).toBeNull();
   });
 });
+
+describe("time control note", () => {
+  it("is null when only one time control has games", () => {
+    const p = buildPlayerProfile(many(8, { blunders: 2 }));
+    expect(p.timeControlNote).toBeNull();
+    expect(formatPlayerProfile(p)).not.toContain(" vs ");
+  });
+  it("states a clear difference between two time controls", () => {
+    const blitz = Array.from({ length: 8 }, (_, i) => game(i, { blunders: 3 }));
+    const rapid = Array.from({ length: 8 }, (_, i) => game(100 + i, { timeClass: "rapid", blunders: 0 }));
+    const p = buildPlayerProfile([...blitz, ...rapid]);
+    expect(p.timeControlNote).toMatch(/^Blitz vs rapid: .* in blitz$/);
+    expect(formatPlayerProfile(p)).toContain("Blitz vs rapid:");
+  });
+});

@@ -1,6 +1,7 @@
 import { MISTAKE_LABELS, type MistakeType } from "./insights";
 import type { FocusId } from "./coachPlan";
 import type { GradeFilter } from "./drillFilter";
+import { TC_FILTERS, type TcFilter } from "./timeControlFilter";
 
 export type ImproveTab = "plan" | "drills" | "insights" | "games";
 export type ShowFilter = { kind: "focus"; id: FocusId } | { kind: "type"; id: MistakeType } | { kind: "all" };
@@ -9,6 +10,8 @@ export interface ImproveState {
   tab: ImproveTab;
   filter: ShowFilter;
   grade: GradeFilter;
+  /** Time-control selector (My mistakes / Insights / Games). The Plan always covers all games. */
+  timeControl: TcFilter;
 }
 
 export const IMPROVE_STATE_KEY = "omnichess_improve_state_v1";
@@ -16,7 +19,7 @@ export const IMPROVE_STATE_KEY = "omnichess_improve_state_v1";
 const TABS: readonly ImproveTab[] = ["plan", "drills", "insights", "games"];
 const GRADES: readonly GradeFilter[] = ["all", "inaccuracy", "mistake", "blunder", "missed_win"];
 
-export const DEFAULT_IMPROVE_STATE: ImproveState = { tab: "plan", filter: { kind: "all" }, grade: "all" };
+export const DEFAULT_IMPROVE_STATE: ImproveState = { tab: "plan", filter: { kind: "all" }, grade: "all", timeControl: "all" };
 
 /** Parse a saved value defensively; anything unrecognised falls back to defaults. */
 export function parseImproveState(raw: string | null | undefined): ImproveState {
@@ -28,7 +31,8 @@ export function parseImproveState(raw: string | null | undefined): ImproveState 
     const f = o?.filter as { kind?: string; id?: unknown } | undefined;
     let filter: ShowFilter = { kind: "all" };
     if (f && (f.kind === "focus" || f.kind === "type") && typeof f.id === "string") filter = { kind: f.kind, id: f.id } as ShowFilter;
-    return { tab, filter, grade };
+    const timeControl = TC_FILTERS.includes(o?.timeControl as TcFilter) ? (o!.timeControl as TcFilter) : "all";
+    return { tab, filter, grade, timeControl };
   } catch {
     return DEFAULT_IMPROVE_STATE;
   }

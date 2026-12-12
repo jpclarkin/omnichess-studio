@@ -120,3 +120,15 @@ export function computePerformanceTrends(
   insufficient.sort((a, b) => b.analyzed - a.analyzed);
   return { trends, insufficient };
 }
+
+const platformName = (p: Platform) => (p === "chess.com" ? "Chess.com" : "Lichess");
+
+/**
+ * One compact line for a platform + time control that has analyzed rated games but too few
+ * usable estimates to chart, so no time control is silently dropped from the card.
+ */
+export function insufficientLine(i: PerfTrends["insufficient"][number]): string {
+  const where = `${platformName(i.platform)} ${i.timeClass}`;
+  if (i.timeClass === "bullet" && i.estimated === 0) return `${where}: no estimate for bullet (${i.analyzed} analyzed)`;
+  return `${where}: ${i.estimated} of ${MIN_ESTIMATED_GAMES} estimated games needed (${i.analyzed} analyzed)`;
+}

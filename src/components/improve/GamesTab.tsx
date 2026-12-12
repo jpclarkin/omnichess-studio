@@ -8,15 +8,16 @@ import { AccountGames } from "./AccountGames";
 
 const PAGE = 25;
 
-export function GamesTab({ games, onOpenGame }: { games: GameRecord[]; onOpenGame: (id: string) => void }) {
+/** `games` is the (time-control filtered) list shown; `allGames` feeds account management. */
+export function GamesTab({ games, allGames, onOpenGame }: { games: GameRecord[]; allGames?: GameRecord[]; onOpenGame: (id: string) => void }) {
   const [shown, setShown] = useState(PAGE);
   // Rendered in both cases so its "deleted N games" note survives when the last games are removed.
-  const manage = <AccountGames games={games} />;
+  const manage = <AccountGames games={allGames ?? games} />;
   if (!games.length) {
     return (
       <>
         {manage}
-        <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-6 text-sm text-slate-300">No games yet. Add an account above and press Sync now.</div>
+        <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-6 text-sm text-slate-300">{allGames && allGames.length ? "No games in this time control." : "No games yet. Add an account above and press Sync now."}</div>
       </>
     );
   }
