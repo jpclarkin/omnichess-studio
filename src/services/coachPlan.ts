@@ -157,18 +157,16 @@ export function rankFocusAreas(ins: Insights, patterns: readonly Pattern[] = [])
     2, mates
   );
 
-  // Opening: the worst line you play often.
-  const weakOpening = ins.openings
-    .filter((o) => o.games >= 3 && ((o.avgEvalAt12 ?? 0) <= -60 || o.score < 0.4))
-    .sort((a, b) => (a.avgEvalAt12 ?? 0) - (b.avgEvalAt12 ?? 0))[0];
-  if (weakOpening) {
+  // Opening: the line costing you the most, judged by expected vs actual score.
+  const weak = pickWeakOpening(ins.openings, g);
+  if (weak) {
+    const weakOpening = weak.opening;
     const side = weakOpening.color === "w" ? "White" : "Black";
     areas.push({
       id: "opening", title: `${LESSONS.opening.title}: ${weakOpening.name} (${side})`, lessonId: "opening",
       drillTypes: ["opening"], opening: weakOpening, gameIds: weakOpening.sampleGameIds,
-      evidence: `In ${plural(weakOpening.games, "game")} as ${side} in the ${weakOpening.name} you scored ${pct(weakOpening.score)}` +
-        (weakOpening.avgEvalAt12 !== null ? ` and averaged ${(weakOpening.avgEvalAt12 / 100).toFixed(1)} pawns after move 12.` : "."),
-      severity: (weakOpening.games / g) * (0.5 + Math.max(0, -(weakOpening.avgEvalAt12 ?? 0)) / 200),
+      evidence: openingEvidence(weak, side),
+      severity: weak.severity,
     });
   }
 
@@ -245,6 +243,72 @@ function conversionDrillEvidence(ins: Insights): string {
   const n = ins.mistakes.filter(wasAhead).length;
   const tail = n ? ` ${plural(n, "mistake")} from those positions ${n === 1 ? "is" : "are"} in your drills.` : "";
   return conversionCaption(ins.conversion) + tail;
+}
+
+// ------------------------------------------------------------ weak opening
+/** An opening needs this many games (with an expected figure) to be a focus area. */
+export const OPENING_MIN_GAMES = 3;
+/** Without expected-score data, a bigger sample is required so tiny samples don't create a focus. */
+export const OPENING_FALLBACK_MIN_GAMES = 5;
+/** Score this many points below the expected score = "you throw away good openings". */
+export const OPENING_CONVERT_GAP = 12;
+/** Average eval after move 12 at or below this (centipawns, your side) = "the opening itself is the problem". */
+export const OPENING_BAD_EVAL_CP = -60;
+
+export type WeakOpeningKind = "convert" | "bad_position" | "fallback";
+export interface WeakOpening {
+  opening: OpeningStat;
+  kind: WeakOpeningKind;
+  /** Expected minus actual score, 0..1 (0 when not underperforming or no expected figure). */
+  shortfall: number;
+  /** Centipawns below equal after move 12 (0 when not behind). */
+  deficitCp: number;
+  /** Ranking key: impact weighted by games played. */
+  rank: number;
+  severity: number;
+}
+
+/** The weakest opening by expected vs actual, or null. Pure; exported for tests. */
+export function pickWeakOpening(openings: readonly OpeningStat[], windowGames: number): WeakOpening | null {
+  const g = Math.max(1, windowGames);
+  const found: WeakOpening[] = [];
+  for (const o of openings) {
+    const hasExpected = o.expectedScore != null && o.expectedGames >= OPENING_MIN_GAMES;
+    const deficitCp = Math.max(0, -(o.avgEvalAt12 ?? 0));
+    if (hasExpected) {
+      if (o.games < OPENING_MIN_GAMES) continue;
+      const shortfall = Math.max(0, (o.expectedScore as number) - o.score);
+      const convert = shortfall * 100 >= OPENING_CONVERT_GAP - 1e-9;
+      const bad = o.avgEvalAt12 != null && o.avgEvalAt12 <= OPENING_BAD_EVAL_CP;
+      if (!convert && !bad) continue;
+      const impact = shortfall + deficitCp / 400;
+      found.push({
+        opening: o, kind: bad ? "bad_position" : "convert", shortfall, deficitCp,
+        rank: impact * o.games, severity: (o.games / g) * (0.5 + deficitCp / 200 + shortfall * 2),
+      });
+    } else if (o.games >= OPENING_FALLBACK_MIN_GAMES && ((o.avgEvalAt12 ?? 0) <= OPENING_BAD_EVAL_CP || o.score < 0.4)) {
+      found.push({
+        opening: o, kind: "fallback", shortfall: 0, deficitCp,
+        rank: deficitCp * o.games, severity: (o.games / g) * (0.5 + deficitCp / 200),
+      });
+    }
+  }
+  found.sort((a, b) => b.rank - a.rank || b.opening.games - a.opening.games);
+  return found[0] ?? null;
+}
+
+function openingEvidence(w: WeakOpening, side: string): string {
+  const o = w.opening;
+  const where = `${plural(o.games, "game")} as ${side} in the ${o.name}`;
+  if (w.kind === "convert") {
+    return `You reach fine positions here (expected ${pct(o.expectedScore as number)}) but score ${pct(o.score)} in ${where}: practise converting this opening.`;
+  }
+  if (w.kind === "bad_position") {
+    const extra = w.shortfall * 100 >= OPENING_CONVERT_GAP ? ` and score ${pct(o.score)} against an expected ${pct(o.expectedScore as number)}` : ` (you scored ${pct(o.score)})`;
+    return `You are already worse after move 12 (${(((o.avgEvalAt12 as number)) / 100).toFixed(1)} on average) in ${where}${extra}.`;
+  }
+  return `In ${where} you scored ${pct(o.score)}` +
+    (o.avgEvalAt12 !== null ? ` and averaged ${(o.avgEvalAt12 / 100).toFixed(1)} pawns after move 12.` : ".");
 }
 
 export function drillsFor(area: FocusArea, mistakes: MistakeExample[]): MistakeExample[] {
