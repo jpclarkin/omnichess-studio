@@ -5,7 +5,7 @@ import { Lightbulb, Eye, ChevronRight, ExternalLink, Loader2, CheckCircle2, XCir
 import { Chessboard } from "../Chessboard";
 import type { BoardTheme } from "../../types/chess";
 import { MISTAKE_LABELS, type MistakeExample } from "../../services/insights";
-import { recordDrillAttempt, recordDrillSolved, type DrillProgress } from "../../services/coachPlan";
+import { recordDrillAttempt, recordDrillSolved, wasAhead, type DrillProgress } from "../../services/coachPlan";
 import { stockfishService } from "../../engine/stockfishService";
 import { winProbFor } from "../../engine/grading";
 import { soundManager } from "../../audio/soundManager";
@@ -15,6 +15,7 @@ import { formatNextReview } from "../../services/drillFilter";
 import { logPractice } from "../../services/practiceLog";
 import { NOT_REALLY_A_MISTAKE, type ConfirmResult } from "../../services/confirmSearch";
 import { MOTIF_LABELS } from "../../services/tacticMotifs";
+import { PlayItOutButton } from "../PlayItOutButton";
 import { hintHighlights, hintMoveFor, nextHintTier, hintText, type HintTier } from "../../services/puzzleHints";
 
 type State =
@@ -230,6 +231,8 @@ export function DrillTrainer({ drill, confirm, progress, theme, onNext, onProgre
             )}
           </div>
         )}
+
+        {(revealed || solved) && <PlayItOutButton fen={drill.fen} color={drill.color} source="drill" gameId={drill.gameId} drillId={drill.id} wasAhead={wasAhead(drill)} returnTo={{ kind: "improve", tab: "drills", drillId: drill.id }} />}
 
         <div className="flex flex-wrap gap-2">
           {state.kind === "wrong" && (

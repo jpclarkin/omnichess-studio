@@ -1,3 +1,4 @@
+import { PlayItOutButton } from "./PlayItOutButton";
 import { canRetryMove } from "../engine/retryEligibility";
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { scrollChildIntoContainer } from "../services/scrollIntoContainer";
@@ -1032,6 +1033,8 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                     <span>Retry against the engine</span>
                   </button>
                 )}
+
+                <PlayItOutButton fen={selectedMove.fenBefore} color={selectedMove.color} source="review" review={{ grade: selectedMove.grade, retrySide, locked: !!locked }} />
 
                 {onOpenCoach && (
                   <button
