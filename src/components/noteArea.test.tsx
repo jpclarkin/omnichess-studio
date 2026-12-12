@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { noteAreaMinHeight } from "./MoveNoteControl";
+import { noteAreaMinHeight } from "./noteArea";
 
 describe("note area keeps one height across delete / undo (no page jump)", () => {
   const held = 98; // the editor's height captured when Delete is pressed

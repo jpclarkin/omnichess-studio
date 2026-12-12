@@ -45,7 +45,6 @@ export function SyncPanel({
   // Re-render when a transient result is due to fade, and once a minute so "Last sync N min ago" stays current.
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    setNow(Date.now());
     const fade = status.messageAt ? Math.max(0, status.messageAt + TRANSIENT_STATUS_MS - Date.now()) + 50 : null;
     const t1 = fade != null ? window.setTimeout(() => setNow(Date.now()), fade) : undefined;
     const t2 = window.setInterval(() => setNow(Date.now()), 60_000);
