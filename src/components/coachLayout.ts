@@ -45,6 +45,24 @@ export function coachPlacement(width: number, mode: string): CoachPlacement {
 }
 
 export type ReviewTab = "engine" | "coach";
+
+export interface CoachView {
+  placement: CoachPlacement;
+  /** The ONE "coach is open" flag, independent of placement. */
+  open: boolean;
+  /** Tab shown in the Review panel when placement is 'tab': Coach exactly when the coach is open. */
+  tab: ReviewTab;
+}
+
+/** Everything the UI needs from the single open flag + viewport: crossing 1024/1400 changes placement, never `open`. */
+export function resolveCoachView(width: number, mode: string, open: boolean): CoachView {
+  return { placement: coachPlacement(width, mode), open, tab: open ? "coach" : "engine" };
+}
+
+/** Choosing a Review tab sets the open flag: Coach tab = open, Engine tab = closed. */
+export function openAfterTabChange(tab: ReviewTab): boolean {
+  return tab === "coach";
+}
 const REVIEW_TABS: ReviewTab[] = ["engine", "coach"];
 
 /** Which tab an arrow/Home/End key moves to inside the tablist, or null to leave the key alone. */
