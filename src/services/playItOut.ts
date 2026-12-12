@@ -10,6 +10,7 @@ import type { BotProfile } from "../types/chess";
 import type { CoachingPrefs } from "./coachingPrefs";
 import type { GameRecord, TimeClass } from "./gameTypes";
 import type { BotGamePayload } from "./practiceLog";
+import { MIN_GAMES_FOR_CLAIM, type OffsetEstimate } from "./botCalibration";
 
 // ---- Strength ----
 
@@ -32,7 +33,7 @@ export interface PlayItOutLevel {
   elo?: number;
   /** Skill Level 0-20, for players below UCI_Elo's minimum. */
   skill?: number;
-  basis: "manual" | "rating" | "default";
+  basis: "manual" | "rating" | "default" | "calibration";
   kind: PlayItOutKind;
   /** The rating the level came from (basis "rating"), and the time class it is for; null class = latest rated game. */
   rating?: number;
@@ -79,9 +80,16 @@ export function pickPlayItOutElo(
   ratings: PlayerRatings | null | undefined,
   timeClass: TimeClass | null | undefined,
   mistakeKind: PlayItOutKind,
+  calibration?: Pick<OffsetEstimate, "estimate" | "games"> | null,
 ): PlayItOutLevel {
   const manual = prefs?.adaptation.botLevel === "manual" ? prefs.manual.botElo : null;
   if (manual) return { ...levelFor(manual), basis: "manual", kind: mistakeKind };
+  // The user's own results vs the bots place them on the engine scale; use that instead of assuming Elo == rating.
+  // Below the engine's minimum (or without enough games) the rating mapping below still applies.
+  if (calibration && calibration.games >= MIN_GAMES_FOR_CLAIM && calibration.estimate >= ENGINE_ELO_MIN) {
+    const snapped = Math.round(calibration.estimate / 50) * 50;
+    return { elo: Math.min(ENGINE_ELO_MAX, Math.max(ENGINE_ELO_MIN, snapped)), basis: "calibration", kind: mistakeKind };
+  }
   const classRating = timeClass ? ratings?.byClass[timeClass] : undefined;
   const rating = classRating ?? ratings?.latest ?? null;
   if (rating) return { ...levelFor(rating), basis: "rating", kind: mistakeKind, rating, ratingClass: classRating !== undefined ? timeClass : null };
@@ -121,12 +129,14 @@ export function resolvedLevelText(level: { elo?: number; skill?: number }): stri
 /** Where the automatic level came from: "your bullet rating 1187", "your latest rating 1187", ... */
 export function levelBasisText(level: PlayItOutLevel): string {
   if (level.basis === "manual") return "your saved bot level";
+  if (level.basis === "calibration") return "from your results against the bots";
   if (level.basis === "default") return "no rating found, using the default";
   return `your ${level.ratingClass ?? "latest"} rating ${level.rating}`;
 }
 
 /** Dropdown label for the auto option: "About your rating: Skill Level 4 (your bullet rating 1187)". */
 export function autoOptionLabel(level: PlayItOutLevel): string {
+  if (level.basis === "calibration") return `About your level: Engine Elo ${level.elo} (${levelBasisText(level)})`;
   return `${level.basis === "manual" ? "Your saved level" : "About your rating"}: ${resolvedLevelText(level)} (${levelBasisText(level)})`;
 }
 

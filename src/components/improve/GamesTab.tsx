@@ -6,6 +6,7 @@ import { gameResultLabel } from "../../services/gameLabels";
 import { fmtDate } from "./hooks";
 import { AccountGames } from "./AccountGames";
 import { MyNotes } from "./MyNotes";
+import { BotResultsCard } from "./BotResultsCard";
 
 const PAGE = 25;
 
@@ -28,6 +29,7 @@ export function GamesTab({ games, allGames, onOpenGame, includeLocal = true, onI
           </span>
         </label>
       )}
+      {hasLocal && <BotResultsCard games={allGames ?? games} />}
       <AccountGames games={allGames ?? games} />
       <MyNotes games={allGames ?? games} onOpenGame={onOpenGame} />
     </>

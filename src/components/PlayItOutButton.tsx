@@ -20,6 +20,8 @@ import {
   type ReturnTo,
 } from "../services/playItOut";
 import type { TimeClass } from "../services/gameTypes";
+import { loadCalibration } from "../services/botCalibrationLoad";
+import type { OffsetEstimate } from "../services/botCalibration";
 
 // Ratings come from the archive; read once and refreshed when games change.
 let ratingsCache: Promise<PlayerRatings> | null = null;
@@ -53,16 +55,18 @@ interface Props {
 export function PlayItOutButton({ fen, color, source, gameId, drillId, wasAhead = false, returnTo, review }: Props) {
   const [ratings, setRatings] = useState<PlayerRatings | null>(null);
   const [timeClass, setTimeClass] = useState<TimeClass | null>(null);
+  const [calibration, setCalibration] = useState<OffsetEstimate | null>(null);
   const [choice, setChoice] = useState<PlayItOutChoice>("auto");
   useEffect(() => {
     let alive = true;
     void loadRatings().then((r) => alive && setRatings(r));
+    void loadCalibration().then((c) => alive && setCalibration(c.offset));
     if (gameId) void gameStore.get(gameId).then((g) => alive && setTimeClass(g?.timeClass ?? null)).catch(() => undefined);
     return () => {
       alive = false;
     };
   }, [gameId]);
-  const auto = useMemo(() => pickPlayItOutElo(loadCoachingPrefs(), ratings, timeClass, wasAhead ? "conversion" : "hold"), [ratings, timeClass, wasAhead]);
+  const auto = useMemo(() => pickPlayItOutElo(loadCoachingPrefs(), ratings, timeClass, wasAhead ? "conversion" : "hold", calibration), [ratings, timeClass, wasAhead, calibration]);
   const bot = resolvePlayItOutBot(choice, auto);
 
   const ok = review ? canPlayItOutFromReview({ color, fenBefore: fen, grade: review.grade }, review.retrySide, review.locked) : canPlayItOut({ fen, color });

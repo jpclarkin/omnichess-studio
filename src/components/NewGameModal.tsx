@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { lockScroll } from "../services/scrollLock";
 import type { BotProfile, TimeControl, GameMode } from "../types/chess";
 import { BOT_PROFILES, TIME_CONTROLS } from "../data/bots";
+import { gameStore } from "../services/gameStore";
+import { botKeyFor, botResults, pickerLine, type BotResult } from "../services/botCalibration";
 import { X, Play, Clock, Cpu, Users } from "lucide-react";
 
 interface NewGameModalProps {
@@ -32,6 +34,19 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
   const [selectedBot, setSelectedBot] = useState<BotProfile>(BOT_PROFILES[2]); // Club
   const [selectedColor, setSelectedColor] = useState<"w" | "b" | "random">("w");
   const [selectedTimeControl, setSelectedTimeControl] = useState<TimeControl>(TIME_CONTROLS[3]); // 10 min Rapid
+
+  // Your results vs each bot (read from the archive each time the picker opens).
+  const [botStats, setBotStats] = useState<Record<string, BotResult>>({});
+  useEffect(() => {
+    if (!isOpen) return;
+    let alive = true;
+    void gameStore.all().then((g) => {
+      if (alive) setBotStats(Object.fromEntries(botResults(g).map((r) => [r.key, r])));
+    }).catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [isOpen]);
 
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -173,6 +188,10 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                     <span className="text-[10px] text-slate-400 block mt-0.5 break-words">
                       {bot.description}
                     </span>
+                    {(() => {
+                      const r = botStats[botKeyFor({ id: bot.id, elo: bot.engine.elo, skill: bot.engine.skill }) ?? ""];
+                      return r ? <span className="text-[10px] text-slate-500 block mt-0.5">{pickerLine(r)}</span> : null;
+                    })()}
                   </div>
                 </div>
               ))}

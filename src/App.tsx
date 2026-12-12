@@ -51,6 +51,7 @@ import { evalGuessRounds } from "./services/evalGuessCoach";
 import { summarizeGameForCoach } from "./services/coachGameSummary";
 import { confirmLog } from "./services/confirmSearch";
 import { setLiveGameInProgress } from "./services/confirmWorker";
+import { loadCalibration } from "./services/botCalibrationLoad";
 import { autosaveLocalGame, attachAnalysisToSavedGame } from "./services/localGameSave";
 import { localGameId, statsGamesFromPref } from "./services/localGames";
 import { setConfirmContext } from "./services/confirmSchedule";
@@ -723,7 +724,7 @@ export function App() {
       {
         startedAt: gameStartedAt, endedAt: Date.now(), playerColor, resultText: gameOverReason, sans: game.history(),
         clocksAfterPly: timeControl.category === "unlimited" ? undefined : clockSnapsRef.current,
-        botName: bot.name, botStrength: bot.strengthLabel, timeCategory: timeControl.category,
+        botName: bot.name, botStrength: bot.strengthLabel, botId: bot.id, botElo: bot.engine.elo, botSkill: bot.engine.skill, timeCategory: timeControl.category,
         minutes: timeControl.minutes, increment: timeControl.increment, openingName: detectedOpeningName,
       },
     ).then((id) => id && setSavedLocalId(id));
@@ -812,7 +813,7 @@ export function App() {
     if (p.botElo) bot = botForLevel({ elo: p.botElo });
     else {
       const ratings = await gameStore.all().then(latestRatingsByClass).catch(() => null);
-      bot = resolvePlayItOutBot("auto", pickPlayItOutElo(loadCoachingPrefs(), ratings, null, "hold"));
+      bot = resolvePlayItOutBot("auto", pickPlayItOutElo(loadCoachingPrefs(), ratings, null, "hold", (await loadCalibration()).offset));
     }
     handlePlayItOut({
       fen: p.fen,
