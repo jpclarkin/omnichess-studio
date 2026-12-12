@@ -8,7 +8,7 @@
  * own Supabase project by practiceSync.ts. Recording never throws and never blocks.
  */
 
-export interface DrillAttemptPayload { drillId: string; correct: boolean; firstTry: boolean; hintsUsed: number; ms: number; revealed: boolean }
+export interface DrillAttemptPayload { drillId: string; correct: boolean; firstTry: boolean; hintsUsed: number; ms: number; revealed: boolean; /** Set for repertoire drills (ids start `rep:`). */ source?: "repertoire" }
 export interface TaskDonePayload { taskId: string; done: boolean; weekKey: string; kind: string; focusId: string }
 export interface BotGamePayload { botId: string; elo?: number; result: "win" | "loss" | "draw"; plies: number; timeControl: string; source?: "play_it_out"; startFen?: string; drillId?: string }
 export interface PuzzleAttemptPayload { puzzleId: string; correct: boolean; hintsUsed: number; ms: number; theme: string; rating: number }
@@ -65,7 +65,9 @@ export function shapePayload<K extends PracticeKind>(kind: K, raw: PracticePaylo
     case "drill_attempt": {
       const drillId = text(p.drillId);
       if (!drillId) return null;
-      return out({ drillId, correct: bool(p.correct), firstTry: bool(p.firstTry), hintsUsed: count(p.hintsUsed, 3), ms: count(p.ms, MAX_MS), revealed: bool(p.revealed) });
+      const body: DrillAttemptPayload = { drillId, correct: bool(p.correct), firstTry: bool(p.firstTry), hintsUsed: count(p.hintsUsed, 3), ms: count(p.ms, MAX_MS), revealed: bool(p.revealed) };
+      if (p.source === "repertoire") body.source = "repertoire";
+      return out(body);
     }
     case "task_done": {
       const taskId = text(p.taskId);

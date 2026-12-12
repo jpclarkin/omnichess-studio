@@ -889,7 +889,7 @@ export function App() {
         {mode === "training" || mode === "puzzles" || mode === "engine-match" || mode === "openings" ? (
           <Suspense fallback={<div className="text-sm text-slate-400 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</div>}>
             {mode === "training" ? (
-              <ImproveView theme={theme} onOpenGame={(id, ply) => confirmReplacingLiveGame(() => void handleOpenStoredGame(id, ply))} />
+              <ImproveView theme={theme} onOpenGame={(id, ply) => confirmReplacingLiveGame(() => void handleOpenStoredGame(id, ply))} onOpenOpenings={() => setMode("openings")} />
             ) : mode === "puzzles" ? (
               <PuzzlesView theme={theme} />
             ) : mode === "engine-match" ? (
