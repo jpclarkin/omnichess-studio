@@ -34,7 +34,7 @@ function ResultBar({ m }: { m: MoveStat }) {
   const l = (m.losses / m.games) * 100;
   return (
     <div
-      className="w-16 h-1.5 rounded-full overflow-hidden flex bg-[#1e222d]"
+      className="w-16 shrink-0 h-1.5 rounded-full overflow-hidden flex bg-[#1e222d]"
       title={`${m.wins} won, ${m.draws} drawn, ${m.losses} lost`}
     >
       <div className="bg-emerald-500 h-full" style={{ width: `${w}%` }} />
@@ -84,11 +84,11 @@ function MoveRow({ m, onPlay, status, expected }: { m: MoveStat; onPlay: (san: s
   return (
     <div
       onClick={() => onPlay(m.san)}
-      className="flex items-center justify-between gap-2 p-2 rounded-lg bg-[#141722] hover:bg-[#1d2232] border border-[#242938] cursor-pointer transition group"
+      className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 p-2 rounded-lg bg-[#141722] hover:bg-[#1d2232] border border-[#242938] cursor-pointer transition group"
     >
       <div className="flex items-center gap-2 min-w-0">
         <span className="font-mono font-bold text-white text-xs group-hover:text-emerald-400 transition">{m.san}</span>
-        <span className="text-[10px] text-slate-400 font-mono">
+        <span className="text-[10px] text-slate-400 font-mono whitespace-nowrap">
           {m.games} {m.games === 1 ? "game" : "games"}
         </span>
         <BookBadge status={status} by={m.by} expected={expected} />

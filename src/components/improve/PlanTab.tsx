@@ -12,6 +12,8 @@ const ICONS: Record<PlanTask["kind"], typeof BookOpen> = {
 interface Props {
   plan: WeeklyPlan;
   drillProgressFor: (focusId: FocusId) => number;
+  /** Number of drills available for a focus area (0 disables its Start drills button). */
+  drillCountFor: (focusId: FocusId) => number;
   onToggle: (taskId: string) => void;
   onRebuild: () => void;
   onStartDrills: (focusId: FocusId) => void;
@@ -62,7 +64,7 @@ export function LessonCard({ lessonId, defaultOpen = false }: { lessonId: string
   );
 }
 
-function FocusCard({ f, rank }: { f: FocusArea; rank: number }) {
+function FocusCard({ f, rank, drillCount, onStartDrills }: { f: FocusArea; rank: number; drillCount: number; onStartDrills: () => void }) {
   return (
     <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-4 flex flex-col gap-3">
       <div>
@@ -72,11 +74,23 @@ function FocusCard({ f, rank }: { f: FocusArea; rank: number }) {
       </div>
       <LessonCard lessonId={f.lessonId} defaultOpen />
       <ResourceList focusId={f.id} />
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={onStartDrills}
+          disabled={drillCount === 0}
+          className="text-xs px-3 py-1.5 rounded-md bg-emerald-800 hover:bg-emerald-700 text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-emerald-800"
+        >
+          Start drills
+        </button>
+        {drillCount === 0 && <span className="text-[11px] text-slate-500">No drills from your games for this yet.</span>}
+        {drillCount > 0 && <span className="text-[11px] text-slate-500">{drillCount} from your games</span>}
+      </div>
     </div>
   );
 }
 
-export function PlanTab({ plan, drillProgressFor, onToggle, onRebuild, onStartDrills, onOpenGame }: Props) {
+export function PlanTab({ plan, drillProgressFor, drillCountFor, onToggle, onRebuild, onStartDrills, onOpenGame }: Props) {
   const doneCount = plan.tasks.filter((t) => plan.done[t.id]).length;
 
   if (!plan.focus.length) {
@@ -92,7 +106,7 @@ export function PlanTab({ plan, drillProgressFor, onToggle, onRebuild, onStartDr
     <div className="flex flex-col gap-5">
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {plan.focus.map((f, i) => (
-          <FocusCard key={f.id} f={f} rank={i + 1} />
+          <FocusCard key={f.id} f={f} rank={i + 1} drillCount={drillCountFor(f.id)} onStartDrills={() => onStartDrills(f.id)} />
         ))}
       </div>
 
