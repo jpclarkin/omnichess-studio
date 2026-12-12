@@ -11,7 +11,6 @@ import { GamesTab } from "./GamesTab";
 import { DrillTrainer } from "./DrillTrainer";
 import { useGames, useInsights } from "./hooks";
 import { useConfirmations } from "./useConfirmations";
-import { hiddenIds } from "../../services/confirmSearch";
 import { confirmStatusText } from "../../services/confirmWorker";
 import { resolveTaskGameId } from "../../services/planCalendar";
 import { pickBadgeSource } from "../../services/timeControlFilter";
@@ -57,7 +56,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
   const [showAll, setShowAll] = useState<boolean>(() => readImproveState().showAll);
   const [inacc, setInacc] = useState<boolean>(() => readImproveState().inaccuracies);
   // Deeper re-search of mistakes (background, low priority, only while this tab is open). Covers all games.
-  const { confirmed, workerState } = useConfirmations(insAll.mistakes, progress, tab === "drills" && !loading);
+  const { confirmed, hiddenAlways, workerState } = useConfirmations(insAll.mistakes, progress, tab === "drills" && !loading);
   // The drill on screen is pinned by id so a re-sorted list (new analysis landing) can't swap it out.
   const [drillId, setDrillId] = useState<string | null>(null);
 
@@ -128,10 +127,10 @@ export function ImproveView({ theme, onOpenGame }: Props) {
   // The drill on screen is exempt, so a result landing mid-drill never swaps it out.
   const hidden = useMemo<ReadonlySet<string> | undefined>(() => {
     if (showAll) return undefined;
-    const h = hiddenIds(confirmed);
+    const h = new Set(hiddenAlways);
     if (drillId) h.delete(drillId);
     return h.size ? h : undefined;
-  }, [showAll, confirmed, drillId]);
+  }, [showAll, hiddenAlways, drillId]);
   const drills = useMemo(() => (hidden ? ordered.filter((d) => !hidden.has(d.id)) : ordered), [ordered, hidden]);
 
   // "Now" is taken when progress changes (an attempt moves a drill's due date) or the list is rebuilt.
@@ -168,10 +167,16 @@ export function ImproveView({ theme, onOpenGame }: Props) {
   const badgeIns = pickBadgeSource(tab, insAll, ins);
   const badgeGames = pickBadgeSource(tab, games, tcGames);
   // The badge never counts mistakes the deeper re-search cleared (same rule as the Due now view).
-  const hiddenAlways = useMemo(() => hiddenIds(confirmed), [confirmed]);
-  const badgeMistakes = badgeIns.mistakes.filter((m) => !hiddenAlways.has(m.id));
+  const badgeMistakes = useMemo(() => badgeIns.mistakes.filter((m) => !hiddenAlways.has(m.id)), [badgeIns, hiddenAlways]);
   const mistakesTotal = badgeMistakes.length;
-  const mistakesDue = badgeMistakes.filter((m) => isDue(m.id, progress, now)).length;
+  const mistakesDue = useMemo(() => badgeMistakes.filter((m) => isDue(m.id, progress, now)).length, [badgeMistakes, progress, now]);
+  // Option counts of the filter menu: each is a pass over every mistake, so not per render.
+  const allCount = useMemo(() => filterDrills(ins, { grade, due, inaccuracies: inacc, hidden }).length, [ins, grade, due, inacc, hidden]);
+  const focusCounts = useMemo(() => plan.focus.map((f) => focusCount(ins, grade, f, due, inacc, hidden)), [ins, grade, plan.focus, due, inacc, hidden]);
+  const patternCounts = useMemo(
+    () => patterns.patterns.map((p) => filterDrills(ins, { grade, due, inaccuracies: inacc, ids: new Set(p.drillIds), hidden }).length),
+    [ins, grade, patterns, due, inacc, hidden],
+  );
 
   const tabs: { id: Tab; label: string; icon: typeof ListChecks; badge?: string; title?: string }[] = [
     { id: "plan", label: "Plan", icon: ListChecks },
@@ -274,12 +279,12 @@ export function ImproveView({ theme, onOpenGame }: Props) {
                 }
               }}
             >
-              <option value="all">All my mistakes ({filterDrills(ins, { grade, due, inaccuracies: inacc, hidden }).length})</option>
-              {plan.focus.map((f) => (
-                <option key={f.id} value={`focus:${f.id}`}>Focus: {f.title} ({focusCount(ins, grade, f, due, inacc, hidden)})</option>
+              <option value="all">All my mistakes ({allCount})</option>
+              {plan.focus.map((f, i) => (
+                <option key={f.id} value={`focus:${f.id}`}>Focus: {f.title} ({focusCounts[i]})</option>
               ))}
-              {patterns.patterns.map((p) => (
-                <option key={p.id} value={`pattern:${p.id}`}>Pattern: {p.title} ({filterDrills(ins, { grade, due, inaccuracies: inacc, ids: new Set(p.drillIds), hidden }).length})</option>
+              {patterns.patterns.map((p, i) => (
+                <option key={p.id} value={`pattern:${p.id}`}>Pattern: {p.title} ({patternCounts[i]})</option>
               ))}
               {(Object.keys(MISTAKE_LABELS) as MistakeType[]).filter((t) => ins.mistakeCounts[t]).map((t) => (
                 <option key={t} value={`type:${t}`}>{MISTAKE_LABELS[t]} ({byType[t] ?? 0})</option>

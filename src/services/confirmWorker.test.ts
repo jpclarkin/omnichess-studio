@@ -109,6 +109,19 @@ describe("createConfirmWorker", () => {
     expect(await h.w.step()).toBe("done");
     expect(h.analyzed.length).toBeGreaterThan(0);
   });
+  it("pauses while the coach is open or after recent interactive work", async () => {
+    let coach = true;
+    let since: number | null = 2_000;
+    const h = harness({ context: () => ({ coachOpen: coach, mode: null }), sinceInteractive: () => since });
+    h.w.start();
+    expect(await h.w.step()).toBe("paused");
+    expect(h.w.state().paused).toBe("coach-open");
+    coach = false;
+    expect(await h.w.step()).toBe("paused");
+    expect(h.w.state().paused).toBe("recent-interactive");
+    since = 11_000;
+    expect(await h.w.step()).toBe("done");
+  });
   it("caps work per rolling window and resumes when a slot opens", async () => {
     const cands = [cand("g#1", 0.3, true), cand("g#2", 0.2, true), cand("g#3", 0.1, true)];
     const h = harness({ cands, cap: 2 });

@@ -43,6 +43,7 @@ import { coachBoards, selectCoachContext, snapshotOf } from "./services/coachCon
 import { summarizeGameForCoach } from "./services/coachGameSummary";
 import { confirmLog } from "./services/confirmSearch";
 import { setLiveGameInProgress } from "./services/confirmWorker";
+import { setConfirmContext } from "./services/confirmSchedule";
 import { storedGameBanner, storedResultLine, reviewSideLabel, type PlayersByColor } from "./services/gameLabels";
 import { flagMessage, chargeElapsed, recordMoveClocks, restoreClocksAfterTakeback, type ClockSnapshots } from "./services/clock";
 import { BOT_PROFILES, TIME_CONTROLS } from "./data/bots";
@@ -163,6 +164,10 @@ export function App() {
   const coachView = resolveCoachView(viewportWidth, mode === "analysis" && analysisReport ? "analysis" : mode, isAiCoachOpen);
   const coachInTab = coachView.placement === "tab";
   const coachOpen = coachView.open;
+  // Background deeper re-checks also wait while the coach is open and in engine games / Engine Match.
+  useEffect(() => {
+    setConfirmContext({ coachOpen, mode });
+  }, [coachOpen, mode]);
   const reviewTab = coachView.tab;
   const setReviewTab = (tab: ReviewTab, opts?: { focus?: boolean }) => {
     setIsAiCoachOpen(openAfterTabChange(tab));
