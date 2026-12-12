@@ -9,6 +9,7 @@ import { InsightsTab } from "./InsightsTab";
 import { GamesTab } from "./GamesTab";
 import { DrillTrainer } from "./DrillTrainer";
 import { useGames, useInsights } from "./hooks";
+import { resolveTaskGameId } from "../../services/planCalendar";
 import { pickBadgeSource } from "../../services/timeControlFilter";
 import { TimeControlSelector } from "./TimeControlSelector";
 import { compareTimeControls } from "../../services/timeControlCompare";
@@ -165,6 +166,15 @@ export function ImproveView({ theme, onOpenGame }: Props) {
           drillCountFor={(id) => {
             const area = plan.focus.find((f) => f.id === id);
             return area ? drillsFor(area, insAll.mistakes).length : 0;
+          }}
+          dueCountFor={(id) => {
+            const area = plan.focus.find((f) => f.id === id);
+            return area ? drillsFor(area, insAll.mistakes).filter((m) => isDue(m.id, progress, now)).length : 0;
+          }}
+          gameIdFor={(t) => {
+            const area = plan.focus.find((f) => f.id === t.focusId);
+            const candidates = area ? [...(area.gameIds ?? []), ...drillsFor(area, insAll.mistakes).map((m) => m.gameId)] : [];
+            return resolveTaskGameId(t.gameId, candidates, new Set(games.map((g) => g.id)));
           }}
           onToggle={(id) => updatePlan({ ...plan, done: { ...plan.done, [id]: !plan.done[id] } })}
           onRebuild={() => updatePlan(buildWeeklyPlan(insAll, plan))}
