@@ -48,6 +48,10 @@ import { setConfirmContext } from "./services/confirmSchedule";
 import { storedGameBanner, storedResultLine, reviewSideLabel, type PlayersByColor } from "./services/gameLabels";
 import { flagMessage, chargeElapsed, recordMoveClocks, restoreClocksAfterTakeback, type ClockSnapshots } from "./services/clock";
 import { BOT_PROFILES, TIME_CONTROLS } from "./data/bots";
+import { botForLevel, buildPositionGame, latestRatingsByClass, pickPlayItOutElo, positionGamePayload, resolvePlayItOutBot, saveReturnTo, setPlayItOutHandler, type PlayItOutRequest, type PositionGameInfo } from "./services/playItOut";
+import { loadCoachingPrefs } from "./services/coachingPrefs";
+import { recordEndgameResult } from "./services/endgameProgress";
+import type { EndgamePlayPosition } from "./components/improve/EndgameSet";
 import { statusText } from "./services/statusText";
 import type { GameMode, BoardTheme, BotProfile, TimeControl, GameAnalysisReport, AnalyzedMove } from "./types/chess";
 import { BarChart2, BookOpen, Flag, RefreshCw, Loader2, AlertTriangle, X } from "lucide-react";
@@ -56,6 +60,7 @@ import { resignBanner, resigningSide } from "./components/resignConfirm";
 import { retrySide } from "./engine/retryEligibility";
 import { readLastTab, saveLastTab } from "./services/lastTab";
 import { accountsRequest } from "./services/accountsRequest";
+import { coachNoteLine, moveNotes, noteKey } from "./services/moveNotes";
 
 // Read once: the tab to reopen on reload (see lastTab.ts). Never Review, never a tab that needs a game.
 const initialTab = readLastTab();
@@ -133,6 +138,8 @@ export function App() {
   const [liveMode, setLiveMode] = useState<GameMode | null>(initialTab === "pass-play" ? "pass-play" : "vs-computer");
   /** A new game or Retry position was set up: it counts as a running game before its first move. */
   const [gameSetUp, setGameSetUp] = useState(false);
+  /** Set while the board holds a "Play it out" game; cleared by any new game. Feeds Back to drill and the practice log. */
+  const [positionGame, setPositionGame] = useState<PositionGameInfo | null>(null);
   const viewGame = inReview && reviewView ? reviewView.game : game;
   const viewLastMove = inReview && reviewView ? reviewView.lastMove : lastMove;
   const viewStatus = statusText(viewGame);
@@ -450,10 +457,10 @@ export function App() {
 
   // Run Game Review with Stockfish on the game on the board
   // Switching away from a timed live game keeps its clock running: confirm first.
-  const [pendingLeave, setPendingLeave] = useState<{ next: GameMode; via: "tab" | "review-button" } | null>(null);
-  const guardLeave = (next: GameMode, via: "tab" | "review-button") => {
+  const [pendingLeave, setPendingLeave] = useState<{ next: GameMode; via: "tab" | "review-button" | "return"; then?: () => void } | null>(null);
+  const guardLeave = (next: GameMode, via: "tab" | "review-button" | "return", then?: () => void) => {
     if (shouldWarnBeforeLeaving({ mode, nextMode: next, liveMode, timeControl, isClockActive, gameOver: !!gameOverReason, moveCount: game.history().length, gameSetUp })) {
-      setPendingLeave({ next, via });
+      setPendingLeave({ next, via, then });
       return false;
     }
     return true;
@@ -481,7 +488,8 @@ export function App() {
     setMode("analysis");
     if (storedGameId && analysisReport) return; // already analyzed in the background
     if (moves.length === 0) return;
-    await runReview(moves.map((m) => m.san), moves.length);
+    // A game that began from a FEN (Retry / Play it out) must be reviewed from its PGN, which carries the start position.
+    await runReview(positionGame || game.getHeaders().FEN ? game.pgn() : moves.map((m) => m.san), moves.length);
   };
 
   const loadMovesFromPgn = (pgnString: string): Chess | null => {
@@ -520,6 +528,7 @@ export function App() {
   // Load a pasted PGN and review it
   const handleLoadPgn = async (pgnString: string) => {
     setStoredGameId(null);
+    setPositionGame(null);
     const g = loadMovesFromPgn(pgnString);
     if (!g) return;
     setLiveMode(null);
@@ -532,6 +541,7 @@ export function App() {
   const handleOpenStoredGame = async (gameId: string, ply?: number) => {
     const rec = await gameStore.get(gameId);
     if (!rec) return;
+    setPositionGame(null);
     const g = loadMovesFromPgn(rec.pgn);
     if (!g) return;
     setStoredGameId(rec.id);
@@ -602,25 +612,34 @@ export function App() {
     const white = /white wins/i.test(gameOverReason);
     const black = /black wins/i.test(gameOverReason);
     const result = !white && !black ? "draw" : (white ? "w" : "b") === playerColor ? "win" : "loss";
-    logPractice("bot_game", {
-      botId: bot.id,
-      ...(bot.engine.elo ? { elo: bot.engine.elo } : {}),
-      result,
-      plies: moves.length,
-      timeControl: timeControl.category === "unlimited" ? "unlimited" : `${timeControl.minutes}+${timeControl.increment}`,
-    });
+    logPractice(
+      "bot_game",
+      positionGamePayload(
+        {
+          botId: bot.id,
+          ...(bot.engine.elo ? { elo: bot.engine.elo } : {}),
+          result,
+          plies: moves.length,
+          timeControl: timeControl.category === "unlimited" ? "unlimited" : `${timeControl.minutes}+${timeControl.increment}`,
+        },
+        positionGame,
+      ),
+    );
+    // A must-know endgame: remember how it went (a draw counts for a draw goal, a win for either).
+    if (positionGame?.endgameId) recordEndgameResult(positionGame.endgameId, result === "win" ? "won" : result === "draw" ? "drew" : "lost");
     // Only the game ending matters here, not later changes to the move list or settings.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameOverReason]);
 
-  // Retry Position
-  const handleRetryBlunder = (blunder: AnalyzedMove) => {
-    const retryGame = new Chess();
-    retryGame.load(blunder.fenBefore);
-    // The position starts from a FEN, so its history is empty by design: reset everything that
-    // described the previous game, the way handleStartGame does.
+  // Start an untimed engine game from a FEN, the user on `userColor`. Retry and "Play it out" both use it.
+  // The game starts from the FEN with empty history (so no move list for the coach or Review replay);
+  // if the engine is to move, the bot effect plays its move straight away.
+  const startGameFromPosition = (fenStr: string, userColor: "w" | "b", botProfile: BotProfile | null, info: PositionGameInfo | null) => {
+    const built = buildPositionGame(fenStr, userColor);
+    if (!built) return;
+    // Everything that described the previous game is reset, the way handleStartGame does.
     setStoredGameId(null);
-    setGame(retryGame);
+    setGame(built.game);
     setMoves([]);
     setCurrentPly(0);
     setAnalysisReport(null);
@@ -634,14 +653,64 @@ export function App() {
     setEvalMate(null);
     setGameOverReason(null);
     setLastMove(null);
-    setPlayerColor(blunder.color);
-    setIsFlipped(blunder.color === "b");
-    // Retry is always an untimed game against the engine.
+    setPlayerColor(built.playerColor);
+    setIsFlipped(built.isFlipped);
+    if (botProfile) setBot(botProfile);
+    setPositionGame(info);
+    // Always an untimed game against the engine.
     const untimedTc = TIME_CONTROLS.find((t) => t.category === "unlimited") ?? timeControl;
     setTimeControl(untimedTc);
     setWhiteTime(untimedTc.minutes * 60);
     setBlackTime(untimedTc.minutes * 60);
     setIsClockActive(false);
+  };
+
+  // Retry Position (keeps the current bot)
+  const handleRetryBlunder = (blunder: AnalyzedMove) => startGameFromPosition(blunder.fenBefore, blunder.color, null, null);
+
+  // "Play it out" from a drill or Review: same, at the chosen strength, remembering where to go back to.
+  const handlePlayItOut = (req: PlayItOutRequest) => {
+    const returnTo = req.returnTo !== undefined ? req.returnTo : storedGameId ? { kind: "review" as const, gameId: storedGameId, ply: analysisPly } : null;
+    confirmReplacingLiveGame(() => startGameFromPosition(req.fen, req.userColor, req.bot, { fen: req.fen, source: req.source, drillId: req.drillId, endgameId: req.endgameId, label: req.label, returnTo }));
+  };
+  // A must-know endgame from the Plan tab's card: untimed game vs Stockfish at about the player's level.
+  const handlePlayEndgame = async (p: EndgamePlayPosition) => {
+    let bot: BotProfile;
+    if (p.botElo) bot = botForLevel({ elo: p.botElo });
+    else {
+      const ratings = await gameStore.all().then(latestRatingsByClass).catch(() => null);
+      bot = resolvePlayItOutBot("auto", pickPlayItOutElo(loadCoachingPrefs(), ratings, null, "hold"));
+    }
+    handlePlayItOut({
+      fen: p.fen,
+      userColor: p.userColor === "white" ? "w" : "b",
+      bot,
+      label: p.label,
+      source: "endgame_set",
+      endgameId: p.endgameId,
+      returnTo: { kind: "improve", tab: "plan" },
+    });
+  };
+  const playItOutRef = useRef(handlePlayItOut);
+  useEffect(() => {
+    playItOutRef.current = handlePlayItOut;
+  });
+  useEffect(() => {
+    setPlayItOutHandler((r) => playItOutRef.current(r));
+    return () => setPlayItOutHandler(null);
+  }, []);
+
+  // Back to the drill (or Review) a position game came from; asks first when the game is still running.
+  const handleBackToSource = () => {
+    const rt = positionGame?.returnTo;
+    if (!rt) return;
+    const go = () => {
+      saveReturnTo(rt);
+      if (rt.kind === "review") void handleOpenStoredGame(rt.gameId, rt.ply);
+      else selectTab("training");
+    };
+    if (rt.kind === "review") confirmReplacingLiveGame(go);
+    else if (guardLeave("training", "return", go)) go();
   };
 
   // Preview Engine Continuation on Board (single move or line)
@@ -669,6 +738,7 @@ export function App() {
   }) => {
     const newG = new Chess();
     setStoredGameId(null);
+    setPositionGame(null);
     setGame(newG);
     setMoves([]);
     setCurrentPly(0);
@@ -827,11 +897,22 @@ export function App() {
           </div>
         )}
 
+        {positionGame && mode === "vs-computer" && (
+          <div className="mb-3 bg-[#141824] border border-[#2b3142] rounded-xl px-3 py-2 text-xs text-slate-300 flex items-center gap-2" data-testid="position-game-bar">
+            <span className="flex-1">{positionGame.label}: playing on from your position vs {bot.engine.elo ? `Stockfish about ${bot.engine.elo}` : bot.name}.</span>
+            {positionGame.returnTo && (
+              <button onClick={handleBackToSource} className={`px-2.5 py-1 rounded-lg border cursor-pointer ${gameOverReason ? "bg-emerald-700 border-emerald-500 text-white font-semibold" : "bg-[#212634] border-[#30384c] text-slate-200"}`}>
+                {positionGame.returnTo.kind === "review" ? "Back to review" : "Back to drill"}
+              </button>
+            )}
+          </div>
+        )}
+
         {/* View Router */}
         {mode === "training" || mode === "puzzles" || mode === "engine-match" || mode === "openings" ? (
           <Suspense fallback={<div className="text-sm text-slate-400 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</div>}>
             {mode === "training" ? (
-              <ImproveView theme={theme} onOpenGame={(id, ply) => confirmReplacingLiveGame(() => void handleOpenStoredGame(id, ply))} />
+              <ImproveView theme={theme} onOpenGame={(id, ply) => confirmReplacingLiveGame(() => void handleOpenStoredGame(id, ply))} onOpenOpenings={() => setMode("openings")} onPlayEndgame={(p) => void handlePlayEndgame(p)} />
             ) : mode === "puzzles" ? (
               <PuzzlesView theme={theme} />
             ) : mode === "engine-match" ? (
@@ -1023,6 +1104,7 @@ export function App() {
                   clockUser={{ side: retrySide({ liveMode, storedGameId, playerColor }), initialSeconds: storedGameId ? reviewInitialSeconds : null }}
                   coachTab={coachInTab ? { active: reviewTab, onChange: setReviewTab } : undefined}
                   onCoachSlot={setCoachSlot}
+                  noteGameId={storedGameId}
                 />
               ) : (
                 <>
@@ -1099,9 +1181,10 @@ export function App() {
           message={leaveWarningMessage(pendingLeave.next, timedGameLive)}
           onStay={() => setPendingLeave(null)}
           onLeave={() => {
-            const { next, via } = pendingLeave;
+            const { next, via, then } = pendingLeave;
             setPendingLeave(null);
-            if (via === "review-button") handleRunAnalysis();
+            if (via === "return" && then) then();
+            else if (via === "review-button") handleRunAnalysis();
             else selectTab(next);
           }}
         />
@@ -1197,6 +1280,7 @@ export function App() {
             reviewSan: showing ? m.san : undefined,
             playedMove: open ? { san: m.san, grade: displayGrade(m), eval: m.evalAfter, explanation: m.explanation, color: m.color } : undefined,
             engineMove: open ? { san: m.bestMoveSan, eval: m.evalBefore } : undefined,
+            moveNote: showing && !helpLocked ? coachNoteLine(moveNotes.peek(noteKey({ gameId: storedGameId, ply: m.ply, fen: m.fenBefore, san: m.san }))) ?? undefined : undefined,
             weaknesses: planFocusLines(),
             // Published by the Engine match tab only after the guess is in.
             engineMatch: mode === "engine-match" ? engineMatchRounds.current() ?? undefined : undefined,

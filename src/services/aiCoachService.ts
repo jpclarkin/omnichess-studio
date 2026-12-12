@@ -58,6 +58,8 @@ export interface CoachPromptContext {
   playerRating?: number;
   /** Compact player profile text from formatPlayerProfile (past games only). */
   playerProfile?: string;
+  /** The student's own note on the viewed position (coachNoteLine). Never set for a live game while help is locked. */
+  moveNote?: string;
   weaknesses?: string[];
   strengths?: string[];
   competenciesSummary?: string;
@@ -329,6 +331,8 @@ class AiCoachService {
         context.playedMove.explanation ? `Engine note: ${context.playedMove.explanation}` : ""
       );
     }
+
+    if (context.moveNote) parts.push(context.moveNote);
 
     if (context.engineMatch && context.board?.source === "engine-match" && context.engineMatch.fen === context.board.fen) parts.push(describeEngineMatchRound(context.engineMatch));
 

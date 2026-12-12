@@ -1,3 +1,4 @@
+import { EndgameSet, type EndgamePlayPosition } from "./EndgameSet";
 import { useEffect, useRef, useState } from "react";
 import { BookOpen, ExternalLink, CheckSquare, Square, ChevronDown, ChevronUp, RotateCcw, CalendarDays, Settings2 } from "lucide-react";
 import { LESSONS } from "../../data/lessons";
@@ -36,6 +37,8 @@ interface Props {
   todayActive?: boolean;
   onStartDrills: (focusId: FocusId) => void;
   onOpenGame: (gameId: string, ply?: number) => void;
+  /** Starts a must-know endgame as a game against Stockfish; the card is hidden when absent. */
+  onPlayEndgame?: (position: EndgamePlayPosition) => void;
 }
 
 const BTN_FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400";
@@ -308,7 +311,7 @@ function DayPanel({ d, plan, children }: { d: WeekDay; plan: WeeklyPlan; childre
   );
 }
 
-export function PlanTab({ plan, drillProgressFor, drillCountFor, dueCountFor, gameIdFor, goalFor, onToggle, onRebuild, onStartToday, todayActive, onStartDrills, onOpenGame }: Props) {
+export function PlanTab({ plan, drillProgressFor, drillCountFor, dueCountFor, gameIdFor, goalFor, onToggle, onRebuild, onStartToday, todayActive, onStartDrills, onOpenGame, onPlayEndgame }: Props) {
   const [view, setView] = useState(readPlanViewState);
   useEffect(() => { savePlanViewState(view); }, [view]);
   const chipRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -474,6 +477,7 @@ export function PlanTab({ plan, drillProgressFor, drillCountFor, dueCountFor, ga
         })}
       </div>
       {openLesson && openRank >= 0 && <LessonPanel f={plan.focus[openRank]} rank={openRank} />}
+      {onPlayEndgame && <EndgameSet onPlay={onPlayEndgame} />}
       {prefsDialog}
     </div>
   );

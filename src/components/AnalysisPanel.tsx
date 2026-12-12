@@ -1,3 +1,5 @@
+import { PlayItOutButton } from "./PlayItOutButton";
+import { MoveNoteControl } from "./MoveNoteControl";
 import { canRetryMove } from "../engine/retryEligibility";
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { scrollChildIntoContainer } from "../services/scrollIntoContainer";
@@ -68,6 +70,8 @@ interface AnalysisPanelProps {
   };
   /** Receives the Coach tab panel element; the coach renders into it (portal) so its state lives in one place. */
   onCoachSlot?: (el: HTMLDivElement | null) => void;
+  /** Stored game id, so a move note shares its key with the drill for that move (null/absent: keyed by position). */
+  noteGameId?: string | null;
 }
 
 type Adj = { offset: number; n: number; platform: string } | null | undefined;
@@ -120,6 +124,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   onCoachSlot,
   timeClass,
   ratingOffset,
+  noteGameId,
 }) => {
   const perf = useMemo(
     () => ({
@@ -1033,6 +1038,8 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                   </button>
                 )}
 
+                <PlayItOutButton fen={selectedMove.fenBefore} color={selectedMove.color} source="review" review={{ grade: selectedMove.grade, retrySide, locked: !!locked }} />
+
                 {onOpenCoach && (
                   <button
                     onClick={onOpenCoach}
@@ -1045,6 +1052,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                 )}
               </div>
             </div>
+            {!locked && <MoveNoteControl key={`${noteGameId}#${selectedMove.ply}#${selectedMove.san}`} target={{ gameId: noteGameId, ply: selectedMove.ply, fen: selectedMove.fenBefore, san: selectedMove.san }} prominent={canRetryMove(selectedMove.color, retrySide) && ["blunder", "mistake", "missed_win"].includes(selectedMove.grade)} />}
           </div>
         </div>
       )}

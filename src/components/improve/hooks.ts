@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { gameStore, onGamesChanged, type GameRecord } from "../../services/gameStore";
 import { syncService, type SyncStatus } from "../../services/syncService";
 import { computeInsights, type Insights } from "../../services/insights";
+import { buildOpeningTree } from "../../services/openingTree";
+import { loadRepertoire, parseRepertoire, subscribeRepertoire, type RepertoireColor } from "../../services/repertoire";
+import { buildRepertoireDrills, type RepertoireDrill } from "../../services/repertoireDrills";
 
 /** Above this many changed games, re-reading everything is cheaper than fetching each one. */
 const MAX_PATCH = 20;
@@ -61,3 +64,27 @@ export function useInsights(games: GameRecord[]): Insights {
 export const fmtDate = (t: number) => new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 export const fmtPct = (x: number | null | undefined) => (x == null ? "—" : `${Math.round(x)}%`);
 export const fmtPawns = (cp: number | null | undefined) => (cp == null ? "—" : `${cp >= 0 ? "+" : ""}${(cp / 100).toFixed(1)}`);
+
+export interface RepertoireData {
+  drills: Record<RepertoireColor, RepertoireDrill[]>;
+  /** Positions in the saved repertoire per color; null = nothing imported for that color. */
+  positions: Record<RepertoireColor, number | null>;
+}
+
+/** Repertoire drills for both colors, rebuilt when the games or the saved repertoire change. */
+export function useRepertoireData(games: GameRecord[]): RepertoireData {
+  const [stored, setStored] = useState(loadRepertoire);
+  useEffect(() => subscribeRepertoire(() => setStored(loadRepertoire())), []);
+  return useMemo(() => {
+    const out: RepertoireData = { drills: { w: [], b: [] }, positions: { w: null, b: null } };
+    if (!stored.w.trim() && !stored.b.trim()) return out;
+    const tree = buildOpeningTree(games);
+    for (const c of ["w", "b"] as const) {
+      if (!stored[c].trim()) continue;
+      const parsed = parseRepertoire(stored[c], c);
+      out.positions[c] = parsed.positions;
+      out.drills[c] = buildRepertoireDrills(parsed.index, c, tree);
+    }
+    return out;
+  }, [games, stored]);
+}

@@ -4,7 +4,7 @@ import type { GradeFilter } from "./drillFilter";
 import { isMotifId, type MotifId } from "./tacticMotifs";
 import { TC_FILTERS, type TcFilter } from "./timeControlFilter";
 
-export type ImproveTab = "plan" | "drills" | "insights" | "games";
+export type ImproveTab = "plan" | "drills" | "insights" | "games" | "repertoire";
 export type ShowFilter = { kind: "focus"; id: FocusId } | { kind: "type"; id: MistakeType } | { kind: "pattern"; id: string } | { kind: "motif"; id: MotifId } | { kind: "all" };
 
 export interface ImproveState {
@@ -23,7 +23,7 @@ export interface ImproveState {
 
 export const IMPROVE_STATE_KEY = "omnichess_improve_state_v1";
 
-const TABS: readonly ImproveTab[] = ["plan", "drills", "insights", "games"];
+const TABS: readonly ImproveTab[] = ["plan", "drills", "insights", "games", "repertoire"];
 const GRADES: readonly GradeFilter[] = ["all", "inaccuracy", "mistake", "blunder", "missed_win"];
 
 export const DEFAULT_IMPROVE_STATE: ImproveState = { tab: "plan", filter: { kind: "all" }, grade: "all", timeControl: "all", showAll: false, inaccuracies: false, filtersOpen: false };

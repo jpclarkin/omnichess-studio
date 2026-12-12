@@ -3,9 +3,10 @@ import { coachBoards } from "../../services/coachContext";
 import { Chess } from "chess.js";
 import { Lightbulb, Eye, ChevronRight, ExternalLink, Loader2, CheckCircle2, XCircle } from "lucide-react";
 import { Chessboard } from "../Chessboard";
+import { MoveNoteControl } from "../MoveNoteControl";
 import type { BoardTheme } from "../../types/chess";
 import { MISTAKE_LABELS, type MistakeExample } from "../../services/insights";
-import { recordDrillAttempt, recordDrillSolved, type DrillProgress } from "../../services/coachPlan";
+import { recordDrillAttempt, recordDrillSolved, wasAhead, type DrillProgress } from "../../services/coachPlan";
 import { stockfishService } from "../../engine/stockfishService";
 import { winProbFor } from "../../engine/grading";
 import { soundManager } from "../../audio/soundManager";
@@ -15,6 +16,7 @@ import { formatNextReview } from "../../services/drillFilter";
 import { logPractice } from "../../services/practiceLog";
 import { NOT_REALLY_A_MISTAKE, type ConfirmResult } from "../../services/confirmSearch";
 import { MOTIF_LABELS } from "../../services/tacticMotifs";
+import { PlayItOutButton } from "../PlayItOutButton";
 import { hintHighlights, hintMoveFor, nextHintTier, hintText, type HintTier } from "../../services/puzzleHints";
 
 type State =
@@ -206,6 +208,9 @@ export function DrillTrainer({ drill, confirm, progress, theme, onNext, onProgre
           </div>
         )}
 
+        {/* Only after the answer is out: the note may contain it. */}
+        {(revealed || solved) && <MoveNoteControl key={drill.id} heading="Your note from the review" target={{ gameId: drill.gameId, ply: drill.ply, fen: drill.fen, san: drill.playedSan }} />}
+
         {(revealed || solved) && (
           <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400" role="group" aria-label="How was this drill?">
             {feedback ? (
@@ -230,6 +235,8 @@ export function DrillTrainer({ drill, confirm, progress, theme, onNext, onProgre
             )}
           </div>
         )}
+
+        {(revealed || solved) && <PlayItOutButton fen={drill.fen} color={drill.color} source="drill" gameId={drill.gameId} drillId={drill.id} wasAhead={wasAhead(drill)} returnTo={{ kind: "improve", tab: "drills", drillId: drill.id }} />}
 
         <div className="flex flex-wrap gap-2">
           {state.kind === "wrong" && (

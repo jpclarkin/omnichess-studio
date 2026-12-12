@@ -601,12 +601,14 @@ export function loadDrillProgress(): Record<string, DrillProgress> {
   }
 }
 
-export function recordDrillAttempt(id: string, correct: boolean): Record<string, DrillProgress> {
-  const all = loadDrillProgress();
-  const p = all[id] ?? { attempts: 0, solved: 0, lastAt: 0, lastCorrect: false, box: 0, dueAt: 0 };
+/**
+ * The Leitner step shared by every drill kind: the next progress record after a first-result attempt.
+ * Pure (no storage); `prev` undefined = never tried. Correct moves up a box (max 4), wrong goes back to 0.
+ */
+export function scheduleNext(prev: DrillProgress | undefined, correct: boolean, now: number): DrillProgress {
+  const p = prev ?? { attempts: 0, solved: 0, lastAt: 0, lastCorrect: false, box: 0, dueAt: 0 };
   const box = correct ? Math.min(4, p.box + 1) : 0;
-  const now = Date.now();
-  all[id] = {
+  return {
     attempts: p.attempts + 1,
     solved: p.solved + (correct ? 1 : 0),
     lastAt: now,
@@ -614,6 +616,11 @@ export function recordDrillAttempt(id: string, correct: boolean): Record<string,
     box,
     dueAt: now + 2 ** box * 86_400_000,
   };
+}
+
+export function recordDrillAttempt(id: string, correct: boolean): Record<string, DrillProgress> {
+  const all = loadDrillProgress();
+  all[id] = scheduleNext(all[id], correct, Date.now());
   localStorage.setItem(DRILL_KEY, JSON.stringify(all));
   return all;
 }

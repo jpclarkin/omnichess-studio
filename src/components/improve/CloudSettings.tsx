@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Cloud, Loader2 } from "lucide-react";
 import { cloudSync, type CloudState } from "../../services/cloudSync";
+import { notesStatusText } from "../../services/moveNotesSync";
 import { practiceStatusText } from "../../services/practiceStatus";
 import { syncService } from "../../services/syncService";
 
@@ -53,6 +54,7 @@ export function CloudSettings() {
     await cloudSync.pushAll();
     void cloudSync.syncRepertoire();
     void cloudSync.syncPractice();
+    void cloudSync.syncNotes();
     void syncService.syncNow();
     return "Signed in. This browser's games are being copied to the cloud.";
   };
@@ -142,7 +144,7 @@ export function CloudSettings() {
             {state.serverError ? ` · ${state.serverError}` : ""}
           </span>
           <span className="basis-full text-[11px] text-slate-500" aria-live="polite">
-            Practice log and preferences: {practiceStatusText(state)}
+            Practice log and preferences: {practiceStatusText(state)}{notesStatusText(state) ? ` · ${notesStatusText(state)}` : ""}
           </span>
           <span className="ml-auto flex gap-2">
             <button disabled={busy} className={btn} onClick={() => void run(async () => (await cloudSync.pushAll(), "Uploaded this browser's games."))}>
