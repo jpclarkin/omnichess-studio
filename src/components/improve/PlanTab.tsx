@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { BookOpen, ExternalLink, CheckSquare, Square, ChevronDown, ChevronUp, RotateCcw, CalendarDays } from "lucide-react";
+import { BookOpen, ExternalLink, CheckSquare, Square, ChevronDown, ChevronUp, RotateCcw, CalendarDays, Settings2 } from "lucide-react";
 import { LESSONS } from "../../data/lessons";
 import { ResourceList } from "./ResourceList";
+import { CoachingPrefsDialog } from "./CoachingPrefsDialog";
 import {
   chipModels, isOverdue, liveDetail, nextChipIndex, priorityColor, priorityIndexFor, priorityShortName, resolveSelectedDay,
   taskLabel, tasksForDay, todaySummary, weekDays, weekRangeLabel, type ChipModel, type WeekDay,
@@ -245,12 +246,27 @@ export function PlanTab({ plan, drillProgressFor, drillCountFor, dueCountFor, ga
   const [view, setView] = useState(readPlanViewState);
   useEffect(() => { savePlanViewState(view); }, [view]);
   const chipRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [prefsOpen, setPrefsOpen] = useState(false);
+  const prefsButton = (
+    <button
+      type="button"
+      onClick={() => setPrefsOpen(true)}
+      className={`px-2.5 py-1.5 text-xs bg-[#212634] text-slate-200 rounded-lg border border-[#30384c] cursor-pointer hover:bg-[#2a3042] inline-flex items-center gap-1.5 whitespace-nowrap ${BTN_FOCUS}`}
+      title="Practice time and coaching preferences"
+      aria-haspopup="dialog"
+    >
+      <Settings2 className="w-3.5 h-3.5" aria-hidden /> Preferences
+    </button>
+  );
+  const prefsDialog = prefsOpen ? <CoachingPrefsDialog onClose={() => setPrefsOpen(false)} /> : null;
 
   if (!plan.focus.length) {
     return (
       <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-6 text-sm text-slate-300">
         Not enough analyzed games yet to build a plan. Once a few games are synced and analyzed, this page will show the
         two or three things costing you the most games, a lesson for each, and a week of exercises.
+        <div className="mt-3">{prefsButton}</div>
+        {prefsDialog}
       </div>
     );
   }
@@ -305,6 +321,7 @@ export function PlanTab({ plan, drillProgressFor, drillCountFor, dueCountFor, ga
             ))}
           </ul>
           <div className="ml-auto flex items-center gap-2">
+            {prefsButton}
             <button
               type="button"
               onClick={onRebuild}
@@ -387,6 +404,7 @@ export function PlanTab({ plan, drillProgressFor, drillCountFor, dueCountFor, ga
         })}
       </div>
       {openLesson && openRank >= 0 && <LessonPanel f={plan.focus[openRank]} rank={openRank} />}
+      {prefsDialog}
     </div>
   );
 }
