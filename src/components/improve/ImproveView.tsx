@@ -9,6 +9,8 @@ import { PlanTab } from "./PlanTab";
 import { ResourceList } from "./ResourceList";
 import { focusForMistakeType } from "../../data/resources";
 import { InsightsTab } from "./InsightsTab";
+import { ProgressCard } from "./ProgressCard";
+import { indexMistakes } from "../../services/progress";
 import { GamesTab } from "./GamesTab";
 import { DrillTrainer } from "./DrillTrainer";
 import { useGames, useInsights } from "./hooks";
@@ -120,6 +122,8 @@ export function ImproveView({ theme, onOpenGame }: Props) {
     setSavedPlan(p);
   };
 
+  const mistakeIndex = useMemo(() => indexMistakes(insAll.mistakes, insAll.inaccuracies), [insAll.mistakes, insAll.inaccuracies]);
+  const planFocusIds = useMemo(() => plan.focus.map((f) => f.id as string), [plan.focus]);
   const countsByMotif = useMemo(() => Object.fromEntries(countMotifs(ins.mistakes).map((m) => [m.id, m.count])), [ins.mistakes]);
 
   // A remembered focus / type may no longer exist (plan rebuilt, data changed): fall back to All.
@@ -557,6 +561,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
           patterns={patterns}
           patternDueCount={(p: Pattern) => dueNowCount(ins, { grade: "all", ids: new Set(p.drillIds), hidden: hiddenAlways.size ? hiddenAlways : undefined }, progress, now)}
           motifDueCount={(id: MotifId) => dueNowCount(ins, { grade: "all", motif: id, hidden: hiddenAlways.size ? hiddenAlways : undefined }, progress, now)}
+          progress={<ProgressCard games={games} timeControl={timeControl} savedPlan={savedPlan} planFocusIds={planFocusIds} mistakes={mistakeIndex} />}
           onPractisePattern={(p: Pattern) => {
             setFilter({ kind: "pattern", id: p.id });
             setFiltersOpen(true); // show why the list is filtered

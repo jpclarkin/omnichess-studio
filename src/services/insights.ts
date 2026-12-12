@@ -145,7 +145,7 @@ export interface Insights {
   byTimeClass: { timeClass: TimeClass; games: number; score: number; accuracy: number | null }[];
 }
 
-const MISTAKE_GRADES = new Set(["mistake", "blunder", "missed_win"]);
+export const MISTAKE_GRADES = new Set(["mistake", "blunder", "missed_win"]);
 const sideSign = (c: "w" | "b") => (c === "w" ? 1 : -1);
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 const scoreOf = (o: Outcome) => (o === "win" ? 1 : o === "draw" ? 0.5 : 0);
