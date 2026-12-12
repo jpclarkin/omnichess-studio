@@ -86,7 +86,7 @@ export function CoachingPrefsDialog({ onClose, returnFocusTo }: { onClose: () =>
 
   useEffect(() => {
     const release = lockScroll(document.body);
-    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const opener = returnFocusTo?.current ?? (document.activeElement as HTMLElement | null);
     closeRef.current?.focus();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -110,9 +110,9 @@ export function CoachingPrefsDialog({ onClose, returnFocusTo }: { onClose: () =>
     return () => {
       document.removeEventListener("keydown", onKeyDown);
       release();
-      restoreFocus(returnFocusTo?.current ?? previouslyFocused, () => document.activeElement);
+      restoreFocus(opener, () => document.activeElement);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the opener ref is read when the dialog closes
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the opener is read once, when the dialog opens
   }, []);
 
   const update = (next: CoachingPrefs) => {
