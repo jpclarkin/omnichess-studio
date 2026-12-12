@@ -40,6 +40,7 @@ import { detectOpening } from "./data/openings";
 import { openingLineForView } from "./services/openingLabel";
 import { useEcoTableReady } from "./data/useEcoTableReady";
 import { coachBoards, selectCoachContext, snapshotOf } from "./services/coachContext";
+import { engineMatchRounds } from "./services/engineMatchCoach";
 import { summarizeGameForCoach } from "./services/coachGameSummary";
 import { confirmLog } from "./services/confirmSearch";
 import { setLiveGameInProgress } from "./services/confirmWorker";
@@ -1191,6 +1192,8 @@ export function App() {
             playedMove: open ? { san: m.san, grade: displayGrade(m), eval: m.evalAfter, explanation: m.explanation, color: m.color } : undefined,
             engineMove: open ? { san: m.bestMoveSan, eval: m.evalBefore } : undefined,
             weaknesses: planFocusLines(),
+            // Published by the Engine match tab only after the guess is in.
+            engineMatch: mode === "engine-match" ? engineMatchRounds.current() ?? undefined : undefined,
           };
         }}
       />

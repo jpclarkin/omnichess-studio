@@ -9,10 +9,11 @@ import { EngineCancelled } from "../engine/stockfishService";
 import { soundManager } from "../audio/soundManager";
 import { analyzeWithStockfish } from "../services/engineMatchLive";
 import {
-  addRecent, advanceLine, chainPosition, clampGoal, createLineCache, loadRecent, loadStats, MAX_GOAL, pickEngineMatchPositions, recordGuess,
-  resolveGuess, saveRecent, saveStats, suggestedGoal, type EngineMatchPosition, type EngineMatchStats, type GuessResult, type PickGame, type PickPuzzle,
+  addRecent, advanceLine, chainPosition, clampGoal, createLineCache, displayEvals, loadRecent, loadStats, MAX_GOAL, pickEngineMatchPositions, recordGuess,
+  resolveGuess, saveRecent, saveStats, suggestedGoal, vetPosition, type EngineMatchPosition, type EngineMatchStats, type GuessResult, type PickGame, type PickPuzzle,
 } from "../services/engineMatch";
-import { flameLevel, formatMoverEval, matchPercent, progressText, resultHeadline } from "../services/engineMatchDisplay";
+import { ENGINE_MATCH_BOARD_SIZE, flameLevel, formatMoverEval, formatPv, matchPercent, progressText, resultHeadline, sideToMoveLabel } from "../services/engineMatchDisplay";
+import { buildEngineMatchRound, engineMatchRounds } from "../services/engineMatchCoach";
 import type { BoardTheme } from "../types/chess";
 
 interface Props {
@@ -27,6 +28,8 @@ const SOURCE_TEXT: Record<EngineMatchPosition["source"], string> = {
   opening: "Opening position",
 };
 const FLAME_COLOR = ["text-slate-500", "text-amber-400", "text-orange-400", "text-red-400"];
+
+const MAX_SKIPS = 20;
 
 interface BankRow {
   i: string;
@@ -84,16 +87,44 @@ export const EngineMatchView: React.FC<Props> = ({ theme }) => {
     queue.current = pickEngineMatchPositions(src.games, src.bank, { seed: (Date.now() ^ (Math.random() * 0xffffffff)) >>> 0, recent: recent.current });
   }, []);
 
+  /**
+   * Show `p` once a live MultiPV 3 search confirms it has a clear best move; otherwise move silently to the next
+   * queued position (nothing is counted). Up to MAX_SKIPS positions are tried; when the engine cannot run the
+   * position is shown as is (the guess then reports "Stockfish is not available").
+   */
+  const present = useCallback(async (first: EngineMatchPosition, fromQueue: boolean) => {
+    const my = ++token.current;
+    setPhase("loading");
+    let p: EngineMatchPosition | undefined = first;
+    for (let tries = 0; p; tries++) {
+      let status: "clear" | "unclear" | "unavailable" = "unavailable";
+      try {
+        status = (await vetPosition(p.fen, analyzeWithStockfish, cache.current)).status;
+      } catch (e) {
+        if (e instanceof EngineCancelled) return;
+      }
+      if (my !== token.current) return;
+      if (status !== "unclear" || tries >= MAX_SKIPS) break;
+      if (!queue.current.length) refill();
+      p = queue.current.shift();
+      fromQueue = true;
+    }
+    if (!p) return;
+    if (fromQueue) {
+      recent.current = addRecent(recent.current, p.id);
+      saveRecent(recent.current);
+      depth.current = 0;
+    }
+    show(p);
+  }, [refill, show]);
+
   const nextPosition = useCallback(() => {
     if (!queue.current.length) refill();
     const p = queue.current.shift();
     if (!p) return;
-    recent.current = addRecent(recent.current, p.id);
-    saveRecent(recent.current);
-    depth.current = 0;
     setGoalPrompt(false);
-    show(p);
-  }, [refill, show]);
+    void present(p, true);
+  }, [refill, present]);
 
   // Load the user's analysed games and the offline puzzle bank once.
   useEffect(() => {
@@ -120,14 +151,19 @@ export const EngineMatchView: React.FC<Props> = ({ theme }) => {
     };
   }, [nextPosition]);
 
-  // The coach may see the board only once the guess is in (it must not see the engine's answer first).
+  // The coach may see the board and the round only once the guess is in (it must not see the engine's answer first).
   const answered = phase === "answered";
   const coachFen = pos?.fen ?? "";
   const coachColor = pos ? (new Chess(pos.fen).turn() === "b" ? "b" : "w") : "w";
-  useEffect(
-    () => (answered && pos ? coachBoards.publish("engine-match", { fen: coachFen, movesSan: [], orientation: coachColor, label: "Engine match", threadId: pos.id }) : undefined),
-    [answered, pos, coachFen, coachColor],
-  );
+  useEffect(() => {
+    if (!answered || !pos || !result) return undefined;
+    const clearBoard = coachBoards.publish("engine-match", { fen: coachFen, movesSan: [], orientation: coachColor, label: "Engine match", threadId: pos.id });
+    const clearRound = engineMatchRounds.publish(buildEngineMatchRound({ fen: coachFen, playedSan, result, strict: stats.strict, streak, goal: stats.goal }));
+    return () => {
+      clearBoard();
+      clearRound();
+    };
+  }, [answered, pos, result, playedSan, stats.strict, stats.goal, streak, coachFen, coachColor]);
 
   const color = pos ? new Chess(pos.fen).turn() : "w";
 
@@ -180,9 +216,9 @@ export const EngineMatchView: React.FC<Props> = ({ theme }) => {
 
   const goOn = useCallback(() => {
     setGoalPrompt(false);
-    if (chain) show(chain.next);
+    if (chain) void present(chain.next, false);
     else nextPosition();
-  }, [chain, show, nextPosition]);
+  }, [chain, present, nextPosition]);
 
   // Keyboard: Enter or N moves on once answered (unless typing in a field).
   useEffect(() => {
@@ -207,15 +243,14 @@ export const EngineMatchView: React.FC<Props> = ({ theme }) => {
 
   const raiseTo = suggestedGoal(stats.goal);
   const level = flameLevel(streak);
-  const sideText = color === "w" ? "White" : "Black";
   const matchSet = useMemo(() => new Set(result?.matchIndexes ?? []), [result]);
-  const playedListed = result ? result.playedIndex >= 0 : false;
+  const shown = result ? displayEvals(result.bestCp, result.playedCp) : null;
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 w-full max-w-6xl mx-auto items-start overflow-x-clip">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 w-full max-w-6xl mx-auto items-start overflow-x-clip" style={{ "--board-size": ENGINE_MATCH_BOARD_SIZE } as React.CSSProperties}>
       <div className="lg:col-span-7 flex flex-col items-center gap-2">
         <div className="w-full flex items-center justify-between text-xs text-slate-400 px-1">
-          <span>{pos ? `${sideText} to move` : "Loading…"}</span>
+          <span data-testid="side-to-move">{sideToMoveLabel(pos ? game.fen() : null)}</span>
           {pos && <span>{SOURCE_TEXT[pos.source]}{pos.id.includes("+") ? " · continuing the line" : ""}</span>}
         </div>
         <Chessboard game={game} onMove={handleMove} isFlipped={color === "b"} theme={theme} lastMove={lastMove} interactive={phase === "asking"} />
@@ -305,8 +340,16 @@ export const EngineMatchView: React.FC<Props> = ({ theme }) => {
                 </li>
               ))}
             </ol>
-            {!playedListed && result.playedCp !== null && (
-              <div className="text-xs text-slate-400">Your move {playedSan}: {formatMoverEval({ cp: color === "w" ? result.playedCp : -result.playedCp, mate: null }, color)} (best {formatMoverEval({ cp: color === "w" ? result.bestCp : -result.bestCp, mate: null }, color)}).</div>
+            {shown && shown.playedCp !== null && (
+              <div className="text-xs text-slate-300" data-testid="your-move-eval">
+                Your move: <span className="font-semibold">{playedSan}</span> ({formatMoverEval({ cp: color === "w" ? shown.playedCp : -shown.playedCp, mate: null }, color)}
+                {shown.alsoBest ? (result.playedIndex === 0 ? ", the top move" : ", also best") : `, best ${formatMoverEval({ cp: color === "w" ? shown.bestCp : -shown.bestCp, mate: null }, color)}`}).
+              </div>
+            )}
+            {result.lines[0] && pos && formatPv(pos.fen, result.lines[0].pvSan) && (
+              <div className="text-xs text-slate-400" data-testid="engine-line">
+                Engine line: <span className="font-mono text-slate-300">{formatPv(pos.fen, result.lines[0].pvSan)}</span>
+              </div>
             )}
             {result.matched && chain && <div className="text-xs text-emerald-300">The engine's line continues: it replies {chain.replySan}. Keep the streak going.</div>}
             {result.matched && !chain && <div className="text-xs text-slate-400">That line ends here. Next, a fresh position.</div>}
