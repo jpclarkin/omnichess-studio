@@ -131,13 +131,21 @@ function TaskRow({ t, rank, plan, solved, gameId, onToggle, onStartDrills, onOpe
   );
 }
 
+/* Short but wide windows (e.g. 1470x655): buttons move up beside the title and the chip joins the evidence row so the cards end above the fold. */
 function PriorityCard({ f, rank, drillCount, dueCount, target, solved, open, onToggleLesson, onStartDrills }: {
   f: FocusArea; rank: number; drillCount: number; dueCount: number | null; target: number | null; solved: number;
   open: boolean; onToggleLesson: () => void; onStartDrills: () => void;
 }) {
   const c = priorityColor(rank);
+  const chipLabel = `${drillCount} ${drillCount === 1 ? "drill" : "drills"}${dueCount !== null ? ` · ${dueCount} due` : ""}`;
+  const meta = (
+    <>
+      <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#212634] border border-[#30384c] text-slate-300 whitespace-nowrap shrink-0">{chipLabel}</span>
+      {target ? <span className="text-[11px] text-emerald-300 whitespace-nowrap shrink-0">{Math.min(solved, target)} / {target} solved this week</span> : null}
+    </>
+  );
   return (
-    <div className={`min-w-0 bg-[#151822] border rounded-xl p-4 flex flex-col gap-2 [@media(max-height:800px)]:p-3 [@media(max-height:800px)]:gap-1.5 ${open ? "border-[#3a4258]" : "border-[#2b3142]"}`}>
+    <div className={`min-w-0 bg-[#151822] border rounded-xl p-4 flex flex-col gap-2 [@media(max-height:800px)]:p-3 [@media(max-height:800px)]:gap-1.5 [@media(max-height:800px)_and_(min-width:1100px)]:grid [@media(max-height:800px)_and_(min-width:1100px)]:grid-cols-[minmax(0,1fr)_auto] [@media(max-height:800px)_and_(min-width:1100px)]:items-start ${open ? "border-[#3a4258]" : "border-[#2b3142]"}`}>
       {/* Number badge beside the text; the "Priority N" label is dropped on short screens (the badge and the
           colored legend still say it) so the title sits on the badge's row. */}
       <div className="flex items-start gap-2.5">
@@ -145,16 +153,15 @@ function PriorityCard({ f, rank, drillCount, dueCount, target, solved, open, onT
         <div className="min-w-0 flex flex-col gap-1 [@media(max-height:800px)]:gap-0.5">
           <span className="text-[11px] uppercase tracking-wider font-semibold whitespace-nowrap [@media(max-height:800px)]:hidden" style={{ color: c.color }}>Priority {rank + 1}</span>
           <h4 className="text-white font-bold text-sm break-words [@media(max-height:800px)]:leading-6">{f.title}</h4>
-          <p className="text-xs text-slate-400 line-clamp-2 min-[900px]:line-clamp-1" title={f.evidence}>{f.evidence}</p>
+          {/* Short wide screens: evidence and the drills chip share one row (R12-1). */}
+          <div className="min-w-0 flex items-center gap-2">
+            <p className={`min-w-0 text-xs text-slate-400 line-clamp-2 min-[900px]:line-clamp-1 [@media(max-height:800px)_and_(min-width:1100px)]:truncate`} title={f.evidence}>{f.evidence}</p>
+            <div className={`hidden [@media(max-height:800px)_and_(min-width:1100px)]:flex items-center gap-2 shrink-0`}>{meta}</div>
+          </div>
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#212634] border border-[#30384c] text-slate-300 whitespace-nowrap">
-          {drillCount} {drillCount === 1 ? "drill" : "drills"}{dueCount !== null ? ` · ${dueCount} due` : ""}
-        </span>
-        {target ? <span className="text-[11px] text-emerald-300 whitespace-nowrap">{Math.min(solved, target)} / {target} solved this week</span> : null}
-      </div>
-      <div className="flex flex-wrap items-center gap-2 mt-auto pt-1">
+      <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 [@media(max-height:800px)_and_(min-width:1100px)]:hidden`}>{meta}</div>
+      <div className={`flex flex-wrap items-center gap-2 mt-auto pt-1 [@media(max-height:800px)_and_(min-width:1100px)]:mt-0 [@media(max-height:800px)_and_(min-width:1100px)]:pt-0 [@media(max-height:800px)_and_(min-width:1100px)]:flex-nowrap`}>
         <button
           type="button"
           onClick={onStartDrills}
@@ -170,13 +177,13 @@ function PriorityCard({ f, rank, drillCount, dueCount, target, solved, open, onT
           onClick={onToggleLesson}
           aria-expanded={open}
           aria-controls="plan-lesson-panel"
-          aria-label={`${f.pattern ? "Pattern" : "Lesson"}: ${f.title}`}
+          aria-label={`${f.pattern ? "Why" : "Lesson"}: ${f.title}`}
           className={SECONDARY_BTN}
         >
           <BookOpen className="w-3.5 h-3.5" aria-hidden /> {f.pattern ? "Why" : "Lesson"}
         </button>
       </div>
-      {drillCount === 0 && <span className="text-[11px] text-slate-500">No drills from your games for this yet.</span>}
+      {drillCount === 0 && <span className="text-[11px] text-slate-500 col-span-2">No drills from your games for this yet.</span>}
     </div>
   );
 }
