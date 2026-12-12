@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { NotebookPen, Pencil, Trash2 } from "lucide-react";
+import { useNoteUndo } from "./useNoteUndo";
 import { MAX_NOTE_CHARS, moveNotes, noteKey, type MoveNote, type NoteTarget } from "../services/moveNotes";
 
 interface Props {
@@ -21,6 +22,7 @@ export function MoveNoteControl({ target, heading, prominent }: Props) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [saved, setSaved] = useState(false);
+  const { deleted, remove, undo } = useNoteUndo();
   const box = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -85,7 +87,7 @@ export function MoveNoteControl({ target, heading, prominent }: Props) {
               <button
                 type="button"
                 onClick={() => {
-                  void moveNotes.remove(id);
+                  void remove(id);
                   setEditing(false);
                 }}
                 className={quiet}
@@ -131,7 +133,14 @@ export function MoveNoteControl({ target, heading, prominent }: Props) {
         </button>
       )}
       <div className="h-4 text-[10px] text-slate-500 mt-0.5" aria-live="polite">
-        {saved ? "Saved" : ""}
+        {deleted ? (
+          <>
+            Note deleted ·{" "}
+            <button type="button" onClick={() => void undo()} className="text-sky-300 hover:text-sky-200 underline cursor-pointer">
+              Undo
+            </button>
+          </>
+        ) : saved ? "Saved" : ""}
       </div>
     </div>
   );
