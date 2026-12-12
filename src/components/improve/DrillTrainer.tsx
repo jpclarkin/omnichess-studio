@@ -12,6 +12,7 @@ import { soundManager } from "../../audio/soundManager";
 import { fmtDate } from "./hooks";
 import { plural } from "../../services/plural";
 import { formatNextReview } from "../../services/drillFilter";
+import { logPractice } from "../../services/practiceLog";
 import { hintHighlights, hintMoveFor, nextHintTier, hintText, type HintTier } from "../../services/puzzleHints";
 
 type State =
@@ -42,6 +43,7 @@ export function DrillTrainer({ drill, progress, theme, onNext, onProgress, onOpe
   // Only the first result of a visit is scored (see `record`); this counts every move tried this visit.
   const [recorded, setRecorded] = useState(false);
   const [tries, setTries] = useState(0);
+  const [feedback, setFeedback] = useState<"too_easy" | "too_hard" | null>(null);
 
   // Tell the AI Coach which position this drill is showing (cleared on unmount / next drill).
   const coachFen = game.fen();
@@ -57,10 +59,19 @@ export function DrillTrainer({ drill, progress, theme, onNext, onProgress, onOpe
   if (hintSquares.from) hintStyles[hintSquares.from] = "ring-4 ring-inset ring-amber-400 bg-amber-400/40";
   if (hintSquares.to) hintStyles[hintSquares.to] = "ring-4 ring-inset ring-sky-400 bg-sky-400/40";
 
-  const record = (correct: boolean) => {
+  const record = (correct: boolean, wasRevealed = revealed) => {
     if (recorded) return;
     setRecorded(true);
     onProgress(recordDrillAttempt(drill.id, correct));
+    // Practice log only (never affects scoring): time since the drill was shown, hints on screen at that moment.
+    logPractice("drill_attempt", {
+      drillId: drill.id,
+      correct,
+      firstTry: correct && tries === 0 && hintTier === 0 && !wasRevealed,
+      hintsUsed: hintTier,
+      ms: Date.now() - shownAt,
+      revealed: wasRevealed,
+    });
   };
 
   // Called once the drill is solved. The weekly plan counts it even if the first try was wrong or a hint was used.
@@ -179,6 +190,31 @@ export function DrillTrainer({ drill, progress, theme, onNext, onProgress, onOpe
           </div>
         )}
 
+        {(revealed || solved) && (
+          <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400" role="group" aria-label="How was this drill?">
+            {feedback ? (
+              <span aria-live="polite">Thanks, noted: {feedback === "too_easy" ? "too easy" : "too hard"}.</span>
+            ) : (
+              <>
+                <span>How was it?</span>
+                {(["too_easy", "too_hard"] as const).map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    onClick={() => {
+                      setFeedback(v);
+                      logPractice("feedback", { target: "drill", id: drill.id, value: v });
+                    }}
+                    className="px-2 py-1 bg-[#212634] text-slate-200 rounded-lg border border-[#30384c] cursor-pointer hover:bg-[#2a3042] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
+                  >
+                    {v === "too_easy" ? "Too easy" : "Too hard"}
+                  </button>
+                ))}
+              </>
+            )}
+          </div>
+        )}
+
         <div className="flex flex-wrap gap-2">
           {state.kind === "wrong" && (
             <button onClick={reset} className="px-3 py-1.5 bg-[#212634] text-slate-200 text-xs rounded-lg border border-[#30384c] cursor-pointer">
@@ -194,7 +230,7 @@ export function DrillTrainer({ drill, progress, theme, onNext, onProgress, onOpe
             <button
               onClick={() => {
                 setRevealed(true);
-                record(false);
+                record(false, true);
               }}
               className="px-3 py-1.5 bg-[#212634] text-slate-200 text-xs rounded-lg border border-[#30384c] flex items-center gap-1.5 cursor-pointer"
             >

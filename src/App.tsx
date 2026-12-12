@@ -1,3 +1,4 @@
+import { logPractice } from "./services/practiceLog";
 import { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } from "react";
 import { Chess, type Square } from "chess.js";
 import { Chessboard } from "./components/Chessboard";
@@ -573,6 +574,30 @@ export function App() {
     setMode("training");
     soundManager.playSuccess();
   };
+
+  // Practice log: a finished game against the engine (not a reopened stored game). Once per game.
+  const loggedBotGameRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!gameOverReason) {
+      loggedBotGameRef.current = null;
+      return;
+    }
+    if (liveMode !== "vs-computer" || mode === "pass-play" || storedGameId || gameOverReason === "Loaded game" || !moves.length) return;
+    if (loggedBotGameRef.current === gameOverReason) return;
+    loggedBotGameRef.current = gameOverReason;
+    const white = /white wins/i.test(gameOverReason);
+    const black = /black wins/i.test(gameOverReason);
+    const result = !white && !black ? "draw" : (white ? "w" : "b") === playerColor ? "win" : "loss";
+    logPractice("bot_game", {
+      botId: bot.id,
+      ...(bot.engine.elo ? { elo: bot.engine.elo } : {}),
+      result,
+      plies: moves.length,
+      timeControl: timeControl.category === "unlimited" ? "unlimited" : `${timeControl.minutes}+${timeControl.increment}`,
+    });
+    // Only the game ending matters here, not later changes to the move list or settings.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameOverReason]);
 
   // Retry Position
   const handleRetryBlunder = (blunder: AnalyzedMove) => {
