@@ -8,6 +8,7 @@ import { MISTAKE_LABELS, conversionCaption } from "./insights";
 import { scoreToCp } from "../engine/grading";
 import { LESSONS } from "../data/lessons";
 import { resourcesFor, type Resource } from "../data/resources";
+import { loadResourceHistory, priorPicks, recordPick, recordedPick, saveResourceHistory, type ResourceHistoryEntry } from "./resourceHistory";
 
 export type FocusId = "hung_material" | "missed_tactic" | "mates" | "opening" | "endgame" | "positional" | "time_trouble" | "conversion";
 
@@ -201,13 +202,31 @@ function hashStr(s: string): number {
 }
 
 /**
- * One free, beginner/intermediate article or video for a focus area. Deterministic in (focus, week),
- * and prefers a source not already used by another focus area in the same plan. Never a book or paid item.
+ * One free, beginner/intermediate article or video for a focus area. Never a book or paid item.
+ * Deterministic in (focus, week, history): a pick already recorded for this week is reused (so rebuilding
+ * the plan is stable); otherwise ids picked in the last 6 earlier weeks are avoided, falling back to the least
+ * recently used when the whole pool was used; then a source already used by another focus area this week is avoided.
  */
-export function pickResource(focusId: FocusId, key: string, usedSources: ReadonlySet<string> = new Set()): Resource | null {
+export function pickResource(
+  focusId: FocusId, key: string, usedSources: ReadonlySet<string> = new Set(), history: readonly ResourceHistoryEntry[] = [],
+): Resource | null {
   const all = resourcesFor(focusId, { freeOnly: true }).filter((r) => (r.kind === "article" || r.kind === "video") && !!r.url);
-  const pool = all.some((r) => !usedSources.has(r.source)) ? all.filter((r) => !usedSources.has(r.source)) : all;
-  return pool.length ? pool[hashStr(`${focusId}|${key}`) % pool.length] : null;
+  if (!all.length) return null;
+  const recorded = recordedPick(history, key, focusId);
+  const again = recorded && all.find((r) => r.id === recorded);
+  if (again) return again;
+
+  const prior = priorPicks(history, key, focusId);
+  const lastUsed = (id: string) => prior.lastIndexOf(id); // -1 = not in the window
+  const fresh = all.filter((r) => lastUsed(r.id) < 0);
+  let pool = fresh;
+  if (!fresh.length) {
+    const oldest = Math.min(...all.map((r) => lastUsed(r.id)));
+    pool = all.filter((r) => lastUsed(r.id) === oldest);
+  }
+  const bySource = pool.filter((r) => !usedSources.has(r.source));
+  if (bySource.length) pool = bySource;
+  return pool[hashStr(`${focusId}|${key}`) % pool.length];
 }
 
 function resourceTaskFields(r: Resource): Pick<PlanTask, "title" | "detail" | "url"> {
@@ -217,26 +236,29 @@ function resourceTaskFields(r: Resource): Pick<PlanTask, "title" | "detail" | "u
 const isLegacyLesson = (t: PlanTask) => t.kind === "lesson" && !t.url;
 
 /** Legacy "Read: <lesson>" tasks (kind "lesson", no url) become the same resource task a new plan would have. Id is kept so ticks carry over. */
-export function resolveLegacyLessonTask(task: PlanTask, key: string, usedSources: ReadonlySet<string> = new Set()): PlanTask {
+export function resolveLegacyLessonTask(
+  task: PlanTask, key: string, usedSources: ReadonlySet<string> = new Set(), history: readonly ResourceHistoryEntry[] = [],
+): PlanTask {
   if (!isLegacyLesson(task)) return task;
-  const res = pickResource(task.focusId, key, usedSources);
+  const res = pickResource(task.focusId, key, usedSources, history);
   return res ? { ...task, kind: "resource", ...resourceTaskFields(res) } : task;
 }
 
 /** Applies resolveLegacyLessonTask across a plan in priority order (so sources differ); same object when nothing changes. */
-export function resolveLegacyPlan(plan: WeeklyPlan): WeeklyPlan {
+export function resolveLegacyPlan(plan: WeeklyPlan, history?: readonly ResourceHistoryEntry[]): WeeklyPlan {
   if (!plan.tasks.some(isLegacyLesson)) return plan;
+  history ??= loadResourceHistory(); // read only: legacy resolution never records picks
   const used = new Set<string>();
   const resolved = new Map<string, PlanTask>();
   for (const f of plan.focus) {
     const t = plan.tasks.find((x) => x.focusId === f.id && isLegacyLesson(x));
-    const res = t && pickResource(f.id, plan.weekKey, used);
+    const res = t && pickResource(f.id, plan.weekKey, used, history);
     if (t && res) {
       used.add(res.source);
       resolved.set(t.id, { ...t, kind: "resource", ...resourceTaskFields(res) });
     }
   }
-  return { ...plan, tasks: plan.tasks.map((t) => resolved.get(t.id) ?? resolveLegacyLessonTask(t, plan.weekKey)) };
+  return { ...plan, tasks: plan.tasks.map((t) => resolved.get(t.id) ?? resolveLegacyLessonTask(t, plan.weekKey, new Set(), history)) };
 }
 
 /** Ply of the student's costliest mistake in a game (null when it has none). */
@@ -273,6 +295,7 @@ export function buildWeeklyPlan(ins: Insights, previous?: WeeklyPlan | null): We
   const tasks: PlanTask[] = [];
   let day = 0;
   const usedSources = new Set<string>();
+  let history = loadResourceHistory();
   const next = () => day++ % 7;
 
   focus.forEach((f, idx) => {
@@ -280,9 +303,10 @@ export function buildWeeklyPlan(ins: Insights, previous?: WeeklyPlan | null): We
     const drills = drillsFor(f, ins.mistakes);
     const tid = (s: string) => `${key}:${f.id}:${s}`;
 
-    const res = pickResource(f.id, key, usedSources);
+    const res = pickResource(f.id, key, usedSources, history);
     if (res) {
       usedSources.add(res.source);
+      history = recordPick(history, key, f.id, res.id);
       tasks.push({ id: tid("resource"), day: next(), kind: "resource", focusId: f.id, ...resourceTaskFields(res) });
     }
 
@@ -328,6 +352,8 @@ export function buildWeeklyPlan(ins: Insights, previous?: WeeklyPlan | null): We
       detail: `Use the checklist from "${LESSONS[focus[0].lessonId].title}" on every move. They'll sync and count toward next week's stats.`,
     });
   }
+
+  saveResourceHistory(history);
 
   const done: Record<string, boolean> = {};
   if (previous && previous.weekKey === key) {
