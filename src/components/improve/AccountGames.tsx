@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, Loader2, Trash2 } from "lucide-react";
 import { cloudSync } from "../../services/cloudSync";
 import { gameStore, type GameRecord } from "../../services/gameStore";
-import { syncService } from "../../services/syncService";
+import { isSyncBusy, syncService } from "../../services/syncService";
 import { deletionSummary, groupByAccount, type AccountGroup } from "../../services/accountGames";
 import { fmtDate, useSyncStatus } from "./hooks";
 import { deleteTooltip, manageSubtitle } from "./busyNote";
@@ -21,7 +21,7 @@ export function AccountGames({ games }: { games: GameRecord[] }) {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const status = useSyncStatus();
-  const busy = status.phase === "fetching" || status.phase === "analyzing";
+  const busy = isSyncBusy(status);
   const cloudOn = !!cloudSync.getState().user;
 
   const sub = manageSubtitle(busy);
@@ -125,7 +125,7 @@ export function AccountsBody({ groups, busy, working, done, confirming, alsoStop
                 <div className="min-w-0">
                   <div className="text-sm text-white font-semibold truncate">
                     {siteName(g.platform)} · {g.username}
-                    {g.syncing && <span className="ml-2 text-[10px] font-normal text-emerald-300 border border-emerald-500/40 rounded px-1.5 py-0.5">syncing now</span>}
+                    {g.syncing && <span className="ml-2 text-[10px] font-normal text-emerald-300 border border-emerald-500/40 rounded px-1.5 py-0.5">{busy ? "syncing now" : "set up to sync"}</span>}
                   </div>
                   <div className="text-xs text-slate-400">
                     {g.count} {g.count === 1 ? "game" : "games"} · {g.analyzed} analyzed · {fmtDate(g.firstEndTime)} to {fmtDate(g.lastEndTime)}
