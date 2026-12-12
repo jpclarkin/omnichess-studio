@@ -50,6 +50,8 @@ interface Reveal {
   result: GuessResult | null;
 }
 
+const STOP_HINT = "Match a move first";
+
 export const EngineMatchView: React.FC<Props> = ({ theme, source = "mixed", data }) => {
   const own = useMatchData(data === undefined);
   const md = data === undefined ? own : data;
@@ -277,14 +279,18 @@ export const EngineMatchView: React.FC<Props> = ({ theme, source = "mixed", data
 
   const stop = useCallback(() => {
     const cur = seqRef.current;
-    if (phase !== "asking" || !cur || !cur.steps.length) return;
+    if (phase !== "asking" || !cur) return;
+    if (!cur.steps.length) {
+      setAnnounce((a) => (a === STOP_HINT ? `${STOP_HINT}.` : STOP_HINT));
+      return;
+    }
     const st = stopSequence(cur);
     seqRef.current = st;
     setSeq(st);
     void finish(st, null, ++token.current);
   }, [phase, finish]);
 
-  const canStop = phase === "asking" && !!seq && seq.steps.length > 0;
+  const canStop = phase === "asking" && !!seq;
 
   // Keyboard: N = next position once revealed, S = stop and reveal (unless typing in a field).
   useEffect(() => {
@@ -404,7 +410,13 @@ export const EngineMatchView: React.FC<Props> = ({ theme, source = "mixed", data
               </div>
             )}
             {phase === "asking" && seq && seq.steps.length === 0 && (
-              <button type="button" onClick={skip} className="self-start text-xs text-slate-400 hover:text-slate-200 underline cursor-pointer">Skip this position</button>
+              <div className="flex flex-col gap-2 items-start">
+                <button type="button" disabled aria-describedby="em-stop-hint" className="px-3 py-1.5 bg-[#212634] text-slate-100 text-xs font-semibold rounded-lg border border-[#30384c] flex items-center gap-1.5 opacity-40 cursor-default">
+                  <Square className="w-3 h-3" aria-hidden="true" /> Stop here and reveal <kbd className="ml-1 text-[10px] opacity-70 border border-white/30 rounded px-1">S</kbd>
+                </button>
+                <span id="em-stop-hint" className="text-[11px] text-slate-500">{STOP_HINT}</span>
+                <button type="button" onClick={skip} className="text-xs text-slate-400 hover:text-slate-200 underline cursor-pointer">Skip this position</button>
+              </div>
             )}
           </div>
         )}
