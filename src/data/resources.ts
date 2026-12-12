@@ -482,3 +482,27 @@ export function resourcesFor(focusId: FocusId, opts: ResourceOpts = {}): Resourc
 export function focusForMistakeType(t: MistakeType): FocusId {
   return t === "missed_mate" || t === "allowed_mate" ? "mates" : t;
 }
+
+export interface AgeLabel {
+  months: number;
+  /** e.g. "Links checked 2 months ago". */
+  text: string;
+  /** True once the check is older than about 3 months. */
+  stale: boolean;
+  /** Extra sentence shown only when stale. */
+  hint?: string;
+}
+
+/** How long ago the links were checked, in whole calendar months. Bad or future dates read as "this month". */
+export function ageLabel(checkedOn: string, now: Date = new Date()): AgeLabel {
+  const [y, m, d] = checkedOn.split("-").map(Number);
+  const then = new Date(y, (m || 1) - 1, d || 1);
+  let months = Number.isNaN(then.getTime()) ? 0 : (now.getFullYear() - then.getFullYear()) * 12 + now.getMonth() - then.getMonth();
+  if (months > 0 && now.getDate() < then.getDate()) months--;
+  months = Math.max(0, months);
+  const text = months === 0 ? "Links checked this month" : `Links checked ${months} ${months === 1 ? "month" : "months"} ago`;
+  const stale = months > 3 || (months === 3 && now.getDate() >= then.getDate() && !Number.isNaN(then.getTime()));
+  return stale
+    ? { months, text, stale, hint: "That is older than 3 months, so some links may have changed." }
+    : { months, text, stale };
+}

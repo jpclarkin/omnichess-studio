@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RESOURCES, RESOURCES_CHECKED_ON, resourcesFor } from "./resources";
+import { ageLabel, RESOURCES, RESOURCES_CHECKED_ON, resourcesFor } from "./resources";
 import type { FocusId } from "../services/coachPlan";
 
 const FOCUS_IDS: FocusId[] = ["hung_material", "missed_tactic", "mates", "opening", "endgame", "positional", "time_trouble", "conversion"];
@@ -56,5 +56,30 @@ describe("resources data", () => {
     expect(resourcesFor("endgame", { kind: "video" }).every((r) => r.kind === "video")).toBe(true);
     expect(resourcesFor("endgame", { freeOnly: true }).every((r) => r.free)).toBe(true);
     expect(resourcesFor("endgame", { limit: 2 })).toHaveLength(2);
+  });
+});
+
+describe("ageLabel", () => {
+  const at = (iso: string) => new Date(`${iso}T12:00:00`);
+  it("reads this month, 1 month and plural months", () => {
+    expect(ageLabel("2026-12-11", at("2026-12-20")).text).toBe("Links checked this month");
+    expect(ageLabel("2026-12-11", at("2027-01-15")).text).toBe("Links checked 1 month ago");
+    expect(ageLabel("2026-12-11", at("2027-02-15")).text).toBe("Links checked 2 months ago");
+  });
+  it("counts whole months (not yet reached the day of month)", () => {
+    expect(ageLabel("2026-12-11", at("2027-01-10")).months).toBe(0);
+  });
+  it("is gentle until 3 months, then flags staleness", () => {
+    const fresh = ageLabel("2026-12-11", at("2027-02-20"));
+    expect(fresh.stale).toBe(false);
+    expect(fresh.hint).toBeUndefined();
+    const old = ageLabel("2026-12-11", at("2027-05-01"));
+    expect(old.stale).toBe(true);
+    expect(old.text).toBe("Links checked 4 months ago");
+    expect(old.hint).toMatch(/older than 3 months/);
+  });
+  it("handles bad and future dates", () => {
+    expect(ageLabel("nonsense", at("2027-05-01")).stale).toBe(false);
+    expect(ageLabel("2030-01-01", at("2027-05-01")).months).toBe(0);
   });
 });
