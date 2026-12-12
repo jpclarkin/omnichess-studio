@@ -6,16 +6,7 @@ import { isAccountNotFoundMessage } from "../../services/platforms";
 import { cloudSync } from "../../services/cloudSync";
 import { CloudSettings } from "./CloudSettings";
 import { useSyncStatus } from "./hooks";
-import { analysisProgressText, inlineSyncStatus, queueNote } from "../../services/syncStatusText";
-
-function timeAgo(t: number | null): string {
-  if (!t) return "never";
-  const mins = Math.round((Date.now() - t) / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins} min ago`;
-  const h = Math.round(mins / 60);
-  return h < 24 ? `${h} h ago` : `${Math.round(h / 24)} d ago`;
-}
+import { analysisProgressText, inlineSyncStatus, queueNote, relativeTimeAgo, TRANSIENT_STATUS_MS } from "../../services/syncStatusText";
 
 function fmtEta(sec: number): string {
   if (sec < 90) return `${sec} s`;
@@ -51,6 +42,19 @@ export function SyncPanel({
     return accountsRequest.subscribe(open);
   }, []);
 
+  // Re-render when a transient result is due to fade, and once a minute so "Last sync N min ago" stays current.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    setNow(Date.now());
+    const fade = status.messageAt ? Math.max(0, status.messageAt + TRANSIENT_STATUS_MS - Date.now()) + 50 : null;
+    const t1 = fade != null ? window.setTimeout(() => setNow(Date.now()), fade) : undefined;
+    const t2 = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => {
+      if (t1 !== undefined) window.clearTimeout(t1);
+      window.clearInterval(t2);
+    };
+  }, [status.messageAt]);
+
   const hasAccounts = syncService.hasAccounts();
   const busy = status.phase === "fetching" || status.phase === "analyzing";
   const analyzing = status.phase === "analyzing";
@@ -68,7 +72,7 @@ export function SyncPanel({
     perMin,
     etaLabel: secLeft != null ? fmtEta(secLeft) : null,
   });
-  const inline = inlineSyncStatus(status, hasAccounts, progressText);
+  const inline = inlineSyncStatus(status, hasAccounts, progressText, now);
   const note = analyzing ? "" : queueNote(pendingCount, paused);
   const smallBtn =
     "px-2.5 py-1 bg-[#212634] hover:bg-[#2b3245] text-slate-200 text-[11px] font-semibold rounded-lg border border-[#30384c] flex items-center gap-1.5 cursor-pointer";
@@ -111,9 +115,9 @@ export function SyncPanel({
                   ) : inline.kind === "error" ? (
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-400" />
                   ) : (
-                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+                    <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${inline.neutral ? "text-slate-500" : "text-emerald-400"}`} />
                   )}
-                  <span className={`truncate ${inline.kind === "error" ? "text-amber-300" : "text-slate-300"}`}>{inline.text}</span>
+                  <span className={`truncate ${inline.kind === "error" ? "text-amber-300" : inline.neutral ? "text-slate-400" : "text-slate-300"}`}>{inline.text}</span>
                 </span>
                 {inline.kind === "error" && status.errors.some(isAccountNotFoundMessage) && (
                   <button onClick={() => accountsRequest.request()} className={`${smallBtn} shrink-0 !py-0.5`}>
@@ -130,7 +134,7 @@ export function SyncPanel({
                 {[s.chesscomUsername && `Chess.com: ${s.chesscomUsername}`, s.lichessUsername && `Lichess: ${s.lichessUsername}`]
                   .filter(Boolean)
                   .join(" · ")}{" "}
-                · {gameCount} games stored · last checked {timeAgo(status.lastSyncAt)}
+                · {gameCount} games stored · last checked {relativeTimeAgo(status.lastSyncAt, now)}
                 {note && ` · ${note}`}
               </>
             ) : (

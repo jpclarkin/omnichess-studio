@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { analysisProgressText, inlineSyncStatus, queueNote } from "../services/syncStatusText";
+import { analysisProgressText, inlineSyncStatus, queueNote, relativeTimeAgo } from "../services/syncStatusText";
 
 describe("inlineSyncStatus", () => {
   it("is null without accounts or without a message when idle", () => {
@@ -38,5 +38,29 @@ describe("inline analysis text and queueNote", () => {
     expect(queueNote(1, false)).toBe("1 game isn't analyzed yet");
     expect(queueNote(5, true)).toBe("analysis paused · 5 games aren't analyzed yet");
     expect(queueNote(0, true)).toBe("analysis paused");
+  });
+});
+
+describe("inlineSyncStatus fades transient results", () => {
+  const T = 1_000_000_000_000;
+  const done = { phase: "idle" as const, message: "No new games.", messageAt: T, lastSyncAt: T };
+  it("shows the result for the first 15 seconds", () => {
+    expect(inlineSyncStatus(done, true, undefined, T + 14_999)).toEqual({ kind: "ok", text: "No new games." });
+  });
+  it("then shows a neutral relative time", () => {
+    expect(inlineSyncStatus(done, true, undefined, T + 15_000)).toEqual({ kind: "ok", text: "Last sync just now", neutral: true });
+    expect(inlineSyncStatus(done, true, undefined, T + 24 * 60_000)).toEqual({ kind: "ok", text: "Last sync 24 min ago", neutral: true });
+  });
+  it("hides when there is no last sync time to report", () => {
+    expect(inlineSyncStatus({ ...done, lastSyncAt: null }, true, undefined, T + 60_000)).toBeNull();
+  });
+  it("never fades errors or running work", () => {
+    expect(inlineSyncStatus({ phase: "error", message: "Chess.com: nope", messageAt: T, lastSyncAt: T }, true, undefined, T + 3_600_000)?.kind).toBe("error");
+    expect(inlineSyncStatus({ phase: "analyzing", message: "Analyzing 1 of 4…", messageAt: T, lastSyncAt: T }, true, undefined, T + 3_600_000)?.kind).toBe("busy");
+  });
+  it("formats relative times", () => {
+    expect(relativeTimeAgo(null, T)).toBe("never");
+    expect(relativeTimeAgo(T, T + 90 * 60_000)).toBe("2 h ago");
+    expect(relativeTimeAgo(T, T + 3 * 86_400_000)).toBe("3 d ago");
   });
 });
