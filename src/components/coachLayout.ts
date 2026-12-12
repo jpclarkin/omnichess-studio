@@ -10,7 +10,8 @@ export const COACH_DRAWER_ID = "ai-coach-drawer";
 export const COACH_TOGGLE_ID = "ai-coach-toggle";
 export const COACH_PANEL_POSITION =
   "fixed z-50 inset-x-0 bottom-0 h-[88dvh] max-h-[calc(100dvh-var(--app-header-h,3.5rem))] border-t lg:inset-x-auto lg:right-0 lg:top-[var(--app-header-h,3.5rem)] lg:h-auto lg:max-h-none lg:w-[24rem] lg:border-t-0 lg:border-l";
-export const COACH_ROOT_RESERVE = "min-[1400px]:pr-[24rem]";
+// The docked drawer takes 24rem of the page width; --page-w tells width-based sizing (the Review board) about it.
+export const COACH_ROOT_RESERVE = "min-[1400px]:pr-[24rem] min-[1400px]:[--page-w:calc(100vw_-_24rem)]";
 
 export interface CoachKeyInfo {
   key: string;
