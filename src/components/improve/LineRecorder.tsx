@@ -31,8 +31,9 @@ import {
   type Path,
   type RecTree,
 } from "../../services/lineRecorder";
+import { useOpenRequest } from "./useOpenRequest";
 import { displayBlocks } from "../../services/lineRecorderView";
-import { consumeOpenRecorder, loadCourse, saveCourse } from "../../services/lineRecorderPrefs";
+import { clearOpenRecorder, loadCourse, peekOpenRecorder, saveCourse } from "../../services/lineRecorderPrefs";
 
 const colourName = (c: RepertoireColor) => (c === "w" ? "White" : "Black");
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -327,10 +328,11 @@ export const LineRecorder: React.FC<Props> = ({ colour, onColourChange, saved, o
 
 /** Collapsed-by-default section: a "Record a line" button that expands the recorder inline. */
 export const RecordLineSection: React.FC<Props> = (props) => {
-  const [open, setOpen] = useState(() => consumeOpenRecorder());
+  const { open, setOpen, sectionRef, headingRef } = useOpenRequest(() => peekOpenRecorder(), () => clearOpenRecorder());
   return (
-    <div className="bg-[#11131a] rounded-lg border border-[#232733]">
+    <div ref={sectionRef} className="bg-[#11131a] rounded-lg border border-[#232733] scroll-mt-2">
       <button
+        ref={headingRef}
         onClick={() => setOpen(!open)}
         aria-expanded={open}
         className="w-full flex items-center justify-between gap-2 p-3 text-left cursor-pointer"

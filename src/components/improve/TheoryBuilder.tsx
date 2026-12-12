@@ -30,7 +30,8 @@ import {
   type TheoryTree,
 } from "../../services/theoryBuilder";
 import { cancelSoundnessCheck, liveAnalyze, liveFetchBook } from "../../services/theoryBuilderLive";
-import { consumeOpenTheoryBuilder } from "../../services/theoryBuilderPrefs";
+import { useOpenRequest } from "./useOpenRequest";
+import { clearOpenTheoryBuilder, peekOpenTheoryBuilder } from "../../services/theoryBuilderPrefs";
 import { plural } from "../../services/plural";
 
 const colourName = (c: RepertoireColor) => (c === "w" ? "White" : "Black");
@@ -453,10 +454,10 @@ export const TheoryBuilder: React.FC<Props> = ({ colour, onColourChange, games, 
 
 /** Collapsed-by-default section: a "Build from theory" button that expands the builder inline. */
 export const TheoryBuilderSection: React.FC<Props> = (props) => {
-  const [open, setOpen] = useState(() => consumeOpenTheoryBuilder());
+  const { open, setOpen, sectionRef, headingRef } = useOpenRequest(() => peekOpenTheoryBuilder(), () => clearOpenTheoryBuilder());
   return (
-    <div className="bg-[#11131a] rounded-lg border border-[#232733]">
-      <button onClick={() => setOpen(!open)} aria-expanded={open} className="w-full flex items-center justify-between gap-2 p-3 text-left cursor-pointer">
+    <div ref={sectionRef} className="bg-[#11131a] rounded-lg border border-[#232733] scroll-mt-2">
+      <button ref={headingRef} onClick={() => setOpen(!open)} aria-expanded={open} className="w-full flex items-center justify-between gap-2 p-3 text-left cursor-pointer">
         <span className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
           <Library className="w-3.5 h-3.5 text-sky-400" />
           Build from theory
