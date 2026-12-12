@@ -17,6 +17,9 @@ export function progressText(run: number, goal: number): string {
   return `In this line: ${Math.min(run, goal)} / ${goal} ${goal === 1 ? "ply" : "plies"}`;
 }
 
+/** Guess the evaluation: goal progress is exact answers in a row (not plies of a line). */
+export const guessGoalText = (streak: number, goal: number) => `${Math.min(streak, goal)} / ${goal} in a row`;
+
 export const plyText = (n: number) => `${n} ${n === 1 ? "ply" : "plies"}`;
 
 /** "Your moves 78% \u00b7 opponent's replies 54%" once there are enough of each; otherwise null. */
@@ -45,7 +48,19 @@ export function matchPercent(matches: number, guesses: number): string {
 }
 
 /** The board's size in Engine match: the board is the whole task, so it may use more of the height than the shared default. */
-export const ENGINE_MATCH_BOARD_SIZE = "min(640px, max(280px, calc(100dvh - 190px)))";
+export const ENGINE_BOARD_MAX = 640;
+export const ENGINE_BOARD_MIN = 300;
+/**
+ * Height budget (px) outside the board per view, from the fixed classes: app header ~60 (py-2.5 + controls) + main p-4 16 + exercise switch 38 + gap 16
+ * + (match only: Mode/Source row 32 + gap 16) + side/status row 16 + gap 8 = 154 (eval) / 202 (match, calc); below the board:
+ * eval/match prompt+note 16+8+16 (+ bottom pad 16) = 56; calc line 32 + gap 8 + Take back/Submit row 36 + gaps 8+8 + pad 16 = 108 -> 310, less 10 of slack taken from the line's min height.
+ */
+export const ENGINE_BOARD_RESERVE = { calc: 300, match: 250, eval: 220 } as const;
+export type EngineBoardKind = keyof typeof ENGINE_BOARD_RESERVE;
+export const engineBoardSize = (k: EngineBoardKind) => `min(${ENGINE_BOARD_MAX}px, max(${ENGINE_BOARD_MIN}px, calc(100dvh - ${ENGINE_BOARD_RESERVE[k]}px)))`;
+/** The same rule in pixels, for tests. */
+export const engineBoardPx = (viewportH: number, k: EngineBoardKind) => Math.min(ENGINE_BOARD_MAX, Math.max(ENGINE_BOARD_MIN, viewportH - ENGINE_BOARD_RESERVE[k]));
+export const ENGINE_MATCH_BOARD_SIZE = engineBoardSize("match");
 
 /** "White to move" / "Black to move" for the position on the board now (the new side after the user's move). */
 export function sideToMoveLabel(fen: string | null | undefined): string {
