@@ -65,3 +65,110 @@ export function todaySummary(days: readonly WeekDay[], tasks: readonly PlanTask[
   if (!open) return "Today: all done";
   return `Today: ${open} ${open === 1 ? "task" : "tasks"} to do`;
 }
+
+const FULL_WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+/** Colors per priority rank (0-based): sky, amber, violet. `tint` is the 15% background. */
+export const PRIORITY_COLORS = [
+  { color: "#38bdf8", tint: "rgba(56,189,248,0.15)" },
+  { color: "#fbbf24", tint: "rgba(251,191,36,0.15)" },
+  { color: "#c4b5fd", tint: "rgba(196,181,253,0.15)" },
+] as const;
+
+export function priorityColor(index: number): (typeof PRIORITY_COLORS)[number] {
+  return PRIORITY_COLORS[Math.min(Math.max(index, 0), PRIORITY_COLORS.length - 1)];
+}
+
+/** 0-based priority rank of a task, from its focusId's position in the plan's focus list (-1 if unknown). */
+export function priorityIndexFor(focus: readonly { id: string }[], focusId: string): number {
+  return focus.findIndex((f) => f.id === focusId);
+}
+
+/** Short tag name: the focus title up to any colon ("Opening: Englund (Black)" -> "Opening"). */
+export function priorityShortName(title: string): string {
+  return title.split(":")[0].trim();
+}
+
+export interface ChipDot { priority: number; done: boolean }
+export interface ChipModel {
+  day: number;
+  weekday: string;
+  dateNum: number;
+  dots: ChipDot[];
+  /** Status line, e.g. "Today · 0/2", "Overdue · 0/2", "0/2", "Rest". */
+  status: string;
+  /** Accessible name, e.g. "Friday, Dec 11, today, 0 of 2 done". */
+  label: string;
+  isToday: boolean;
+  overdue: boolean;
+  rest: boolean;
+  total: number;
+  doneCount: number;
+}
+
+export function chipModels(
+  days: readonly WeekDay[],
+  tasks: readonly PlanTask[],
+  done: Record<string, boolean>,
+  focus: readonly { id: string }[],
+): ChipModel[] {
+  return days.map((d) => {
+    const dayTasks = tasksForDay(tasks, d.day);
+    const doneCount = dayTasks.filter((t) => done[t.id]).length;
+    const total = dayTasks.length;
+    const overdue = isOverdue(d, tasks, done);
+    const rest = total === 0;
+    const progress = `${doneCount}/${total}`;
+    const status = rest ? (d.isToday ? "Today · Rest" : "Rest") : d.isToday ? `Today · ${progress}` : overdue ? `Overdue · ${progress}` : progress;
+    const dateNum = Number(d.dateLabel.split(" ")[1]);
+    const label =
+      `${FULL_WEEKDAYS[d.day]}, ${d.dateLabel}` +
+      (d.isToday ? ", today" : "") +
+      (overdue ? ", overdue" : "") +
+      (rest ? ", rest day" : `, ${doneCount} of ${total} done`);
+    return {
+      day: d.day, weekday: d.weekday, dateNum, status, label, isToday: d.isToday, overdue, rest, total, doneCount,
+      dots: dayTasks.map((t) => ({ priority: priorityIndexFor(focus, t.focusId), done: !!done[t.id] })),
+    };
+  });
+}
+
+/** The day to show selected: the remembered one if valid, else today, else Monday. */
+export function resolveSelectedDay(saved: number | null, days: readonly WeekDay[]): number {
+  if (saved !== null && saved >= 0 && saved < days.length) return saved;
+  const today = days.find((d) => d.isToday);
+  return today ? today.day : 0;
+}
+
+/** Roving-focus arrow-key navigation over `count` chips. Returns the new index, or null for other keys. */
+export function nextChipIndex(current: number, key: string, count: number): number | null {
+  if (count <= 0) return null;
+  switch (key) {
+    case "ArrowRight": case "ArrowDown": return Math.min(count - 1, current + 1);
+    case "ArrowLeft": case "ArrowUp": return Math.max(0, current - 1);
+    case "Home": return 0;
+    case "End": return count - 1;
+    default: return null;
+  }
+}
+
+/**
+ * Task detail with the "N available" count made live. Plans saved before this change carry a stale
+ * count baked into the text; swap it for the current number.
+ */
+export function liveDetail(detail: string, available: number): string {
+  return detail.replace(/\d+ available/, `${available} available`);
+}
+
+/**
+ * The game a task's "Open game" button should open. Saved game ids can go stale (game deleted or
+ * pruned), so prefer the task's own id when it still exists, else fall back to the area's games.
+ */
+export function resolveTaskGameId(
+  taskGameId: string | undefined,
+  candidates: readonly (string | undefined)[],
+  existing: ReadonlySet<string>,
+): string | null {
+  if (taskGameId && existing.has(taskGameId)) return taskGameId;
+  return candidates.find((id): id is string => !!id && existing.has(id)) ?? null;
+}
