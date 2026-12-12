@@ -9,6 +9,7 @@
  * Nothing here is an affiliate or tracking link. Links go stale; re-check before trusting them.
  */
 import type { FocusId } from "../services/coachPlan";
+import type { MistakeType } from "../services/insights";
 
 export const RESOURCES_CHECKED_ON = "2026-12-11";
 
@@ -319,4 +320,9 @@ export function resourcesFor(focusId: FocusId, opts: ResourceOpts = {}): Resourc
   if (opts.freeOnly) out = out.filter((r) => r.free);
   out = [...out].sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || (a.level === b.level ? 0 : a.level === "beginner" ? -1 : 1));
   return opts.limit ? out.slice(0, opts.limit) : out;
+}
+
+/** Which Plan focus area a mistake type belongs to. */
+export function focusForMistakeType(t: MistakeType): FocusId {
+  return t === "missed_mate" || t === "allowed_mate" ? "mates" : t;
 }
