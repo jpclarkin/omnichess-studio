@@ -3,7 +3,7 @@ import type { GameRecord, TimeClass } from "./gameTypes";
 import { buildWeeklyPlan, taskGoal, type PlanTask } from "./coachPlan";
 import { computeInsights } from "./insights";
 import { buildPlayerProfile, formatPlayerProfile } from "./playerProfile";
-import { goalProgress, goalTitle, meetsGoalClock, playLink, suggestGoal, weekBounds } from "./timeControlGoal";
+import { goalProgress, goalTitle, meetsGoalClock, playLink, suggestGoal, timeTroubleContrast, weekBounds } from "./timeControlGoal";
 
 const NOW = new Date(2026, 5, 10, 12).getTime(); // Wed 10 Jun 2026, local
 const DAY = 86_400_000;
@@ -25,7 +25,13 @@ describe("suggestGoal", () => {
   it("picks the stronger rapid class and quotes real numbers", () => {
     const g = suggestGoal([...many(78, "bullet", 1187), ...many(22, "rapid", 1752)], { now: NOW })!;
     expect(g).toMatchObject({ timeClass: "rapid", target: 3, minSeconds: 600 });
-    expect(g.explain).toBe("Your rapid rating (1752) is 565 points above your bullet rating (1187) and 78% of your games are bullet: play 3 rapid games (10+0 or longer) this week.");
+    expect(g.explain).toContain("What we see: Your rapid rating (1752) is 565 points above your bullet rating (1187), from 22 rated rapid games, and 78% of your games are bullet.");
+    // The reasoning, not just the numbers.
+    expect(g.explain).toContain("Why this class: That usually means bullet is holding your results below what you play when you have time to think");
+    expect(g.explain).toContain("Bullet games also get no performance estimate");
+    expect(g.explain).toContain("What it gives you: 3 rapid games (10+0 or longer) this week");
+    expect(g.explain).toContain("rapid is the longest class where you have a clear lead over bullet");
+    expect(g.explain.split("\n\n")).toHaveLength(3);
   });
 
   it("goes bullet to blitz when nothing is stronger, with a neutral sentence", () => {
@@ -34,6 +40,8 @@ describe("suggestGoal", () => {
     expect(g.maxSeconds).toBe(480);
     expect(g.explain).not.toMatch(/points above/);
     expect(g.explain).toContain("100% of your games are bullet");
+    expect(g.explain).toContain("blitz is the next step up from bullet");
+    expect(g.explain).toContain("Bullet leaves little time to calculate");
   });
 
   it("mostly blitz with a strong rapid class picks rapid; a weak one still goes to rapid neutrally", () => {
@@ -55,6 +63,7 @@ describe("suggestGoal", () => {
     const g = suggestGoal(many(12, "blitz", null, { rated: false }), { now: NOW })!;
     expect(g.timeClass).toBe("rapid");
     expect(g.explain).not.toMatch(/rating/);
+    expect(g.explain).toContain("rapid is the next step up from blitz");
   });
 
   it("rapid players get longer rapid (15+0) unless they play classical", () => {
@@ -154,5 +163,41 @@ describe("plan integration", () => {
     const text = formatPlayerProfile(buildPlayerProfile(gs, { weeklyGoal: { goal, weekKey: "2026-06-08" } }));
     expect(text).toContain("Weekly goal: 1/3 rapid games done.");
     expect(formatPlayerProfile(buildPlayerProfile(gs))).not.toContain("Weekly goal");
+  });
+});
+
+
+describe("explainGoal and the time-trouble contrast", () => {
+  const analysed = (tc: TimeClass, rushed: number, calm: number): GameRecord => {
+    const mk = (clock: number) => ({ color: "w", grade: "mistake", clock, ply: 1, uci: "e2e4", bestMoveUci: "d2d4" });
+    return {
+      ...game(tc, 1400),
+      playerColor: "w",
+      initialSeconds: tc === "bullet" ? 60 : 300,
+      analysis: { moves: [...Array.from({ length: rushed }, () => mk(2)), ...Array.from({ length: calm }, () => mk(50))] },
+    } as unknown as GameRecord;
+  };
+
+  it("reports the share of mistakes made with almost no clock, only with enough mistakes and a clear gap", () => {
+    const c = timeTroubleContrast([analysed("bullet", 8, 4), analysed("blitz", 1, 11)], "bullet", "blitz");
+    expect(c).toMatchObject({ from: "bullet", to: "blitz" });
+    expect(c!.fromShare).toBeCloseTo(8 / 12);
+    expect(c!.toShare).toBeCloseTo(1 / 12);
+    // Too few mistakes in one class, or no gap: nothing to claim.
+    expect(timeTroubleContrast([analysed("bullet", 8, 4), analysed("blitz", 1, 3)], "bullet", "blitz")).toBeNull();
+    expect(timeTroubleContrast([analysed("bullet", 6, 6), analysed("blitz", 6, 6)], "bullet", "blitz")).toBeNull();
+  });
+
+  it("adds the clock evidence to the explanation when it exists", () => {
+    const games = [analysed("bullet", 8, 4), analysed("blitz", 1, 11), ...many(30, "bullet", 1187), ...many(8, "blitz", 1461)];
+    const g = suggestGoal(games, { now: NOW })!;
+    expect(g.explain).toContain("67% of your bullet mistakes came with almost no clock left, against 8% in blitz.");
+  });
+
+  it("says why the count is 3 or 2", () => {
+    const busy = suggestGoal(many(30, "bullet", 1500, { endTime: NOW - 86_400_000 }), { now: NOW })!;
+    expect(busy.explain).toContain("a modest share");
+    const light = suggestGoal(many(3, "bullet", 1500, { endTime: NOW - 86_400_000 }), { now: NOW })!;
+    expect(light.explain).toContain("a light target");
   });
 });
