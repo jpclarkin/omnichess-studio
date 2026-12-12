@@ -12,7 +12,7 @@ import { coachContextLocked, coachThreadKey, coachThreadTitle, describeCoachCont
 import { claudeModelOptions } from "../services/claudeMessages";
 import { coachGreeting } from "../services/coachPrompts";
 import { CoachMarkdown } from "./CoachMarkdown";
-import { COACH_PANEL_POSITION } from "./coachLayout";
+import { COACH_DRAWER_ID, COACH_PANEL_POSITION, COACH_TOGGLE_ID, isModalDialogOpen, shouldCloseCoachOnKey } from "./coachLayout";
 import { COACH_LOCKED_MESSAGE } from "../engine/engineHelpLock";
 import {
   Bot,
@@ -106,11 +106,14 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
     return () => {
       const opener = openerRef.current;
       openerRef.current = null;
-      // Give focus back only if it was lost with the panel (Esc, close button). When the user moved it
-      // on purpose, e.g. by toggling the panel from the header button, leave it where they put it.
+      // Give focus back to the header AI Coach button only if it was lost with the panel (Esc, close button).
+      // When the user moved it on purpose, e.g. by toggling from the header button, leave it where they put it.
       const active = document.activeElement;
       const focusLost = !active || active === document.body;
-      if (focusLost && opener && opener.isConnected) opener.focus();
+      if (!focusLost) return;
+      const toggle = document.getElementById(COACH_TOGGLE_ID);
+      if (toggle) toggle.focus();
+      else if (opener && opener.isConnected) opener.focus();
     };
   }, [isOpen]);
 
@@ -203,8 +206,9 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
     <aside
       role="complementary"
       aria-label="AI Coach"
+      id={COACH_DRAWER_ID}
       onKeyDown={(e) => {
-        if (e.key === "Escape" && !e.defaultPrevented) onClose();
+        if (shouldCloseCoachOnKey({ key: e.key, defaultPrevented: e.defaultPrevented, isComposing: e.nativeEvent.isComposing, dialogOpen: isModalDialogOpen() })) onClose();
       }}
       className={`${COACH_PANEL_POSITION} bg-[#141620] border-[#2e3444] shadow-2xl flex flex-col`}
     >
