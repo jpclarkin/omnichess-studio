@@ -17,6 +17,8 @@ export interface ImproveState {
   showAll: boolean;
   /** My mistakes: "Include inaccuracies" box (default off). */
   inaccuracies: boolean;
+  /** My mistakes: the Filters disclosure is open (default closed; opened by a jump that set a filter). */
+  filtersOpen: boolean;
 }
 
 export const IMPROVE_STATE_KEY = "omnichess_improve_state_v1";
@@ -24,7 +26,7 @@ export const IMPROVE_STATE_KEY = "omnichess_improve_state_v1";
 const TABS: readonly ImproveTab[] = ["plan", "drills", "insights", "games"];
 const GRADES: readonly GradeFilter[] = ["all", "inaccuracy", "mistake", "blunder", "missed_win"];
 
-export const DEFAULT_IMPROVE_STATE: ImproveState = { tab: "plan", filter: { kind: "all" }, grade: "all", timeControl: "all", showAll: false, inaccuracies: false };
+export const DEFAULT_IMPROVE_STATE: ImproveState = { tab: "plan", filter: { kind: "all" }, grade: "all", timeControl: "all", showAll: false, inaccuracies: false, filtersOpen: false };
 
 /** Parse a saved value defensively; anything unrecognised falls back to defaults. */
 export function parseImproveState(raw: string | null | undefined): ImproveState {
@@ -38,7 +40,7 @@ export function parseImproveState(raw: string | null | undefined): ImproveState 
     if (f && (f.kind === "focus" || f.kind === "type" || f.kind === "pattern") && typeof f.id === "string") filter = { kind: f.kind, id: f.id } as ShowFilter;
     if (f && f.kind === "motif" && isMotifId(f.id)) filter = { kind: "motif", id: f.id };
     const timeControl = TC_FILTERS.includes(o?.timeControl as TcFilter) ? (o!.timeControl as TcFilter) : "all";
-    return { tab, filter, grade, timeControl, showAll: o?.showAll === true, inaccuracies: o?.inaccuracies === true };
+    return { tab, filter, grade, timeControl, showAll: o?.showAll === true, inaccuracies: o?.inaccuracies === true, filtersOpen: o?.filtersOpen === true };
   } catch {
     return DEFAULT_IMPROVE_STATE;
   }
@@ -84,4 +86,9 @@ export function saveImproveState(s: ImproveState): void {
   } catch {
     /* storage unavailable */
   }
+}
+
+/** How many My mistakes filters differ from their defaults (Show, Grade, Include inaccuracies, All instead of Due now). */
+export function activeFilterCount(s: Pick<ImproveState, "filter" | "grade" | "inaccuracies" | "showAll">): number {
+  return (s.filter.kind !== "all" ? 1 : 0) + (s.grade !== "all" ? 1 : 0) + (s.inaccuracies ? 1 : 0) + (s.showAll ? 1 : 0);
 }

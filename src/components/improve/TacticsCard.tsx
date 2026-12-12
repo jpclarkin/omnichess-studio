@@ -1,9 +1,10 @@
 import { ExternalLink } from "lucide-react";
 import type { MistakeExample } from "../../services/insights";
+import { practiseLabel } from "../../services/drillFilter";
 import { tacticsCardRows, tacticsSummaryLine, type MotifId } from "../../services/tacticMotifs";
 
 /** "Tactics you miss": the motifs of your missed tactics with a Practise button and a Lichess puzzle link each. */
-export function TacticsCard({ mistakes, onPractise }: { mistakes: MistakeExample[]; onPractise: (id: MotifId) => void }) {
+export function TacticsCard({ mistakes, onPractise, dueCount }: { mistakes: MistakeExample[]; onPractise: (id: MotifId) => void; dueCount?: (id: MotifId) => number }) {
   const rows = tacticsCardRows(mistakes);
   if (!rows) return null;
   return (
@@ -22,7 +23,7 @@ export function TacticsCard({ mistakes, onPractise }: { mistakes: MistakeExample
               aria-label={`Practise ${r.label.toLowerCase()} (${r.count})`}
               className="px-2.5 py-1 bg-[#212634] text-slate-200 rounded-lg border border-[#30384c] cursor-pointer"
             >
-              Practise these ({r.count})
+              {dueCount ? practiseLabel(dueCount(r.id), r.count) : `Practise these (${r.count})`}
             </button>
             {r.url && (
               <a href={r.url} target="_blank" rel="noreferrer" className="text-emerald-400 hover:underline inline-flex items-center gap-1">

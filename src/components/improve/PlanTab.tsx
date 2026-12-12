@@ -22,6 +22,9 @@ interface Props {
   gameIdFor?: (task: PlanTask) => string | null;
   onToggle: (taskId: string) => void;
   onRebuild: () => void;
+  /** Starts or resumes the guided Today session. */
+  onStartToday?: () => void;
+  todayActive?: boolean;
   onStartDrills: (focusId: FocusId) => void;
   onOpenGame: (gameId: string, ply?: number) => void;
 }
@@ -284,7 +287,7 @@ function DayPanel({ d, plan, children }: { d: WeekDay; plan: WeeklyPlan; childre
   );
 }
 
-export function PlanTab({ plan, drillProgressFor, drillCountFor, dueCountFor, gameIdFor, onToggle, onRebuild, onStartDrills, onOpenGame }: Props) {
+export function PlanTab({ plan, drillProgressFor, drillCountFor, dueCountFor, gameIdFor, onToggle, onRebuild, onStartToday, todayActive, onStartDrills, onOpenGame }: Props) {
   const [view, setView] = useState(readPlanViewState);
   useEffect(() => { savePlanViewState(view); }, [view]);
   const chipRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -365,6 +368,7 @@ export function PlanTab({ plan, drillProgressFor, drillCountFor, dueCountFor, ga
             ))}
           </ul>
           <div className="ml-auto flex items-center gap-2">
+            {onStartToday && <button type="button" onClick={onStartToday} className={`px-2.5 py-1.5 text-xs font-semibold bg-emerald-800 hover:bg-emerald-700 text-white rounded-lg cursor-pointer whitespace-nowrap ${BTN_FOCUS}`} title="Guided session: today's due drills, then today's tasks">{todayActive ? "Resume today" : "Today"}</button>}
             {prefsButton}
             <button
               type="button"

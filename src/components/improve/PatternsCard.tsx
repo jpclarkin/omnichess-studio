@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ArrowDownRight, ArrowUpRight, Minus, Sparkles } from "lucide-react";
 import { COST_TIP, costSentence, trendLabel, trendTip, type Pattern, type PatternResult, type Reliability } from "../../services/patterns";
 import { plural } from "../../services/plural";
+import { practiseLabel } from "../../services/drillFilter";
 
 const SHOWN = 3;
 
@@ -25,7 +26,7 @@ function trendChip(p: Pattern): { label: string; cls: string; Icon: typeof Minus
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
-function PatternRow({ p, onPractise }: { p: Pattern; onPractise: (p: Pattern) => void }) {
+function PatternRow({ p, onPractise, dueCount }: { p: Pattern; onPractise: (p: Pattern) => void; dueCount?: (p: Pattern) => number }) {
   const rel = RELIABILITY[p.reliability];
   const chip = trendChip(p);
   return (
@@ -48,14 +49,14 @@ function PatternRow({ p, onPractise }: { p: Pattern; onPractise: (p: Pattern) =>
           onClick={() => onPractise(p)}
           className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold rounded-lg cursor-pointer"
         >
-          Practise these ({p.drillIds.length})
+          {dueCount ? practiseLabel(dueCount(p), p.drillIds.length) : `Practise these (${p.drillIds.length})`}
         </button>
       </div>
     </li>
   );
 }
 
-export function PatternsCard({ result, onPractise }: { result: PatternResult; onPractise: (p: Pattern) => void }) {
+export function PatternsCard({ result, onPractise, dueCount }: { result: PatternResult; onPractise: (p: Pattern) => void; dueCount?: (p: Pattern) => number }) {
   const [more, setMore] = useState(false);
   const list = more ? result.patterns : result.patterns.slice(0, SHOWN);
   return (
@@ -69,7 +70,7 @@ export function PatternsCard({ result, onPractise }: { result: PatternResult; on
         <>
           <p className="text-xs text-slate-500 mb-3">Situations where you make mistakes much more often than your own average ({pct(result.baselineRate)} of your moves).</p>
           <ul className="flex flex-col gap-2">
-            {list.map((p) => <PatternRow key={p.id} p={p} onPractise={onPractise} />)}
+            {list.map((p) => <PatternRow key={p.id} p={p} onPractise={onPractise} dueCount={dueCount} />)}
           </ul>
           {result.patterns.length > SHOWN && (
             <button onClick={() => setMore((v) => !v)} className="mt-2 text-xs text-sky-300 hover:text-sky-200 cursor-pointer">
