@@ -1,3 +1,5 @@
+import { botSubtitle } from "../services/botLabel";
+import { BOT_PROFILES } from "../data/bots";
 import React, { useState } from "react";
 import { RotateCw, Flag, Handshake, Undo2, Volume2, VolumeX, BarChart2, PlusCircle, Cpu, User } from "lucide-react";
 import type { BotProfile } from "../types/chess";
@@ -72,14 +74,9 @@ export const GameControls: React.FC<GameControlsProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <span className="font-semibold text-white text-xs">{bot ? bot.name : "Player 2"}</span>
-              {bot && (
-                <span className="text-[10px] font-mono font-medium bg-[#222736] text-sky-300 px-1.5 py-0.2 rounded border border-[#333a4d]">
-                  {bot.strengthLabel}
-                </span>
-              )}
             </div>
             <p className="text-[11px] text-slate-400">
-              {bot ? bot.level : sides.top === "w" ? "White Pieces" : "Black Pieces"}
+              {bot ? botSubtitle(bot, BOT_PROFILES.length) : sides.top === "w" ? "White Pieces" : "Black Pieces"}
             </p>
           </div>
         </div>
@@ -243,7 +240,7 @@ export const BoardClock: React.FC<BoardClockProps> = ({
   const time = color === "w" ? whiteTime : blackTime;
   const active = turn === color && isClockActive && !isGameOver;
   const name = labels ? labels[color].name : position === "top" ? (bot ? bot.name : "Player 2") : "Player";
-  const sub = labels ? labels[color].sub : position === "top" && bot ? bot.level : color === "w" ? "White" : "Black";
+  const sub = labels ? labels[color].sub : position === "top" && bot ? botSubtitle(bot, BOT_PROFILES.length) : color === "w" ? "White" : "Black";
   const text = clockText(time, untimed);
   return (
     <div className={`${hideClock && labels ? "" : "lg:hidden"} w-full max-w-[var(--board-size)] flex items-center justify-between bg-[#11131a] px-3 py-1 rounded-lg border border-[#232733] my-1`}>

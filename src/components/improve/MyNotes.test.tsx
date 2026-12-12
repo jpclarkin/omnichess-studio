@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { MoveNote } from "../../services/moveNotes";
-import { buildNoteRows, NotesListView, showNotesSection, type PendingDelete } from "./NotesListView";
+import { NotesListView } from "./NotesListView";
+import { buildNoteRows, showNotesSection, type PendingDelete } from "../../services/noteRows";
 
 const note = (id: string): MoveNote => ({ id, text: `text ${id}`, createdAt: 1, updatedAt: 2, fen: "f", san: "e4", gameId: null });
 const noop = () => {};

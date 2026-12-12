@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import type { GameRecord } from "../../services/gameStore";
 import { moveNotes, type MoveNote } from "../../services/moveNotes";
 import { UNDO_MS } from "../useNoteUndo";
-import { NotesListView, type PendingDelete } from "./NotesListView";
+import { NotesListView } from "./NotesListView";
+import type { PendingDelete } from "../../services/noteRows";
 
 /** Your notes from Game Review: click one to open the game at that move. */
 export function MyNotes({ games, onOpenGame }: { games: GameRecord[]; onOpenGame: (gameId: string, ply?: number) => void }) {
