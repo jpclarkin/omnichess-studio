@@ -216,9 +216,9 @@ export const MyGamesOpenings: React.FC<MyGamesOpeningsProps> = ({ fen, color, on
                 onClick={() => onLoadLine(l.lineSan)}
                 className="p-2 rounded bg-[#171a24] hover:bg-[#202534] border border-[#242938] cursor-pointer transition"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[11px] text-slate-300 truncate">
-                    {formatLine(l.lineSan)} <strong className="text-amber-300">{formatMove(l.lineSan, l.san)}?</strong>
+                <div className="flex items-start justify-between gap-2">
+                  <span className="font-mono text-[11px] text-slate-300 min-w-0 break-words">
+                    {formatLine(l.lineSan)} <strong className="text-amber-300 font-bold whitespace-nowrap">{formatMove(l.lineSan, l.san)}?</strong>
                   </span>
                   <span className="text-[10px] font-mono text-amber-300 shrink-0">
                     {l.mistakes}× in {l.games}
