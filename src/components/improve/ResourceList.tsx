@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { BookOpen, ChevronDown, ChevronUp, ExternalLink, Library, Newspaper, PlayCircle, Puzzle } from "lucide-react";
-import { ageLabel, RESOURCES_CHECKED_ON, resourcesFor, type ResourceKind } from "../../data/resources";
+import { ageLabel, resourceFooter, RESOURCES_CHECKED_ON, resourcesFor, type ResourceKind } from "../../data/resources";
 import type { FocusId } from "../../services/coachPlan";
 
 const KIND_ICON: Record<ResourceKind, typeof BookOpen> = { article: Newspaper, video: PlayCircle, interactive: Puzzle, book: Library };
@@ -56,8 +56,7 @@ export function ResourceList({ focusId }: { focusId: FocusId }) {
             })}
           </ul>
           <p className={`text-[11px] mt-2 ${age.stale ? "text-amber-400/90" : "text-slate-500"}`}>
-            Links were checked on {RESOURCES_CHECKED_ON}; sites change, so tell me if one is broken. {age.text}.
-            {age.hint && ` ${age.hint}`}
+            {resourceFooter(RESOURCES_CHECKED_ON)}
           </p>
         </div>
       )}

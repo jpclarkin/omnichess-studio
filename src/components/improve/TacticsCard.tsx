@@ -1,6 +1,6 @@
 import { ExternalLink } from "lucide-react";
 import type { MistakeExample } from "../../services/insights";
-import { tacticsCardRows, type MotifId } from "../../services/tacticMotifs";
+import { tacticsCardRows, tacticsSummaryLine, type MotifId } from "../../services/tacticMotifs";
 
 /** "Tactics you miss": the motifs of your missed tactics with a Practise button and a Lichess puzzle link each. */
 export function TacticsCard({ mistakes, onPractise }: { mistakes: MistakeExample[]; onPractise: (id: MotifId) => void }) {
@@ -10,7 +10,7 @@ export function TacticsCard({ mistakes, onPractise }: { mistakes: MistakeExample
     <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-4">
       <h3 className="text-white font-bold text-sm mb-1">Tactics you miss</h3>
       <p className="text-xs text-slate-500 mb-3">
-        {rows.slice(0, 4).map((r) => `${r.label} ${r.count}`).join(", ")}. Counted from the engine's better move in your missed tactics.
+        {tacticsSummaryLine(rows)}. Counted from the engine's better move in your missed tactics.
       </p>
       <ul className="space-y-2">
         {rows.map((r) => (
@@ -19,6 +19,7 @@ export function TacticsCard({ mistakes, onPractise }: { mistakes: MistakeExample
             <span className="font-mono text-slate-400">{r.count}</span>
             <button
               onClick={() => onPractise(r.id)}
+              aria-label={`Practise ${r.label.toLowerCase()} (${r.count})`}
               className="px-2.5 py-1 bg-[#212634] text-slate-200 rounded-lg border border-[#30384c] cursor-pointer"
             >
               Practise these ({r.count})

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ageLabel, RESOURCES, RESOURCES_CHECKED_ON, resourcesFor } from "./resources";
+import { ageLabel, resourceFooter, RESOURCES, RESOURCES_CHECKED_ON, resourcesFor } from "./resources";
 import type { FocusId } from "../services/coachPlan";
 
 const FOCUS_IDS: FocusId[] = ["hung_material", "missed_tactic", "mates", "opening", "endgame", "positional", "time_trouble", "conversion"];
@@ -81,5 +81,17 @@ describe("ageLabel", () => {
   it("handles bad and future dates", () => {
     expect(ageLabel("nonsense", at("2027-05-01")).stale).toBe(false);
     expect(ageLabel("2030-01-01", at("2027-05-01")).months).toBe(0);
+  });
+});
+
+describe("resourceFooter", () => {
+  const at = (d: string) => new Date(`${d}T12:00:00`);
+  it("says the check date once", () => {
+    const t = resourceFooter("2026-12-11", at("2026-12-20"));
+    expect(t).toBe("Links checked on 2026-12-11 (this month); sites change, so tell me if one is broken.");
+    expect(t.match(/checked/g)).toHaveLength(1);
+  });
+  it("adds the stale hint for old links", () => {
+    expect(resourceFooter("2026-12-11", at("2027-05-01"))).toContain("older than 3 months");
   });
 });

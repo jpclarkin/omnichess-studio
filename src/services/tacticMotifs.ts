@@ -71,7 +71,7 @@ export const MOTIF_PLURALS: Record<MotifId, string> = {
   other: "Other tactics",
 };
 
-/** Lichess puzzle theme (lichess.org/training/<theme>) per motif, only themes the app already links. */
+/** Lichess puzzle theme (lichess.org/training/<theme>) per motif, themes the app uses plus the link-only ones. */
 export const MOTIF_LICHESS_THEME: Partial<Record<MotifId, string>> = {
   smotheredMate: "smotheredMate",
   backRankMate: "backRankMate",
@@ -85,8 +85,15 @@ export const MOTIF_LICHESS_THEME: Partial<Record<MotifId, string>> = {
   trappedPiece: "trappedPiece",
   mate: "mate",
   hangingPiece: "hangingPiece",
-  promotion: "advancedPawn",
+  removeDefender: "capturingDefender",
+  promotion: "promotion",
 };
+
+/**
+ * Lichess themes that are only linked for "More puzzles", not bank/fetch themes. They are deliberately not in
+ * THEME_INFO: that list is the puzzle bank's theme set (see puzzles.test.ts) and feeds the theme picker.
+ */
+export const LINK_ONLY_LICHESS_THEMES: readonly string[] = ["capturingDefender", "promotion"];
 
 export function motifPuzzleUrl(id: MotifId): string | null {
   const theme = MOTIF_LICHESS_THEME[id];
@@ -481,4 +488,9 @@ export function tacticsCardRows(list: readonly { motif?: MotifId }[]): TacticRow
   const rows = countMotifs(list).filter((r) => r.id !== "other");
   if (rows.reduce((n, r) => n + r.count, 0) < MIN_TAGGED_FOR_CARD) return null;
   return rows.map((r) => ({ ...r, label: MOTIF_PLURALS[r.id], url: motifPuzzleUrl(r.id) }));
+}
+
+/** The Tactics card summary line: every row it shows, so the count and the list always agree with the rows. */
+export function tacticsSummaryLine(rows: readonly { label: string; count: number }[]): string {
+  return rows.map((r) => `${r.label} ${r.count}`).join(", ");
 }
