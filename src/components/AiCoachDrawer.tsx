@@ -35,6 +35,8 @@ interface AiCoachDrawerProps {
   getBoard: () => CoachContext | null;
   /** Per-question extras (review move info, weaknesses). */
   getExtras: () => CoachExtras;
+  /** Awaited before a question is sent (e.g. so the player profile is ready); should resolve within a few seconds. */
+  prepare?: () => Promise<void>;
   /** A live game is in progress: the coach could name engine moves, so it stays closed (same rule as engine help). */
   locked?: boolean;
   /**
@@ -63,6 +65,7 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
   onClose,
   getBoard,
   getExtras,
+  prepare,
   locked: gameLocked = false,
   placement = "drawer",
   slot = null,
@@ -172,7 +175,10 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
     try {
       // Only this context's earlier turns are history; other tabs' answers are not about this board.
       const history = messages.filter((m) => !m.threadKey || m.threadKey === threadKey);
-      const response = await aiCoachService.askCoach(text, history, asked, asked ? getExtras() : {});
+      // Everything the coach knows about the student (profile, rating, Plan priorities, progress) goes with every
+      // question, board or not; the board-specific parts of the extras are already empty when there is no board.
+      if (prepare) await prepare().catch(() => undefined);
+      const response = await aiCoachService.askCoach(text, history, asked, getExtras());
       // The board may have changed while the engine was thinking; the answer is for the position it was asked about.
       const now = getBoard();
       const changed = (now?.fen ?? null) !== (asked?.fen ?? null);

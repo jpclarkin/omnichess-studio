@@ -9,7 +9,7 @@ import { GameControls, BoardClock } from "./components/GameControls";
 import { AnalysisPanel } from "./components/AnalysisPanel";
 // Secondary views load on demand to keep the initial bundle small.
 const PuzzlesView = lazy(() => import("./components/PuzzlesView").then((m) => ({ default: m.PuzzlesView })));
-const EngineMatchView = lazy(() => import("./components/EngineMatchView").then((m) => ({ default: m.EngineMatchView })));
+const EngineTrainerView = lazy(() => import("./components/EngineTrainerView").then((m) => ({ default: m.EngineTrainerView })));
 const OpeningExplorer = lazy(() => import("./components/OpeningExplorer").then((m) => ({ default: m.OpeningExplorer })));
 const ImproveView = lazy(() => import("./components/improve/ImproveView").then((m) => ({ default: m.ImproveView })));
 import { AiCoachDrawer } from "./components/AiCoachDrawer";
@@ -29,7 +29,7 @@ import { playModeSwitch, playModeSwitchMessage, shouldStartFreshPassPlay,
   shouldStartFreshEnginePlay, newGameInitialMode, engineGameHeldOnPassPlay } from "./engine/playModeSwitch";
 import { LeaveGameDialog } from "./components/LeaveGameDialog";
 import { gameStore, onGamesChanged, type GameRecord } from "./services/gameStore";
-import { formatPlayerProfile, getCachedPlayerProfile, invalidatePlayerProfile, ratingForTimeClass, refreshPlayerProfile } from "./services/playerProfile";
+import { ensurePlayerProfile, formatPlayerProfile, getCachedPlayerProfile, invalidatePlayerProfile, ratingForTimeClass, refreshPlayerProfile } from "./services/playerProfile";
 import { loadRepertoire, subscribeRepertoire } from "./services/repertoire";
 import { cloudSync } from "./services/cloudSync";
 import { getRatingOffsets, offsetKey, type RatingOffset } from "./services/ratingOffset";
@@ -41,6 +41,7 @@ import { openingLineForView } from "./services/openingLabel";
 import { useEcoTableReady } from "./data/useEcoTableReady";
 import { coachBoards, selectCoachContext, snapshotOf } from "./services/coachContext";
 import { engineMatchRounds } from "./services/engineMatchCoach";
+import { evalGuessRounds } from "./services/evalGuessCoach";
 import { summarizeGameForCoach } from "./services/coachGameSummary";
 import { confirmLog } from "./services/confirmSearch";
 import { setLiveGameInProgress } from "./services/confirmWorker";
@@ -916,7 +917,7 @@ export function App() {
             ) : mode === "puzzles" ? (
               <PuzzlesView theme={theme} />
             ) : mode === "engine-match" ? (
-              <EngineMatchView theme={theme} />
+              <EngineTrainerView theme={theme} />
             ) : (
               <OpeningExplorer theme={theme} onOpenAccounts={() => {
                 accountsRequest.request();
@@ -947,7 +948,7 @@ export function App() {
           </div>
         ) : (
           /* Play / Analysis View */
-          <div className={`grid grid-cols-1 gap-6 items-start ${mode === "analysis" ? "lg:grid-cols-[max-content_minmax(0,1fr)]" : "lg:grid-cols-12"}`}>
+          <div className={`grid grid-cols-1 gap-6 items-start ${mode === "analysis" ? "lg:grid-cols-[max-content_minmax(0,1fr)] lg:[--board-size:min(720px,max(360px,calc(100dvh_-_220px)),calc(var(--page-w)_*_0.55))]" : "lg:grid-cols-12"}`}>
             {/* Left: Board & Evaluation Bar. In Review the board column hugs the board (the panel takes the rest), so a height-limited board leaves no gap. */}
             <div className={`${mode === "analysis" ? "" : "lg:col-span-7 "}flex flex-col items-center`}>
               {/* Active Opening Banner: fixed-height slot, always rendered so the board never shifts
@@ -1211,6 +1212,7 @@ export function App() {
       <AiCoachDrawer
         isOpen={coachOpen}
         locked={helpLocked}
+        prepare={() => ensurePlayerProfile(() => gameStore.all(), () => ({ repertoire: loadRepertoire(), planFocus: planFocusLines(), weeklyGoal: currentPlanGoal() }))}
         onClose={closeCoach}
         placement={coachInTab ? "tab" : "drawer"}
         slot={coachInTab ? coachSlot : null}
@@ -1284,6 +1286,7 @@ export function App() {
             weaknesses: planFocusLines(),
             // Published by the Engine match tab only after the guess is in.
             engineMatch: mode === "engine-match" ? engineMatchRounds.current() ?? undefined : undefined,
+            evalGuess: mode === "engine-match" ? evalGuessRounds.current() ?? undefined : undefined,
           };
         }}
       />

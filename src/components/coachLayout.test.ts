@@ -22,6 +22,8 @@ describe("layout classes", () => {
     expect(COACH_PANEL_POSITION).toContain("lg:top-[var(--app-header-h");
     expect(COACH_PANEL_POSITION).not.toContain("lg:top-0");
     expect(COACH_PANEL_POSITION).toContain("lg:w-[24rem]");
-    expect(COACH_ROOT_RESERVE).toBe("min-[1400px]:pr-[24rem]");
+    expect(COACH_ROOT_RESERVE).toContain("min-[1400px]:pr-[24rem]");
+    // The Review board sizes itself from the width the page has left, so the reserve also narrows --page-w.
+    expect(COACH_ROOT_RESERVE).toContain("[--page-w:calc(100vw_-_24rem)]");
   });
 });

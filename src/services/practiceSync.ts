@@ -18,7 +18,7 @@ export const PULL_OVERLAP_MS = 60_000;
 const CURSOR_PREFIX = "omnichess_practice_pulled_v1_";
 
 /** Kinds added after the first cloud schema. Their upload may be refused by an older table; see syncPractice. */
-const OPTIONAL_KINDS: ReadonlySet<string> = new Set(["engine_match"]);
+const OPTIONAL_KINDS: ReadonlySet<string> = new Set(["engine_match", "eval_guess"]);
 
 /** A `practice_events` row as the app sends and receives it (user_id is added on upload). */
 export interface CloudEventRow {
@@ -107,15 +107,18 @@ export async function syncPractice(cloud: PracticeCloud, log: PracticeLog, curso
   // Newer kinds go up last and on their own: a project whose `practice_events` check constraint
   // predates them (migration not applied yet) rejects them. That must never break sync, so the
   // events stay local and unsent, and the next sync tries again.
-  for (const batch of chunk(unsent.filter((e) => OPTIONAL_KINDS.has(e.kind)), UPLOAD_BATCH)) {
-    try {
-      await cloud.upload(batch.map(toCloudEventRow));
-    } catch (e) {
-      console.warn("[practice] cloud rejected newer event kinds; keeping them local", e);
-      break;
+  // Each newer kind is tried on its own, so a table that knows `engine_match` but not `eval_guess` still takes the former.
+  for (const kind of OPTIONAL_KINDS) {
+    for (const batch of chunk(unsent.filter((e) => e.kind === kind), UPLOAD_BATCH)) {
+      try {
+        await cloud.upload(batch.map(toCloudEventRow));
+      } catch (e) {
+        console.warn(`[practice] cloud rejected newer event kind ${kind}; keeping it local`, e);
+        break;
+      }
+      await log.markSent(batch.map((e) => e.id));
+      result.uploaded += batch.length;
     }
-    await log.markSent(batch.map((e) => e.id));
-    result.uploaded += batch.length;
   }
 
   let since = pullStartIso(cursor.get());

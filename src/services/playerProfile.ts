@@ -368,3 +368,13 @@ export function refreshPlayerProfile(load: () => Promise<GameRecord[]>, opts: ()
   })();
   return inflight;
 }
+
+/**
+ * Make sure a profile exists (or is being built) before a question goes out, waiting at most `timeoutMs`.
+ * The first question right after the coach opens used to race the background build and went out without it.
+ */
+export async function ensurePlayerProfile(load: () => Promise<GameRecord[]>, opts: () => ProfileOptions, timeoutMs = 5000): Promise<void> {
+  const run = refreshPlayerProfile(load, opts);
+  if (cached && !inflight) return run;
+  await Promise.race([run, new Promise<void>((resolve) => setTimeout(resolve, timeoutMs))]);
+}

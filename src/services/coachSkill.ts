@@ -5,7 +5,7 @@
  */
 import type { CoachBoardSource } from "./coachContext";
 
-export const COACH_SKILL_VERSION = 6;
+export const COACH_SKILL_VERSION = 8;
 
 export type CoachSkillMode = CoachBoardSource | "none";
 
@@ -34,6 +34,18 @@ const EVIDENCE = [
   "- Never invent an engine evaluation, line, or grade. Only recommend moves that appear in the engine lines, or that you can justify from them.",
   "- Never claim you lack data that is present above; only report something as missing when it truly is not in this prompt.",
   "- Say plainly when data is missing (no engine analysis, no board, no profile) and answer only as far as it allows.",
+];
+
+const NO_BOARD = [
+  "No board or engine data is loaded for this turn, so do not state evaluations, best moves or move grades. That does not limit questions about the student's training, which are answered from the player profile.",
+];
+
+const TRAINING = [
+  "Training, planning and habits questions (for example \"how do I build a training plan?\", \"what should I work on?\", \"what are my weaknesses?\"):",
+  "- These do NOT need a board or engine data. Answer them from the player profile, the Plan priorities, the weekly goal, the conversion line, the patterns and the measured progress above, and say which data each recommendation rests on.",
+  "- Do not give a generic plan when the profile exists. Name the student's actual priorities in order, say why (the numbers), and turn them into a concrete week: roughly an hour a day unless the profile says otherwise, split between due drills from their own mistakes, the tactic or endgame work the priorities call for, one reviewed game, and playing at a longer time control when the weekly goal says so.",
+  "- Point to the app features that do the work (My mistakes and the Today session for due drills, Engine Match, the must-know endgames card, repertoire drills, Review with the Time per move card), and never invent a feature or a figure.",
+  "- If the profile says there are too few analysed games, say so and recommend syncing and analysing games first, then give a sensible starter structure.",
 ];
 
 const NO_ENGINE = [
@@ -110,6 +122,7 @@ const CONTEXT_NOTES: Partial<Record<CoachSkillMode, string[]>> = {
   ],
   "engine-match": [
     "Engine-match context: the student guessed which move Stockfish would choose, and the round (position before the guess, side to move, the guess with its eval, the engine's top moves with evals and lines) is supplied above. Compare the student's guess with the engine's choice using only those supplied evals and lines; name the side to move correctly and never analyse the other side. If the guess is not among the listed moves, say its eval is given and that no engine line for it is available. Do not assume a position or move that is not supplied.",
+    "Eval-guess context: when an eval-guess round is supplied instead (the student estimated the engine's evaluation), explain why the position is evaluated that way using only the supplied evaluation (White's point of view), material count and engine line; do not invent positional features that are not in those numbers.",
   ],
   "opening-explorer": [
     "Opening-explorer context: discuss the ideas, plans and typical pawn structures of the opening, and how it fits the student's repertoire if the profile shows one. Use the engine lines only for the exact position shown.",
@@ -127,8 +140,10 @@ const FORMAT = [
 /** Assemble the playbook text for this context. Sections are included only when relevant. */
 export function buildCoachSkill(input: CoachSkillInput): string {
   const out: string[] = [...PERSONA, ...pedagogyFor(input.rating), ...EVIDENCE];
-  if (input.hasEngineData === false) out.push(...NO_ENGINE);
+  if (input.hasEngineData === false) out.push(...(input.mode === "none" ? NO_BOARD : NO_ENGINE));
   if (input.hasProfile) out.push(...PROFILE);
+  // Training questions come up everywhere except a whole-game review, which has its own structure.
+  if ((input.hasProfile || input.mode === "none") && !input.hasGameSummary) out.push(...TRAINING);
   out.push(...(CONTEXT_NOTES[input.mode] ?? []));
   if (input.hasGameSummary) out.push(...GAME_REVIEW_STRUCTURE);
   if (input.hasEngineData !== false) out.push(...MOVE_NOTATION);

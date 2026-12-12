@@ -61,6 +61,17 @@ describe("event shaping", () => {
     const bad = shapePayload("engine_match", { ...ok, seqIndex: "x" as never, side: "z" as never })!;
     expect("seqIndex" in bad || "side" in bad).toBe(false);
   });
+  it("shapes eval_guess events: clamps and optional fields", () => {
+    const ok = { mode: "precise" as const, band: 2, guessedBand: 1, guessPawns: 1.5, truthPawns: 1.84, result: "hit" as const, streak: 3, source: "game" as const, phase: "middlegame" as const, ms: 5000 };
+    expect(shapePayload("eval_guess", ok)).toEqual(ok);
+    expect(shapePayload("eval_guess", { ...ok, band: 9, guessPawns: 99, truthPawns: -50, ms: 1e12, streak: -1 })).toMatchObject({ band: 3, guessPawns: 8, truthPawns: -10, ms: 3_600_000, streak: 0 });
+    const quick = shapePayload("eval_guess", { mode: "quick", truthPawns: 0.2, result: "correct", streak: 1, source: "opening", phase: "opening", ms: 10 });
+    expect(quick).toEqual({ mode: "quick", truthPawns: 0.2, result: "correct", streak: 1, source: "opening", phase: "opening", ms: 10 });
+    expect(shapePayload("eval_guess", { ...ok, result: "x" as never })).toBeNull();
+    expect(shapePayload("eval_guess", { ...ok, source: "x" as never })).toBeNull();
+    expect(shapePayload("eval_guess", { ...ok, truthPawns: Number.NaN })).toBeNull();
+    expect(parseEvent({ id: "1", kind: "eval_guess", at: 9, payload: ok })).toMatchObject({ kind: "eval_guess" });
+  });
   it("parseEvent validates unknown input", () => {
     expect(parseEvent(null)).toBeNull();
     expect(parseEvent({ id: "1", kind: "nope", at: 1, payload: {} })).toBeNull();
