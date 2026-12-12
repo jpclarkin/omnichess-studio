@@ -64,6 +64,8 @@ export interface PlayerProfile {
   trend: { timeClass: TimeClass; gap: number; window: number; summary: string } | null;
   repertoire: { w: RepertoireNote | null; b: RepertoireNote | null; imported: boolean };
   planFocus: string[];
+  /** Winning positions (reached +3 or better) and how many were converted; null when none or unreliable. */
+  conversion: { winningGames: number; converted: number } | null;
   /** Games analysed in the stats window (what every pattern below is based on). */
   windowGames: number;
   /** Per-time-control stats, only for time controls with MIN_TC_GAMES+ analysed games, and only when at least two qualify. */
@@ -208,6 +210,7 @@ export function buildPlayerProfile(games: GameRecord[], opts: ProfileOptions = {
     trend: t && t.gap != null ? { timeClass: t.timeClass, gap: t.gap, window: t.window, summary: t.summary } : null,
     repertoire: { w: wNote, b: bNote, imported: !!(wNote || bNote) },
     planFocus: (opts.planFocus ?? []).slice(0, 3),
+    conversion: reliable && ins.conversion.winningGames > 0 ? { winningGames: ins.conversion.winningGames, converted: ins.conversion.converted } : null,
     windowGames: ins.windowGames,
     byTimeControl: byTimeControl.length >= 2 ? byTimeControl : [],
     timeControlNote,
@@ -285,7 +288,8 @@ export function formatPlayerProfile(p: PlayerProfile): string {
     L.push(s);
   }
 
-  if (p.planFocus.length) L.push("Current plan focus: " + p.planFocus.join("; ") + ".");
+  if (p.conversion) L.push(`Converted ${p.conversion.converted} of ${p.conversion.winningGames} winning positions (reached +3 or better).`);
+  if (p.planFocus.length) L.push("Current weekly plan priorities (1 = most important): " + p.planFocus.map((f, i) => `${i + 1}. ${f}`).join("; ") + ".");
   return L.join("\n");
 }
 

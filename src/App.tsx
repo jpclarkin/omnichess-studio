@@ -26,12 +26,12 @@ import { playModeSwitch, playModeSwitchMessage, shouldStartFreshPassPlay,
   shouldStartFreshEnginePlay, newGameInitialMode, engineGameHeldOnPassPlay } from "./engine/playModeSwitch";
 import { LeaveGameDialog } from "./components/LeaveGameDialog";
 import { gameStore, onGamesChanged, type GameRecord } from "./services/gameStore";
-import { getCachedPlayerProfile, invalidatePlayerProfile, ratingForTimeClass, refreshPlayerProfile } from "./services/playerProfile";
+import { formatPlayerProfile, getCachedPlayerProfile, invalidatePlayerProfile, ratingForTimeClass, refreshPlayerProfile } from "./services/playerProfile";
 import { loadRepertoire, subscribeRepertoire } from "./services/repertoire";
 import { cloudSync } from "./services/cloudSync";
 import { getRatingOffsets, offsetKey, type RatingOffset } from "./services/ratingOffset";
 import { syncService } from "./services/syncService";
-import { loadPlan } from "./services/coachPlan";
+import { planFocusLines } from "./services/coachPlan";
 import { canTakeBack, cloneWithHistory, takeBack, takebackPlies } from "./engine/takeback";
 import { detectOpening } from "./data/openings";
 import { openingLineForView } from "./services/openingLabel";
@@ -106,13 +106,14 @@ export function App() {
   const [analysisReport, setAnalysisReport] = useState<GameAnalysisReport | null>(null);
   /** Time control of the game under review (known for synced games), for the performance estimate. */
   const [reviewTimeClass, setReviewTimeClass] = useState<string | null>(null);
+  const [reviewInitialSeconds, setReviewInitialSeconds] = useState<number | null>(null);
   const [reviewOffset, setReviewOffset] = useState<(RatingOffset & { platform: string }) | null>(null);
   const [analysisPly, setAnalysisPly] = useState<number>(0);
   /**
    * What the board shows while in Game Review. Review stepping and engine-line previews write
    * here, never to `game`/`lastMove`, which stay the live Play position. Null = show `game`.
    */
-  const [reviewView, setReviewView] = useState<{ game: Chess; lastMove: { from: string; to: string } | null; openingLine?: string } | null>(null);
+  const [reviewView, setReviewView] = useState<{ game: Chess; lastMove: { from: string; to: string } | null; openingLine?: string; preview?: boolean } | null>(null);
   const inReview = mode === "analysis";
   /**
    * Mode of the live game (New Game, or the default game at app start). `mode` becomes
@@ -175,7 +176,7 @@ export function App() {
   // Player profile for the AI coach: built from past games only, refreshed in the background when the
   // archive or repertoire changes (and once when the coach is first opened). getExtras reads the cache.
   useEffect(() => {
-    const refresh = () => void refreshPlayerProfile(() => gameStore.all(), () => ({ repertoire: loadRepertoire() }));
+    const refresh = () => void refreshPlayerProfile(() => gameStore.all(), () => ({ repertoire: loadRepertoire(), planFocus: planFocusLines() }));
     const stale = () => {
       invalidatePlayerProfile();
       if (isAiCoachOpen) refresh();
@@ -500,6 +501,7 @@ export function App() {
     setStoredResult(storedResultLine(rec));
     setLiveMode(null);
     setReviewTimeClass(rec.timeClass);
+    setReviewInitialSeconds(rec.initialSeconds ?? null);
     setReviewOffset(null);
     void getRatingOffsets().then((m) => {
       const o = m.get(offsetKey(rec.platform, rec.timeClass));
@@ -590,7 +592,7 @@ export function App() {
         const m = previewG.move(san);
         if (m) lastM = m;
       }
-      setReviewView({ game: previewG, lastMove: lastM ? { from: lastM.from, to: lastM.to } : null, openingLine: reviewView?.openingLine ?? viewLine });
+      setReviewView({ game: previewG, lastMove: lastM ? { from: lastM.from, to: lastM.to } : null, openingLine: reviewView?.openingLine ?? viewLine, preview: true });
     } catch (e) {
       console.warn("Could not preview engine move:", e);
     }
@@ -1067,6 +1069,7 @@ export function App() {
           selectCoachContext(mode, {
             live: snapshotOf(game),
             review: snapshotOf(viewGame),
+            reviewPreview: inReview && !!reviewView?.preview,
             isFlipped,
             gameOver: !!gameOverReason,
             published: coachBoards.snapshot(),
@@ -1092,6 +1095,7 @@ export function App() {
             mode === "analysis" && analysisReport && !helpLocked
               ? summarizeGameForCoach({
                   report: analysisReport,
+                  initialSeconds: storedGameId ? reviewInitialSeconds : null,
                   studentColor,
                   opponent,
                   resultText: storedGameId ? storedResult : gameOverReason,
@@ -1102,16 +1106,18 @@ export function App() {
                 })
               : undefined;
           const cachedProfile = getCachedPlayerProfile();
+          // The cached text may predate the latest Plan; restate its priorities from the current one.
+          const profileText = cachedProfile ? formatPlayerProfile({ ...cachedProfile.profile, planFocus: planFocusLines() }) : "";
           return {
             studentColor,
-            playerProfile: cachedProfile?.text || undefined,
+            playerProfile: profileText || undefined,
             playerRating: ratingForTimeClass(cachedProfile?.profile ?? null, storedGameId ? reviewTimeClass : null),
             gameSummary,
             moveNumber: m ? m.moveNumber : undefined,
             reviewSan: showing ? m.san : undefined,
             playedMove: open ? { san: m.san, grade: displayGrade(m), eval: m.evalAfter, explanation: m.explanation, color: m.color } : undefined,
             engineMove: open ? { san: m.bestMoveSan, eval: m.evalBefore } : undefined,
-            weaknesses: loadPlan()?.focus.map((f) => `${f.title} — ${f.evidence}`) ?? [],
+            weaknesses: planFocusLines(),
           };
         }}
       />

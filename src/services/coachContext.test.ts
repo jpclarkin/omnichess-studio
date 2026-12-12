@@ -126,3 +126,22 @@ describe("coachThreadKey with a thread id", () => {
     expect(coachThreadKey({ ...base, label: "A" })).not.toBe(coachThreadKey({ ...base, label: "B" }));
   });
 });
+
+describe("engine-line preview label", () => {
+  const FEN34 = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 34";
+  it("labels a previewed engine line instead of a game position", () => {
+    const ctx = selectCoachContext("analysis", inputs({ review: { fen: FEN34, movesSan: [] }, reviewPreview: true }));
+    expect(ctx?.preview).toBe(true);
+    expect(describeCoachContext(ctx)).toBe("Previewing engine line (move 34) (Black to move)");
+  });
+  it("keeps the normal label when not previewing", () => {
+    const ctx = selectCoachContext("analysis", inputs({ review: { fen: FEN34, movesSan: [] } }));
+    expect(ctx?.preview).toBeUndefined();
+    expect(describeCoachContext(ctx)).toBe("Game Review: position at move 34 (Black to move)");
+  });
+  it("tells the model the preview is hypothetical", async () => {
+    const { aiCoachService } = await import("./aiCoachService");
+    const ctx = selectCoachContext("analysis", inputs({ review: { fen: FEN34, movesSan: [] }, reviewPreview: true }));
+    expect(aiCoachService.generateSystemPrompt({ board: ctx, engine: { status: "no-board" } })).toContain("PREVIEW of an engine line");
+  });
+});

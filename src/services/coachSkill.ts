@@ -5,7 +5,7 @@
  */
 import type { CoachBoardSource } from "./coachContext";
 
-export const COACH_SKILL_VERSION = 3;
+export const COACH_SKILL_VERSION = 4;
 
 export type CoachSkillMode = CoachBoardSource | "none";
 
@@ -62,6 +62,8 @@ const PROFILE = [
   "- Distinguish what happened in THIS game from what is a habit. One slip is not a pattern.",
   "- When the profile has per-time-control lines (Bullet:, Blitz:, ...), cite those figures for time-control questions. Never generalise across time controls when their numbers differ (for example, say time trouble is worst in the control with the highest share, quoting each); the overall line is only an average.",
   "- Habits/weaknesses questions: cover, in order of importance, mistake types, phases, time trouble, openings (with scores per colour) and conversion, and mention the student's rating(s). Quote the sample size for each claim (\"based on N analysed games\", \"Najdorf 5g 40%\"). If the profile warns of a small sample, say so in one line and keep the claims tentative. Skip a topic only when the profile has nothing on it.",
+  "- When citing a mistake type, quote that type's own figures (its count or per-game rate) and never use one mistake type, or one time control, as evidence for another. Only say a habit \"shows up across time controls\" when the same mistake type is the top one in more than one control's line.",
+  "- When recommending practice, use the student's current weekly Plan priorities (\"Current weekly plan priorities\" in the profile, or Known Student Deficits) and the conversion line (\"Converted N of M winning positions\"). Never say the Plan or a conversion figure is missing when it is listed.",
   "- The profile covers past games only. Never use it to describe the current game's engine evaluation.",
 ];
 
@@ -69,6 +71,9 @@ const MOVE_NOTATION = [
   "Move numbers and evals in the graded table:",
   "- Keep the move numbers exactly as listed when quoting a played move or the engine's preferred move (for example \"6... Bg7\", engine preferred \"6... h6\"); do not renumber or borrow a number from another move.",
   "- \"eval after\" is the evaluation after the played move; \"would have kept\" is the evaluation the engine's preferred move keeps from the same position. They are alternatives, not a before-and-after change; never write \"from +0.2 to +1.5\" for them.",
+  "- Attribute every move by its marker: moves marked * are the student's (\"you\"), unmarked moves are the opponent's. Never attribute a * move to the opponent or an unmarked move to the student. When the student's side is unknown, name moves by colour only.",
+  "- The summary states whether clock times were saved. Use only what it says about clocks; if it says they were not saved, say so rather than guessing.",
+  "- If the board is described as a preview of an engine line, call it a hypothetical line, not the game.",
   "- When the engine's preferred move uses a different piece than the played move, just say so; do not claim the data is inconsistent or ask the student to check the move list.",
 ];
 

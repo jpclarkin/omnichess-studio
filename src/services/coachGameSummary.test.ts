@@ -30,12 +30,13 @@ describe("summarizeGameForCoach", () => {
   });
   it("lists the student's errors with ... for Black and the opponent's separately", () => {
     const t = summarizeGameForCoach({ report: report(moves), studentColor: "b" });
-    expect(t).toContain("- 2... Nc6 (mistake, -12% win chance; engine preferred 2... Nf6)");
-    expect(t).toContain("Opponent's biggest errors:\n- opponent 2. Qh5");
+    expect(t).toContain("- You (Black): 2... Nc6 (mistake, -12% win chance; engine preferred 2... Nf6)");
+    expect(t).toContain("- Opponent (White): 2. Qh5");
+    expect(t).toContain("- You (Black): 2... Nc6");
     expect(t).not.toMatch(/- 2\. Qh5/);
   });
   it("lists white errors with a number and period", () => {
-    expect(summarizeGameForCoach({ report: report(moves), studentColor: "w" })).toContain("- 2. Qh5 (blunder, -30% win chance; engine preferred 2. Nf3)");
+    expect(summarizeGameForCoach({ report: report(moves), studentColor: "w" })).toContain("- You (White): 2. Qh5 (blunder, -30% win chance; engine preferred 2. Nf3)");
   });
   it("caps key moments at 8 keeping the costliest, in game order", () => {
     const many = Array.from({ length: 12 }, (_, i) => mv(i * 2 + 1, `M${i}`, "mistake", 0.05 + i * 0.01));
@@ -172,5 +173,38 @@ describe("move-by-move evaluation table", () => {
     const t = summarizeGameForCoach({ report: report(ms), studentColor: "w" });
     console.log("40-move summary chars:", t.length, "approx tokens:", Math.round(t.length / 3.5));
     expect(t.length).toBeLessThan(8000);
+  });
+});
+
+describe("attribution and clocks", () => {
+  const ms = [mv(1, "d4", "best", 0), mv(2, "d5", "good", 0), mv(3, "c4", "good", 0), mv(4, "e6", "good", 0)];
+  it("states explicitly which marker is the student's and which side that is", () => {
+    const t = summarizeGameForCoach({ report: report(ms), studentColor: "b" });
+    expect(t).toContain("Moves marked * are YOURS (the student plays Black); unmarked moves are the opponent's (White)");
+    expect(t).toContain("Never attribute a * move to the opponent");
+    expect(t).toContain("1... d5 * (");
+    expect(t).not.toMatch(/1\. d4 \*/);
+  });
+  it("says no move is marked when the side is unknown", () => {
+    const t = summarizeGameForCoach({ report: report(ms) });
+    expect(t).toContain("student's side is unknown");
+    expect(t).not.toContain("YOURS");
+  });
+  it("says clock times were not saved when no move has a clock", () => {
+    expect(summarizeGameForCoach({ report: report(ms), studentColor: "w" })).toContain("Clock times were not saved for this game");
+  });
+  it("reports the lowest clock and mistakes made in time trouble", () => {
+    const timed = [
+      { ...mv(1, "e4", "good", 0), clock: 290 },
+      { ...mv(2, "e5", "good", 0), clock: 280 },
+      { ...mv(3, "Qh5", "blunder", 0.3), clock: 20 },
+      { ...mv(4, "Nc6", "good", 0), clock: 270 },
+      { ...mv(5, "Bc4", "mistake", 0.1), clock: 200 },
+    ];
+    const t = summarizeGameForCoach({ report: report(timed), studentColor: "w", initialSeconds: 300 });
+    expect(t).toContain("Clock times are available for 3 of your moves: you had 0:20 left at your lowest, after 2. Qh5");
+    expect(t).toContain("1 of your 2 mistakes/blunders/missed wins came in time trouble");
+    expect(t).toContain("2. Qh5 at 0:20");
+    expect(t).not.toContain("not saved");
   });
 });

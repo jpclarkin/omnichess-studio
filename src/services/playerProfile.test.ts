@@ -177,4 +177,17 @@ describe("profile sample-size and per-time-control lines", () => {
   it("stays compact (about 250-350 tokens or fewer)", () => {
     expect(formatPlayerProfile(buildPlayerProfile(mixed())).length / 4).toBeLessThan(350);
   });
+
+  it("includes plan priorities and the conversion line, within the size cap", () => {
+    const games = mixed().map((g) => ({ ...g, analysis: { ...g.analysis!, moves: g.analysis!.moves.map((m, i) => (i === 0 ? { ...m, evalAfter: 500 } : m)) } })) as GameRecord[];
+    const plan = ["Stop leaving pieces hanging — 45% of your mistakes (30 of 66)", "Managing the clock — 50% of mistakes in time trouble", "Plans and piece placement — 39 drills"];
+    const p = buildPlayerProfile(games, { planFocus: plan });
+    const t = formatPlayerProfile(p);
+    expect(t).toMatch(/Converted \d+ of \d+ winning positions \(reached \+3 or better\)\./);
+    expect(t).toContain("Current weekly plan priorities (1 = most important): 1. Stop leaving pieces hanging");
+    expect(t).toContain("3. Plans and piece placement");
+    expect(t.length / 4).toBeLessThan(350);
+    // every per-control line names its own top mistake with a count
+    expect(t).toMatch(/Bullet: .*top mistake [^,]+ \(\d+\)/);
+  });
 });

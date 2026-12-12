@@ -280,7 +280,7 @@ class AiCoachService {
     }
 
     if (context.weaknesses && context.weaknesses.length > 0) {
-      parts.push(`Known Student Deficits: ${context.weaknesses.join("; ")}`);
+      parts.push(`Known Student Deficits (the student's current weekly Plan priorities, 1 = most important, with evidence; use them when recommending practice): ${context.weaknesses.map((w, i) => `${i + 1}. ${w}`).join("; ")}`);
     }
 
     if (context.studentColor) {
@@ -300,6 +300,7 @@ class AiCoachService {
         b.movesSan.length ? `Moves so far (SAN): ${formatMoveList(b.movesSan)}` : "No moves from the standard starting position are known for this board."
       );
       if (b.openingName) parts.push(`Opening for this position: ${b.openingName}.`);
+      if (b.preview) parts.push("This board is a PREVIEW of an engine line the student is exploring: a hypothetical continuation, NOT moves from the game. Do not describe it as the game position or say the game reached it.");
       const e = context.engine;
       if (e.status === "ok") {
         parts.push(
