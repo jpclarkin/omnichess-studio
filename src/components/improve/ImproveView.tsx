@@ -21,10 +21,12 @@ import { computeInsightsByTimeControl, filterByTimeControl, resolveTimeControl, 
 import { countMotifs, MOTIF_LABELS, type MotifId } from "../../services/tacticMotifs";
 import { captionCount, filterDrills, focusCount, motifCounts, formatNextReview, gradeCounts, isDue, nextReviewAt, nextVisibleDrillId, typeCounts, visibleDrills, GRADE_FILTER_LABELS, type DueSpec, type GradeFilter } from "../../services/drillFilter";
 import { readImproveState, resolveShowFilter, saveImproveState, type ImproveTab, type ShowFilter } from "../../services/improveState";
+import { goalProgress, goalProgressText, playLink, suggestGoal, weekBounds } from "../../services/timeControlGoal";
+import { syncService } from "../../services/syncService";
 import { minePatterns, type Pattern } from "../../services/patterns";
 import { MISTAKE_LABELS, type MistakeType } from "../../services/insights";
 import {
-  buildWeeklyPlan, currentDrill, drillsFor, loadDrillProgress, loadPlan, refreshEvidence, resolveLegacyPlan, withTaskPlies, orderDrills, savePlan, solvedThisWeek, weekKey,
+  buildWeeklyPlan, currentDrill, taskGoal, drillsFor, loadDrillProgress, loadPlan, refreshEvidence, resolveLegacyPlan, withTaskPlies, orderDrills, savePlan, solvedThisWeek, weekKey,
   type DrillProgress, type FocusId, type WeeklyPlan,
 } from "../../services/coachPlan";
 
@@ -61,15 +63,37 @@ export function ImproveView({ theme, onOpenGame }: Props) {
   // The drill on screen is pinned by id so a re-sorted list (new analysis landing) can't swap it out.
   const [drillId, setDrillId] = useState<string | null>(null);
 
+  // This week's time-control goal, from your games; only used when a plan is (re)built, then it stays in the plan.
+  const suggestedGoal = useMemo(() => suggestGoal(games), [games]);
+
   // Use the saved plan for this week; otherwise derive one from current insights.
   // Deriving (rather than setting state in an effect) keeps renders single-pass.
   const plan = useMemo<WeeklyPlan>(() => {
     const stale = !savedPlan || savedPlan.weekKey !== weekKey() || (!savedPlan.focus.length && insAll.windowGames > 0);
-    return stale ? buildWeeklyPlan(insAll, savedPlan, patternsAll.patterns) : refreshEvidence(savedPlan, insAll, patternsAll.patterns);
-  }, [savedPlan, insAll, patternsAll]);
+    return stale ? buildWeeklyPlan(insAll, savedPlan, patternsAll.patterns, suggestedGoal) : refreshEvidence(savedPlan, insAll, patternsAll.patterns);
+  }, [savedPlan, insAll, patternsAll, suggestedGoal]);
 
   // Saved plans from older builds: show their "Read: lesson" tasks as resource links and fill missing open-at plies.
-  const planForView = useMemo(() => withTaskPlies(resolveLegacyPlan(plan), insAll.mistakes), [plan, insAll.mistakes]);
+  const planBase = useMemo(() => withTaskPlies(resolveLegacyPlan(plan), insAll.mistakes), [plan, insAll.mistakes]);
+
+  // Goal tasks tick themselves off when enough qualifying games have synced (an explicit untick still wins).
+  // Memoised on games + plan, so it is not recomputed per render.
+  const goalProgressById = useMemo(() => {
+    const out: Record<string, { text: string; complete: boolean; why: string | null; link: { label: string; url: string } | null }> = {};
+    const { start, end } = weekBounds(planBase.weekKey);
+    const link = playLink(syncService.getSettings());
+    for (const t of planBase.tasks) {
+      const goal = taskGoal(t);
+      if (!goal) continue;
+      const p = goalProgress(goal, games, start, end);
+      out[t.id] = { text: goalProgressText(goal, p), complete: p.complete, why: t.goalWhy ?? null, link };
+    }
+    return out;
+  }, [planBase, games]);
+  const planForView = useMemo(() => {
+    const auto = Object.entries(goalProgressById).filter(([id, p]) => p.complete && planBase.done[id] === undefined);
+    return auto.length ? { ...planBase, done: { ...planBase.done, ...Object.fromEntries(auto.map(([id]) => [id, true])) } } : planBase;
+  }, [planBase, goalProgressById]);
 
   // Persist a freshly derived plan (external storage only — no React state update).
   useEffect(() => {
@@ -82,7 +106,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
   const logPlanBuilt = (p: WeeklyPlan) => logPractice("plan_built", { weekKey: p.weekKey, focusIds: p.focus.map((f) => f.id) });
 
   const toggleTask = (id: string) => {
-    const done = !plan.done[id];
+    const done = !planForView.done[id];
     const task = plan.tasks.find((t) => t.id === id);
     logPractice("task_done", { taskId: id, done, weekKey: plan.weekKey, kind: task?.kind ?? "", focusId: task?.focusId ?? "" });
     updatePlan({ ...plan, done: { ...plan.done, [id]: done } });
@@ -232,9 +256,10 @@ export function ImproveView({ theme, onOpenGame }: Props) {
             const candidates = area ? [...(area.gameIds ?? []), ...drillsFor(area, insAll.mistakes).map((m) => m.gameId)] : [];
             return resolveTaskGameId(t.gameId, candidates, new Set(games.map((g) => g.id)));
           }}
+          goalFor={(t) => goalProgressById[t.id] ?? null}
           onToggle={toggleTask}
           onRebuild={() => {
-            const rebuilt = buildWeeklyPlan(insAll, plan, patternsAll.patterns);
+            const rebuilt = buildWeeklyPlan(insAll, plan, patternsAll.patterns, suggestedGoal);
             logPlanBuilt(rebuilt);
             updatePlan(rebuilt);
           }}
