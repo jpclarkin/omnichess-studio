@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { evalBarLayout } from "../engine/evalBar";
+import { evalBarForGame, evalBarLayout } from "../engine/evalBar";
 
 describe("evalBarLayout mate labels", () => {
   it("negative and positive mates are single whitespace-free tokens", () => {
@@ -42,5 +42,23 @@ describe("evalBarLayout", () => {
       label: "0-1",
       topPercent: 0,
     });
+  });
+});
+
+describe("evalBarForGame", () => {
+  it("follows the saved preference in a normal game", () => {
+    expect(evalBarForGame({ positionGame: false, userPref: true })).toBe(true);
+    expect(evalBarForGame({ positionGame: false, userPref: false })).toBe(false);
+  });
+  it("starts off in a position game whatever the preference, so it cannot give the answer away", () => {
+    expect(evalBarForGame({ positionGame: true, userPref: true })).toBe(false);
+    expect(evalBarForGame({ positionGame: true, userPref: true, gameChoice: null })).toBe(false);
+    expect(evalBarForGame({ positionGame: true, userPref: false })).toBe(false);
+  });
+  it("lets the user switch it on (or off again) for that game only", () => {
+    expect(evalBarForGame({ positionGame: true, userPref: false, gameChoice: true })).toBe(true);
+    expect(evalBarForGame({ positionGame: true, userPref: true, gameChoice: false })).toBe(false);
+    // back in a normal game the saved preference wins again, whatever was chosen for the position game
+    expect(evalBarForGame({ positionGame: false, userPref: true, gameChoice: false })).toBe(true);
   });
 });

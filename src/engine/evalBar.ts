@@ -63,3 +63,13 @@ export function evalBarLayout(
     topPercent: isFlipped ? whitePercent : 100 - whitePercent,
   };
 }
+
+/**
+ * Whether the eval bar shows for the game on screen. A position game (Retry, Play it out, Endgames) starts with it
+ * off, because the bar gives the answer away ("+5.9" at move 1); the user can still turn it on for that game with the
+ * toggle (`gameChoice`). Any other game follows the saved preference, which a position game never overwrites.
+ */
+export function evalBarForGame(opts: { positionGame: boolean; userPref: boolean; gameChoice?: boolean | null }): boolean {
+  if (!opts.positionGame) return opts.userPref;
+  return opts.gameChoice ?? false;
+}
