@@ -24,7 +24,9 @@ import { shouldWarnBeforeLeaving, isTimedGameLive, leaveWarningMessage, shouldCo
 import { playModeSwitch, playModeSwitchMessage, shouldStartFreshPassPlay,
   shouldStartFreshEnginePlay, newGameInitialMode, engineGameHeldOnPassPlay } from "./engine/playModeSwitch";
 import { LeaveGameDialog } from "./components/LeaveGameDialog";
-import { gameStore, type GameRecord } from "./services/gameStore";
+import { gameStore, onGamesChanged, type GameRecord } from "./services/gameStore";
+import { getCachedPlayerProfile, invalidatePlayerProfile, ratingForTimeClass, refreshPlayerProfile } from "./services/playerProfile";
+import { loadRepertoire, subscribeRepertoire } from "./services/repertoire";
 import { cloudSync } from "./services/cloudSync";
 import { getRatingOffsets, offsetKey, type RatingOffset } from "./services/ratingOffset";
 import { syncService } from "./services/syncService";
@@ -166,6 +168,23 @@ export function App() {
   // Each tab opens at the top, not at the previous tab's scroll position. Keyed on `mode` only:
   // stepping plies, opening the coach, etc. don't change it, so they never jump the page.
   useEffect(() => saveLastTab(mode), [mode]);
+
+  // Player profile for the AI coach: built from past games only, refreshed in the background when the
+  // archive or repertoire changes (and once when the coach is first opened). getExtras reads the cache.
+  useEffect(() => {
+    const refresh = () => void refreshPlayerProfile(() => gameStore.all(), () => ({ repertoire: loadRepertoire() }));
+    const stale = () => {
+      invalidatePlayerProfile();
+      if (isAiCoachOpen) refresh();
+    };
+    if (isAiCoachOpen) refresh();
+    const offGames = onGamesChanged(stale);
+    const offRep = subscribeRepertoire(stale);
+    return () => {
+      offGames();
+      offRep();
+    };
+  }, [isAiCoachOpen]);
   const prevModeRef = useRef(mode);
   useEffect(() => {
     if (prevModeRef.current === mode) return;
@@ -1075,8 +1094,11 @@ export function App() {
                   })(),
                 })
               : undefined;
+          const cachedProfile = getCachedPlayerProfile();
           return {
             studentColor,
+            playerProfile: cachedProfile?.text || undefined,
+            playerRating: ratingForTimeClass(cachedProfile?.profile ?? null, storedGameId ? reviewTimeClass : null),
             gameSummary,
             moveNumber: m ? m.moveNumber : undefined,
             reviewSan: showing ? m.san : undefined,
