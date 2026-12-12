@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   advance, buildSession, completeTask, currentStep, dayKey, dueTomorrow, endSession, parseToday, practiceDays, practiceStreak,
-  progressLabel, recordDrill, sessionDrillCap, stepsOf, summarize, drillsLeft,
+  progressLabel, recordDrill, sessionDrillCap, stepsOf, summarize, drillsLeft, taskAction, dueHeaderText, stepTab, reminderVisible,
 } from "./todaySession";
 
 const now = new Date(2026, 11, 11, 10, 0).getTime();
@@ -106,5 +106,32 @@ describe("parseToday", () => {
   it("clamps an out-of-range step", () => {
     const s = buildSession({ now, dueIds: ids(1), tasks: [] });
     expect(parseToday(JSON.stringify({ ...s, stepIndex: 99 }), now)!.stepIndex).toBe(1);
+  });
+});
+
+describe("R13-4 helpers", () => {
+  const play = { label: "Play on Lichess", url: "https://lichess.org/" };
+  it("a play task offers the play link and never a game", () => {
+    expect(taskAction({ kind: "play", gameId: "g1" }, play)).toEqual({ kind: "link", label: "Play on Lichess", url: "https://lichess.org/", external: true });
+    expect(taskAction({ kind: "play" }, null)).toBeNull();
+  });
+  it("review tasks open their game, link tasks open the link", () => {
+    expect(taskAction({ kind: "review", gameId: "g1" }, play)).toEqual({ kind: "game", label: "Open game" });
+    expect(taskAction({ kind: "resource", url: "https://x.test" }, play)?.kind).toBe("link");
+    expect(taskAction({ kind: "lesson" }, play)).toBeNull();
+  });
+  it("header says how many of the due drills are in the session", () => {
+    expect(dueHeaderText(126, null)).toBe("126 due today");
+    expect(dueHeaderText(126, 10)).toBe("10 of 126 due today in this session");
+    expect(dueHeaderText(5, 10)).toBe("5 of 5 due today in this session");
+  });
+  it("maps steps to sub-tabs and shows the reminder only before the summary", () => {
+    expect(stepTab({ kind: "drills", id: "drills" })).toBe("drills");
+    expect(stepTab({ kind: "repertoire", id: "repertoire" })).toBe("repertoire");
+    expect(stepTab({ kind: "summary", id: "summary" })).toBeNull();
+    const s = buildSession({ now: Date.now(), dueIds: ["a"], tasks: [] });
+    expect(reminderVisible(s)).toBe(true);
+    expect(reminderVisible(endSession(s))).toBe(false);
+    expect(reminderVisible(null)).toBe(false);
   });
 });

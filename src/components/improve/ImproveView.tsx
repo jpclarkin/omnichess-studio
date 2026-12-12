@@ -2,7 +2,7 @@ import type { EndgamePlayPosition } from "./EndgameSet";
 import { logPractice } from "../../services/practiceLog";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TodayBanner } from "./TodayBanner";
-import { advance, buildSession, completeTask, currentStep, dueTomorrow, endSession, loadToday, recordDrill, saveToday, todayMinutes, type TodayState, type TodayTask } from "../../services/todaySession";
+import { advance, buildSession, completeTask, currentStep, dueHeaderText, dueTomorrow, endSession, loadToday, recordDrill, saveToday, todayMinutes, type TodayState, type TodayTask } from "../../services/todaySession";
 import { ListChecks, Target, BarChart3, History, SlidersHorizontal, BookOpen } from "lucide-react";
 import type { BoardTheme } from "../../types/chess";
 import { SyncPanel } from "./SyncPanel";
@@ -219,6 +219,13 @@ export function ImproveView({ theme, onOpenGame, onOpenOpenings, onPlayEndgame }
   // Start: back to the due view and onto the first due drill (the list is already ordered, due first).
   const firstDueId = useMemo(() => drills.find((d) => isDue(d.id, progress, now) && !hiddenAlways.has(d.id))?.id ?? null, [drills, progress, now, hiddenAlways]);
   const startDue = () => {
+    // Already on the first due drill: nothing changes, so bring the drill into view and focus it.
+    if (!showAll && current && current.id === firstDueId) {
+      const card = document.getElementById("drill-card");
+      card?.scrollIntoView({ block: "nearest" });
+      card?.focus({ preventScroll: true });
+      return;
+    }
     setShowAll(false);
     setDrillId(firstDueId);
   };
@@ -245,6 +252,7 @@ export function ImproveView({ theme, onOpenGame, onOpenOpenings, onPlayEndgame }
     updateToday(s);
     setDrillId(null);
     const step = currentStep(s);
+    setSummaryTab(step.kind === "summary" ? tab : null);
     if (step.kind === "drills") {
       setFilter({ kind: "all" });
       setGrade("all");
@@ -266,12 +274,24 @@ export function ImproveView({ theme, onOpenGame, onOpenOpenings, onPlayEndgame }
     const day = weekDays(planForView.weekKey).find((d) => d.isToday);
     const tasks = day
       ? tasksForDay(planForView.tasks, day.day).map((t) => {
-          const gid = gameIdForTask(t);
+          // Only tasks that carry their own game open one; a play task never falls back to an unrelated game.
+          const gid = t.kind === "play" || !t.gameId ? null : gameIdForTask(t);
           return { id: t.id, title: t.title, kind: t.kind, detail: t.detail, url: t.url, gameId: gid ?? undefined, ply: gid && gid === t.gameId ? t.ply : undefined, done: !!plan.done[t.id] };
         })
       : [];
     enterStep(buildSession({ now: at, dueIds, repDueIds, tasks, minutes: todayMinutes() }));
   };
+  const [summaryTab, setSummaryTab] = useState<Tab | null>(null);
+  // A goal task (play N games) moves the session on by itself once the synced games reach the target.
+  useEffect(() => {
+    if (!today || today.ended) return;
+    const step = currentStep(today);
+    if (step.kind === "task" && goalProgressById[step.id]?.complete) {
+      const next = completeTask(today, step.id);
+      if (next !== today) enterStep(next);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [goalProgressById, today]);
   const finishTask = (id: string) => {
     if (!today) return;
     if (!plan.done[id]) toggleTask(id); // logs task_done like the checkbox does
@@ -372,6 +392,10 @@ export function ImproveView({ theme, onOpenGame, onOpenOpenings, onPlayEndgame }
           onClose={() => updateToday(null)}
           onOpenTask={openTodayTask}
           onDoneTask={finishTask}
+          play={playLink(syncService.getSettings())}
+          goalFor={(id) => goalProgressById[id] ?? null}
+          summaryExpanded={summaryTab === tab}
+          onShowSummary={() => setSummaryTab(tab)}
         />
       )}
 
@@ -424,7 +448,7 @@ export function ImproveView({ theme, onOpenGame, onOpenOpenings, onPlayEndgame }
       ) : tab === "drills" ? (
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <span className="text-sm font-semibold text-white" aria-live="polite">{dueCount} due today</span>
+            <span className="text-sm font-semibold text-white" aria-live="polite">{dueHeaderText(dueCount, today && !today.ended && currentStep(today).kind === "drills" ? today.drillIds.length : null)}</span>
             <button
               type="button"
               disabled={!firstDueId}
@@ -544,6 +568,7 @@ export function ImproveView({ theme, onOpenGame, onOpenOpenings, onPlayEndgame }
             </div>
           )}
           {current ? (
+            <div id="drill-card" tabIndex={-1} className="outline-none flex flex-col min-w-0">
             <DrillTrainer
               key={current.id}
               drill={current}
@@ -562,6 +587,7 @@ export function ImproveView({ theme, onOpenGame, onOpenOpenings, onPlayEndgame }
               }}
               onOpenGame={onOpenGame}
             />
+            </div>
           ) : !showAll && totalInFilter > 0 ? (
             <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-6 text-sm text-slate-300 flex flex-col gap-3 items-start">
               <span>All caught up.{nextReview !== null && ` Next review: ${formatNextReview(nextReview, now)}.`}</span>

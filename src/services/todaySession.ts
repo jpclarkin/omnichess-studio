@@ -278,6 +278,8 @@ export function loadToday(now: number = Date.now()): TodayState | null {
   }
 }
 
+export const TODAY_EVENT = "omnichess:today-changed";
+
 export function saveToday(s: TodayState | null): void {
   try {
     if (s) sessionStorage.setItem(TODAY_KEY, JSON.stringify(s));
@@ -285,4 +287,36 @@ export function saveToday(s: TodayState | null): void {
   } catch {
     /* storage unavailable */
   }
+  try {
+    window.dispatchEvent(new Event(TODAY_EVENT));
+  } catch {
+    /* no window (tests) */
+  }
+}
+
+/** What a task's button does: a play task never opens a game (it offers the play link); review/opening tasks open theirs. */
+export type TaskAction =
+  | { kind: "game"; label: string }
+  | { kind: "link"; label: string; url: string; external: true };
+
+export function taskAction(task: Pick<TodayTask, "kind" | "gameId" | "url">, play: { label: string; url: string } | null): TaskAction | null {
+  if (task.kind === "play") return play ? { kind: "link", label: play.label, url: play.url, external: true } : null;
+  if (task.gameId) return { kind: "game", label: "Open game" };
+  if (task.url) return { kind: "link", label: "Open link", url: task.url, external: true };
+  return null;
+}
+
+/** The My Improvement sub-tab where a session step happens (null = leave the tab as it is). */
+export function stepTab(step: TodayStep): "drills" | "repertoire" | "plan" | null {
+  return step.kind === "drills" ? "drills" : step.kind === "repertoire" ? "repertoire" : step.kind === "task" ? "plan" : null;
+}
+
+/** Header count: "126 due today" outside a session, "10 of 126 due today in this session" inside one. */
+export function dueHeaderText(dueCount: number, sessionDrills: number | null): string {
+  return sessionDrills !== null && sessionDrills > 0 ? `${Math.min(sessionDrills, dueCount)} of ${dueCount} due today in this session` : `${dueCount} due today`;
+}
+
+/** Whether the "Today" reminder shows on other top-level tabs: a running session, not yet at the summary. */
+export function reminderVisible(s: TodayState | null): s is TodayState {
+  return !!s && !s.ended && currentStep(s).kind !== "summary";
 }
