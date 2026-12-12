@@ -74,9 +74,9 @@ const PerformanceLine: React.FC<{ est: PerformanceEstimate | null; adj?: Adj }> 
         <div className="text-sm text-slate-500 font-mono">—</div>
       ) : est.kind === "uninformative" ? (
         <div className="text-[11px] text-slate-500 leading-tight mt-0.5">
-          No estimate for bullet:
+          No estimate for bullet:{" "}
           <br />
-          play quality doesn&apos;t track rating
+          play quality doesn&apos;t track rating at this speed.
         </div>
       ) : (
         <>

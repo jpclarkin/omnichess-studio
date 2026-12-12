@@ -87,10 +87,10 @@ function frequency(ratio: number): string {
 export function mistakeHeadlineFor(row: MistakeRow): string | null {
   const f = row.flag;
   if (!f) return null;
-  return `You ${PHRASE[row.type]} ${frequency(f.ratio)} in ${lc(f.worse)} (${one(row.perGame[f.worse]!)} per game) than in ${lc(f.better)} (${one(row.perGame[f.better]!)}).`;
+  return `You ${PHRASE[row.type]} ${frequency(f.ratio)} in ${lc(f.worse)} (${one(row.perGame[f.worse]!)} per game) as in ${lc(f.better)} (${one(row.perGame[f.better]!)}).`;
 }
 
-/** Short fragment for the coach profile, e.g. "hangs material about twice as often in blitz than in rapid". */
+/** Short fragment for the coach profile, e.g. "hangs material about twice as often in blitz". */
 export const PROFILE_PHRASE: Record<MistakeType, string> = {
   hung_material: "hangs material",
   missed_tactic: "misses winning tactics",
