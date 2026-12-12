@@ -3,6 +3,8 @@ import { ListChecks, Target, BarChart3, History } from "lucide-react";
 import type { BoardTheme } from "../../types/chess";
 import { SyncPanel } from "./SyncPanel";
 import { PlanTab } from "./PlanTab";
+import { ResourceList } from "./ResourceList";
+import { focusForMistakeType } from "../../data/resources";
 import { InsightsTab } from "./InsightsTab";
 import { GamesTab } from "./GamesTab";
 import { DrillTrainer } from "./DrillTrainer";
@@ -197,6 +199,11 @@ export function ImproveView({ theme, onOpenGame }: Props) {
             </select>
             <span className="text-slate-500">{drills.length} {drills.length === 1 ? "position" : "positions"} · due and costliest first</span>
           </div>
+          {filter.kind !== "all" && (
+            <div className="bg-[#151822] border border-[#2b3142] rounded-xl px-4 py-2">
+              <ResourceList focusId={filter.kind === "focus" ? filter.id : focusForMistakeType(filter.id)} />
+            </div>
+          )}
           {current ? (
             <DrillTrainer
               key={current.id}

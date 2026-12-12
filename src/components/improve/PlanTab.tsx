@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { BookOpen, Target, Puzzle, Search, Swords, ExternalLink, CheckSquare, Square, ChevronDown, ChevronUp, RotateCcw } from "lucide-react";
 import { LESSONS } from "../../data/lessons";
+import { ResourceList } from "./ResourceList";
 import type { FocusArea, PlanTask, WeeklyPlan, FocusId } from "../../services/coachPlan";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -70,6 +71,7 @@ function FocusCard({ f, rank }: { f: FocusArea; rank: number }) {
         <p className="text-xs text-slate-400 mt-1">{f.evidence}</p>
       </div>
       <LessonCard lessonId={f.lessonId} defaultOpen />
+      <ResourceList focusId={f.id} />
     </div>
   );
 }
