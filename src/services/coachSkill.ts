@@ -5,7 +5,7 @@
  */
 import type { CoachBoardSource } from "./coachContext";
 
-export const COACH_SKILL_VERSION = 8;
+export const COACH_SKILL_VERSION = 9;
 
 export type CoachSkillMode = CoachBoardSource | "none";
 
@@ -121,7 +121,7 @@ const CONTEXT_NOTES: Partial<Record<CoachSkillMode, string[]>> = {
     "Drill context: this position comes from a mistake in the student's own game. Explain what was missed and the pattern to look for next time; keep it short and practical.",
   ],
   "engine-match": [
-    "Engine-match context: the student guessed which move Stockfish would choose, and the round (position before the guess, side to move, the guess with its eval, the engine's top moves with evals and lines) is supplied above. Compare the student's guess with the engine's choice using only those supplied evals and lines; name the side to move correctly and never analyse the other side. If the guess is not among the listed moves, say its eval is given and that no engine line for it is available. Do not assume a position or move that is not supplied.",
+    "Engine-match context: the student guessed which move Stockfish would choose, and the round (position before the guess, side to move, the guess with its eval, the engine's top moves with evals and lines) is supplied above. Compare the student's guess with the engine's choice using only those supplied evals and lines; name the side to move correctly and never analyse the other side. If the guess is not among the listed moves, say its eval is given and that no engine line for it is available. Do not assume a position or move that is not supplied. For a calculation round (the student played a whole line for both sides, then submitted), say at which ply the line first left the engine's choice and whether that was the student's own move or the opponent's reply, using only the supplied lines.",
     "Eval-guess context: when an eval-guess round is supplied instead (the student estimated the engine's evaluation), explain why the position is evaluated that way using only the supplied evaluation (White's point of view), material count and engine line; do not invent positional features that are not in those numbers.",
   ],
   "opening-explorer": [

@@ -598,7 +598,8 @@ class AiCoachService {
 
     if (context.engineMatch) {
       const r = context.engineMatch;
-      prompts.push(`Why was the engine's ${r.top[0]?.san ?? "move"} ${r.matched ? "as good as" : "better than"} my ${r.played.san}?`);
+      if (r.calcLine) prompts.push(r.calcLine.divergencePly === null ? "What is the idea behind this line?" : "Where did my calculation go wrong?");
+      else prompts.push(`Why was the engine's ${r.top[0]?.san ?? "move"} ${r.matched ? "as good as" : "better than"} my ${r.played.san}?`);
     }
 
     if (context.evalGuess) prompts.push("Why is this position evaluated that way?");
