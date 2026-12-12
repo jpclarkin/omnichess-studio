@@ -10,7 +10,7 @@
 
 export interface DrillAttemptPayload { drillId: string; correct: boolean; firstTry: boolean; hintsUsed: number; ms: number; revealed: boolean }
 export interface TaskDonePayload { taskId: string; done: boolean; weekKey: string; kind: string; focusId: string }
-export interface BotGamePayload { botId: string; elo?: number; result: "win" | "loss" | "draw"; plies: number; timeControl: string }
+export interface BotGamePayload { botId: string; elo?: number; result: "win" | "loss" | "draw"; plies: number; timeControl: string; source?: "play_it_out"; startFen?: string; drillId?: string }
 export interface PuzzleAttemptPayload { puzzleId: string; correct: boolean; hintsUsed: number; ms: number; theme: string; rating: number }
 export interface EngineMatchPayload { matched: boolean; strict: boolean; goal: number; streak: number; source: "game" | "puzzle" | "opening"; phase: "opening" | "middlegame" | "endgame"; ms: number }
 export interface PlanBuiltPayload { weekKey: string; focusIds: string[] }
@@ -78,6 +78,13 @@ export function shapePayload<K extends PracticeKind>(kind: K, raw: PracticePaylo
       if (!botId || !result) return null;
       const body: BotGamePayload = { botId, result, plies: count(p.plies, 1000), timeControl: text(p.timeControl, 40) };
       if (typeof p.elo === "number" && Number.isFinite(p.elo)) body.elo = count(p.elo, 4000);
+      if (p.source === "play_it_out") {
+        body.source = "play_it_out";
+        const startFen = text(p.startFen, 16);
+        const drillId = text(p.drillId, 200);
+        if (startFen) body.startFen = startFen;
+        if (drillId) body.drillId = drillId;
+      }
       return out(body);
     }
     case "puzzle_attempt": {
