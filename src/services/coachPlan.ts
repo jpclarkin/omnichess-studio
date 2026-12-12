@@ -7,6 +7,7 @@ import type { Insights, MistakeExample, MistakeType, OpeningStat } from "./insig
 import { MISTAKE_LABELS, conversionCaption } from "./insights";
 import { scoreToCp } from "../engine/grading";
 import { LESSONS } from "../data/lessons";
+import { resourcesFor, type Resource } from "../data/resources";
 
 export type FocusId = "hung_material" | "missed_tactic" | "mates" | "opening" | "endgame" | "positional" | "time_trouble" | "conversion";
 
@@ -24,7 +25,8 @@ export interface FocusArea {
   gameIds?: string[];
 }
 
-export type TaskKind = "lesson" | "drills" | "puzzles" | "review" | "play" | "opening";
+/** "lesson" is legacy: older saved plans have it (see resolveLegacyLessonTask); new plans use "resource". */
+export type TaskKind = "lesson" | "resource" | "drills" | "puzzles" | "review" | "play" | "opening";
 
 export interface PlanTask {
   id: string;
@@ -35,6 +37,8 @@ export interface PlanTask {
   detail: string;
   url?: string;
   gameId?: string;
+  /** 1-based ply to open the game at (the move that made it worth reviewing). Absent on older plans. */
+  ply?: number;
   target?: number;
 }
 
@@ -188,12 +192,87 @@ export function drillsFor(area: FocusArea, mistakes: MistakeExample[]): MistakeE
   return mistakes.filter((m) => area.drillTypes.includes(m.type) && (!area.timeTroubleOnly || m.timeTrouble));
 }
 
+// ------------------------------------------------------------ resources and plies
+
+function hashStr(s: string): number {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+/**
+ * One free, beginner/intermediate article or video for a focus area. Deterministic in (focus, week),
+ * and prefers a source not already used by another focus area in the same plan. Never a book or paid item.
+ */
+export function pickResource(focusId: FocusId, key: string, usedSources: ReadonlySet<string> = new Set()): Resource | null {
+  const all = resourcesFor(focusId, { freeOnly: true }).filter((r) => (r.kind === "article" || r.kind === "video") && !!r.url);
+  const pool = all.some((r) => !usedSources.has(r.source)) ? all.filter((r) => !usedSources.has(r.source)) : all;
+  return pool.length ? pool[hashStr(`${focusId}|${key}`) % pool.length] : null;
+}
+
+function resourceTaskFields(r: Resource): Pick<PlanTask, "title" | "detail" | "url"> {
+  return { title: `${r.kind === "video" ? "Watch" : "Read"}: ${r.title} (${r.source})`, detail: r.note, url: r.url };
+}
+
+const isLegacyLesson = (t: PlanTask) => t.kind === "lesson" && !t.url;
+
+/** Legacy "Read: <lesson>" tasks (kind "lesson", no url) become the same resource task a new plan would have. Id is kept so ticks carry over. */
+export function resolveLegacyLessonTask(task: PlanTask, key: string, usedSources: ReadonlySet<string> = new Set()): PlanTask {
+  if (!isLegacyLesson(task)) return task;
+  const res = pickResource(task.focusId, key, usedSources);
+  return res ? { ...task, kind: "resource", ...resourceTaskFields(res) } : task;
+}
+
+/** Applies resolveLegacyLessonTask across a plan in priority order (so sources differ); same object when nothing changes. */
+export function resolveLegacyPlan(plan: WeeklyPlan): WeeklyPlan {
+  if (!plan.tasks.some(isLegacyLesson)) return plan;
+  const used = new Set<string>();
+  const resolved = new Map<string, PlanTask>();
+  for (const f of plan.focus) {
+    const t = plan.tasks.find((x) => x.focusId === f.id && isLegacyLesson(x));
+    const res = t && pickResource(f.id, plan.weekKey, used);
+    if (t && res) {
+      used.add(res.source);
+      resolved.set(t.id, { ...t, kind: "resource", ...resourceTaskFields(res) });
+    }
+  }
+  return { ...plan, tasks: plan.tasks.map((t) => resolved.get(t.id) ?? resolveLegacyLessonTask(t, plan.weekKey)) };
+}
+
+/** Ply of the student's costliest mistake in a game (null when it has none). */
+export function biggestMistakePly(mistakes: readonly MistakeExample[], gameId: string): number | undefined {
+  let best: MistakeExample | undefined;
+  for (const m of mistakes) if (m.gameId === gameId && (!best || m.winDrop > best.winDrop)) best = m;
+  return best?.ply;
+}
+
+/** Ply of the student's first mistake in a game. */
+export function firstMistakePly(mistakes: readonly MistakeExample[], gameId: string): number | undefined {
+  let best: number | undefined;
+  for (const m of mistakes) if (m.gameId === gameId && (best === undefined || m.ply < best)) best = m.ply;
+  return best;
+}
+
+/** Fills `ply` on review/opening tasks saved before it existed. Same object when nothing changes. */
+export function withTaskPlies(plan: WeeklyPlan, mistakes: readonly MistakeExample[]): WeeklyPlan {
+  let changed = false;
+  const tasks = plan.tasks.map((t) => {
+    if (t.ply !== undefined || !t.gameId || (t.kind !== "review" && t.kind !== "opening")) return t;
+    const ply = t.kind === "review" ? biggestMistakePly(mistakes, t.gameId) : firstMistakePly(mistakes, t.gameId);
+    if (ply === undefined) return t;
+    changed = true;
+    return { ...t, ply };
+  });
+  return changed ? { ...plan, tasks } : plan;
+}
+
 /** Create this week's tasks for the top focus areas. Keeps `done` for tasks that still exist. */
 export function buildWeeklyPlan(ins: Insights, previous?: WeeklyPlan | null): WeeklyPlan {
   const key = weekKey();
   const focus = rankFocusAreas(ins).slice(0, 3);
   const tasks: PlanTask[] = [];
   let day = 0;
+  const usedSources = new Set<string>();
   const next = () => day++ % 7;
 
   focus.forEach((f, idx) => {
@@ -201,7 +280,11 @@ export function buildWeeklyPlan(ins: Insights, previous?: WeeklyPlan | null): We
     const drills = drillsFor(f, ins.mistakes);
     const tid = (s: string) => `${key}:${f.id}:${s}`;
 
-    tasks.push({ id: tid("lesson"), day: next(), kind: "lesson", focusId: f.id, title: `Read: ${lesson.title}`, detail: lesson.summary });
+    const res = pickResource(f.id, key, usedSources);
+    if (res) {
+      usedSources.add(res.source);
+      tasks.push({ id: tid("resource"), day: next(), kind: "resource", focusId: f.id, ...resourceTaskFields(res) });
+    }
 
     if (drills.length) {
       const target = Math.min(drills.length, idx === 0 ? 10 : 6);
@@ -221,7 +304,7 @@ export function buildWeeklyPlan(ins: Insights, previous?: WeeklyPlan | null): We
     if (f.id === "opening" && f.opening) {
       const g0 = f.opening.sampleGameIds[0];
       tasks.push({
-        id: tid("opening"), day: next(), kind: "opening", focusId: f.id, gameId: g0,
+        id: tid("opening"), day: next(), kind: "opening", focusId: f.id, gameId: g0, ply: g0 ? firstMistakePly(ins.mistakes, g0) : undefined,
         title: `Study your ${f.opening.name} games`,
         detail: "Open a recent game in this line, find where the evaluation first turned against you, and check that position in the opening explorer.",
       });
@@ -231,6 +314,7 @@ export function buildWeeklyPlan(ins: Insights, previous?: WeeklyPlan | null): We
     if (reviewGame) {
       tasks.push({
         id: tid("review"), day: next(), kind: "review", focusId: f.id, gameId: reviewGame,
+        ply: biggestMistakePly(drills.some((d) => d.gameId === reviewGame) ? drills : ins.mistakes, reviewGame),
         title: f.id === "conversion" ? "Replay a winning position you didn't convert" : "Review one game where this happened",
         detail: "Go through it move by move before looking at the engine, and write down what you would play differently.",
       });

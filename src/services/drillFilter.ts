@@ -116,11 +116,11 @@ const startOfDay = (t: number) => {
 };
 
 /** One format everywhere: "today at 5 PM", "tomorrow (Dec 12)", "in 3 days (Dec 14)". */
-export function formatNextReview(dueAt: number, now: number): string {
+export function formatNextReview(dueAt: number, now: number, attempted = true): string {
   const date = new Date(dueAt).toLocaleDateString("en-US", { month: "short", day: "numeric" });
   const days = Math.round((startOfDay(dueAt) - startOfDay(now)) / 86_400_000);
   if (days <= 0) {
-    if (dueAt - now < 3_600_000) return "within the hour";
+    if (attempted && dueAt - now >= 0 && dueAt - now < 3_600_000) return "within the hour";
     const time = new Date(dueAt).toLocaleTimeString("en-US", { hour: "numeric", minute: dueAt % 3_600_000 === 0 ? undefined : "2-digit" });
     return `today at ${time}`;
   }

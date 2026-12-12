@@ -18,7 +18,7 @@ import { captionCount, filterDrills, focusCount, formatNextReview, gradeCounts, 
 import { readImproveState, resolveShowFilter, saveImproveState, type ImproveTab, type ShowFilter } from "../../services/improveState";
 import { MISTAKE_LABELS, type MistakeType } from "../../services/insights";
 import {
-  buildWeeklyPlan, currentDrill, drillsFor, loadDrillProgress, loadPlan, refreshEvidence, orderDrills, savePlan, solvedThisWeek, weekKey,
+  buildWeeklyPlan, currentDrill, drillsFor, loadDrillProgress, loadPlan, refreshEvidence, resolveLegacyPlan, withTaskPlies, orderDrills, savePlan, solvedThisWeek, weekKey,
   type DrillProgress, type FocusId, type WeeklyPlan,
 } from "../../services/coachPlan";
 
@@ -55,6 +55,9 @@ export function ImproveView({ theme, onOpenGame }: Props) {
     const stale = !savedPlan || savedPlan.weekKey !== weekKey() || (!savedPlan.focus.length && insAll.windowGames > 0);
     return stale ? buildWeeklyPlan(insAll, savedPlan) : refreshEvidence(savedPlan, insAll);
   }, [savedPlan, insAll]);
+
+  // Saved plans from older builds: show their "Read: lesson" tasks as resource links and fill missing open-at plies.
+  const planForView = useMemo(() => withTaskPlies(resolveLegacyPlan(plan), insAll.mistakes), [plan, insAll.mistakes]);
 
   // Persist a freshly derived plan (external storage only — no React state update).
   useEffect(() => {
@@ -162,7 +165,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
         <div className="text-sm text-slate-400">Loading your games…</div>
       ) : tab === "plan" ? (
         <PlanTab
-          plan={plan}
+          plan={planForView}
           drillProgressFor={drillProgressFor}
           drillCountFor={(id) => {
             const area = plan.focus.find((f) => f.id === id);
@@ -187,7 +190,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
             setDrillId(null);
             setTab("drills");
           }}
-          onOpenGame={(id) => onOpenGame(id)}
+          onOpenGame={onOpenGame}
         />
       ) : tab === "drills" ? (
         <div className="flex flex-col gap-4">

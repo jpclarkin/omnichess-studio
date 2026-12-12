@@ -4,7 +4,7 @@ import { LESSONS } from "../../data/lessons";
 import { ResourceList } from "./ResourceList";
 import {
   chipModels, isOverdue, liveDetail, nextChipIndex, priorityColor, priorityIndexFor, priorityShortName, resolveSelectedDay,
-  tasksForDay, todaySummary, weekDays, weekRangeLabel, type ChipModel, type WeekDay,
+  taskLabel, tasksForDay, todaySummary, weekDays, weekRangeLabel, type ChipModel, type WeekDay,
 } from "../../services/planCalendar";
 import { readPlanViewState, savePlanViewState } from "../../services/planViewState";
 import type { FocusArea, PlanTask, WeeklyPlan, FocusId } from "../../services/coachPlan";
@@ -21,7 +21,7 @@ interface Props {
   onToggle: (taskId: string) => void;
   onRebuild: () => void;
   onStartDrills: (focusId: FocusId) => void;
-  onOpenGame: (gameId: string) => void;
+  onOpenGame: (gameId: string, ply?: number) => void;
 }
 
 const BTN_FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400";
@@ -78,9 +78,9 @@ function DayChip({ chip, selected, onSelect, tabIndex, setRef, onKeyDown }: {
   );
 }
 
-function TaskRow({ t, rank, plan, solved, gameId, onToggle, onStartDrills, onOpenGame, onRead, available }: {
+function TaskRow({ t, rank, plan, solved, gameId, onToggle, onStartDrills, onOpenGame, available }: {
   t: PlanTask; rank: number; plan: WeeklyPlan; solved: number | null; gameId: string | null; available: number;
-  onToggle: () => void; onStartDrills: () => void; onOpenGame: (id: string) => void; onRead: () => void;
+  onToggle: () => void; onStartDrills: () => void; onOpenGame: (id: string, ply?: number) => void;
 }) {
   const done = !!plan.done[t.id];
   const area = plan.focus[rank];
@@ -103,10 +103,10 @@ function TaskRow({ t, rank, plan, solved, gameId, onToggle, onStartDrills, onOpe
       </div>
       <div className="flex sm:shrink-0 [&>*]:flex-1 sm:[&>*]:flex-none">
         {t.kind === "drills" && (
-          <button type="button" onClick={onStartDrills} aria-label={`Start: ${t.title}`} className={PRIMARY_BTN}>Start</button>
+          <button type="button" onClick={onStartDrills} aria-label={taskLabel("Start", t.title)} className={PRIMARY_BTN}>Start</button>
         )}
         {t.url && (
-          <a href={t.url} target="_blank" rel="noopener noreferrer" aria-label={`Open: ${t.title}`} className={SECONDARY_BTN}>
+          <a href={t.url} target="_blank" rel="noopener noreferrer" aria-label={taskLabel("Open", t.title)} className={SECONDARY_BTN}>
             Open <ExternalLink className="w-3 h-3" aria-hidden />
           </a>
         )}
@@ -115,15 +115,12 @@ function TaskRow({ t, rank, plan, solved, gameId, onToggle, onStartDrills, onOpe
             type="button"
             disabled={!gameId}
             title={gameId ? undefined : "This game is no longer in your library."}
-            onClick={() => gameId && onOpenGame(gameId)}
-            aria-label={`Open game: ${t.title}`}
+            onClick={() => gameId && onOpenGame(gameId, gameId === t.gameId ? t.ply : undefined)}
+            aria-label={taskLabel("Open game", t.title)}
             className={SECONDARY_BTN}
           >
             Open game
           </button>
-        )}
-        {t.kind === "lesson" && !t.url && !t.gameId && (
-          <button type="button" onClick={onRead} aria-label={`Read: ${t.title}`} className={SECONDARY_BTN}>Read</button>
         )}
       </div>
     </li>
@@ -341,7 +338,6 @@ export function PlanTab({ plan, drillProgressFor, drillCountFor, dueCountFor, ga
               <DayPanel d={selectedDay} plan={plan}>
                 {(tasks) => tasks.map((t) => {
                   const rank = priorityIndexFor(plan.focus, t.focusId);
-                  const area = plan.focus[rank];
                   return (
                     <TaskRow
                       key={t.id}
@@ -354,7 +350,6 @@ export function PlanTab({ plan, drillProgressFor, drillCountFor, dueCountFor, ga
                       onToggle={() => onToggle(t.id)}
                       onStartDrills={() => onStartDrills(t.focusId)}
                       onOpenGame={onOpenGame}
-                      onRead={() => area && setView((v) => ({ ...v, openLesson: area.id }))}
                     />
                   );
                 })}
