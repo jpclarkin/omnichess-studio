@@ -138,16 +138,18 @@ const SYMMETRIES: { kind: VariantKind; t: SymmetryChoice }[] = [
   { kind: "mirrored-swapped", t: { mirror: true, swap: true } },
 ];
 
-/** The (up to) four symmetric variants of an endgame. */
+function symmetryVariant(e: Endgame, index: number): EndgameVariant {
+  const { kind, t } = SYMMETRIES[index];
+  const line = t.mirror || t.swap ? transformLine(e.fen, e.line, t) : [...e.line];
+  const userColor = t.swap ? (e.userColor === "white" ? "black" : "white") : e.userColor;
+  const fen = t.mirror || t.swap ? transformFen(e.fen, t) : e.fen;
+  const userFirst = new Chess(fen).turn() === (userColor === "white" ? "w" : "b");
+  return { kind, label: VARIANT_LABEL[kind], fen, userColor, line, keyMoves: line.filter((_, i) => (i % 2 === 0) === userFirst) };
+}
+
+/** All four symmetric variants of an endgame (identity, mirror, colour swap, both). */
 export function symmetryVariants(e: Endgame): EndgameVariant[] {
-  return SYMMETRIES.map(({ kind, t }) => {
-    const swapped = t.swap;
-    const line = t.mirror || t.swap ? transformLine(e.fen, e.line, t) : [...e.line];
-    const userColor = swapped ? (e.userColor === "white" ? "black" : "white") : e.userColor;
-    const fen = t.mirror || t.swap ? transformFen(e.fen, t) : e.fen;
-    const userFirst = new Chess(fen).turn() === (userColor === "white" ? "w" : "b");
-    return { kind, label: VARIANT_LABEL[kind], fen, userColor, line, keyMoves: line.filter((_, i) => (i % 2 === 0) === userFirst) };
-  });
+  return SYMMETRIES.map((_, i) => symmetryVariant(e, i));
 }
 
 // ---- Random placements for the basic mates ----
@@ -258,6 +260,5 @@ export function makeVariant(e: Endgame, seed: number): EndgameVariant {
     const fen = swapped ? transformFen(placement.fen, { mirror: false, swap: true }) : placement.fen;
     return { kind: "random", label: VARIANT_LABEL.random, fen, userColor: swapped ? "black" : "white", keyMoves: [], line: [] };
   }
-  const variants = symmetryVariants(e);
-  return variants[Math.floor(next() * variants.length)];
+  return symmetryVariant(e, Math.floor(next() * SYMMETRIES.length));
 }
