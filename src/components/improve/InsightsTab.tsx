@@ -1,5 +1,5 @@
 import { TrendingUp, TrendingDown, Minus } from "lucide-react";
-import { MISTAKE_LABELS, conversionCaption, type Insights, type OpeningStat, type MistakeType, type RatingSeries } from "../../services/insights";
+import { MISTAKE_LABELS, conversionCaption, timeTroubleRule, type Insights, type OpeningStat, type MistakeType, type RatingSeries } from "../../services/insights";
 import type { PerfTrend, PerfTrends } from "../../services/performanceTrend";
 import { MIN_ESTIMATED_GAMES, PERF_WINDOW, insufficientLine } from "../../services/performanceTrend";
 import { TC_LABELS, type TcFilter, type TcKey } from "../../services/timeControlFilter";
