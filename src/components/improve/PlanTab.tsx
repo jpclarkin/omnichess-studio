@@ -123,7 +123,7 @@ function TaskRow({ t, rank, plan, solved, gameId, goal, onToggle, onStartDrills,
           {goal?.why && (
             <details className="mt-0.5 text-[11px] text-slate-400">
               <summary className={`cursor-pointer w-fit rounded ${BTN_FOCUS}`}>Why this goal</summary>
-              <p className="mt-0.5">{goal.why}</p>
+              <p className="mt-0.5 whitespace-pre-line">{goal.why}</p>
             </details>
           )}
         </div>

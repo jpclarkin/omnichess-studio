@@ -4,6 +4,8 @@
  * Plan week (so the Plan task ticks itself off when they sync). Pure and deterministic.
  */
 import type { GameRecord, TimeClass } from "./gameTypes";
+import { isEngineTopFlagged } from "../engine/gradeDisplay";
+import { MISTAKE_GRADES, isTimeTrouble } from "./insights";
 
 export type GoalClass = "blitz" | "rapid" | "classical";
 
@@ -121,15 +123,96 @@ export function suggestGoal(games: readonly GameRecord[], opts: { now?: number }
 
   const rule = ruleFor(cls, cls === most);
   const base = { timeClass: cls, target, ...rule } as const;
-  const why: string[] = [];
-  if (gap) why.push(`Your ${cls} rating (${gap.rating}) is ${gap.rating - gap.base} points above your ${most} rating (${gap.base})`);
-  if (share >= 0.5 && cls !== most) why.push(`${Math.round(share * 100)}% of your games are ${most}`);
-  const ask = `play ${target} ${cls} games (${goalClockLabel(base)}) this week.`;
-  const explain = why.length
-    ? `${why.join(" and ")}: ${ask}`
-    : `Longer games give you time to use what you have been practising: ${ask}`;
+  const explain = explainGoal({
+    cls,
+    most,
+    gap,
+    mostGames: mostStats.games,
+    share,
+    target,
+    perWeek: recent / 4,
+    clock: goalClockLabel(base),
+    ratedInClass: stats.get(cls)?.ratedGames ?? 0,
+    stuckAtTop: cls === most,
+    timeTrouble: timeTroubleContrast(games, most, cls),
+  });
   return { ...base, explain };
 }
+
+export interface TimeTroubleContrast { from: TimeClass; fromShare: number; to: TimeClass; toShare: number }
+
+/**
+ * Share of the player's mistakes that came with almost no clock left, in their most-played class versus the
+ * goal class. Only returned when both have enough mistakes (MIN_MISTAKES_PER_CLASS) and the gap is at least
+ * 10 points with the most-played class worse; otherwise null and the explanation does not mention it.
+ */
+export const MIN_MISTAKES_PER_CLASS = 10;
+export function timeTroubleContrast(games: readonly GameRecord[], from: TimeClass, to: TimeClass): TimeTroubleContrast | null {
+  const share = (cls: TimeClass) => {
+    let mistakes = 0;
+    let rushed = 0;
+    for (const g of games) {
+      if (g.timeClass !== cls || !g.analysis) continue;
+      for (const m of g.analysis.moves) {
+        if (m.color !== g.playerColor || !MISTAKE_GRADES.has(m.grade) || isEngineTopFlagged(m) || m.clock == null) continue;
+        mistakes++;
+        if (isTimeTrouble(m.clock, g.initialSeconds)) rushed++;
+      }
+    }
+    return mistakes >= MIN_MISTAKES_PER_CLASS ? rushed / mistakes : null;
+  };
+  const a = share(from);
+  const b = share(to);
+  if (a === null || b === null || a - b < 0.1) return null;
+  return { from, fromShare: a, to, toShare: b };
+}
+
+interface ExplainInput {
+  cls: GoalClass;
+  most: TimeClass;
+  gap: { rating: number; base: number } | null;
+  mostGames: number;
+  share: number;
+  target: number;
+  perWeek: number;
+  clock: string;
+  ratedInClass: number;
+  stuckAtTop: boolean;
+  timeTrouble: TimeTroubleContrast | null;
+}
+
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+
+/**
+ * Three short paragraphs: what the data shows, why that makes this class the right ask, and what the goal gives
+ * the player. Only claims the data supports; the reasoning sentences are about how the app and the clock work.
+ */
+export function explainGoal(i: ExplainInput): string {
+  const seen: string[] = [];
+  if (i.gap) seen.push(`Your ${i.cls} rating (${i.gap.rating}) is ${i.gap.rating - i.gap.base} points above your ${i.most} rating (${i.gap.base}), from ${i.ratedInClass} rated ${i.cls} games`);
+  if (i.share >= 0.5 && i.cls !== i.most) seen.push(`${pct(i.share)} of your games are ${i.most}`);
+  const para1 = seen.length ? `What we see: ${seen.join(", and ")}.` : "";
+
+  const why: string[] = [];
+  if (i.gap) why.push(`That usually means ${i.most} is holding your results below what you play when you have time to think, and most of your games aren't practising your real strength.`);
+  else if (i.cls !== i.most) why.push(`${cap(i.most)} leaves little time to calculate, so the habits in your Plan (checking for hanging pieces, calculating before you move) are hard to practise there.`);
+  else why.push(`Longer games give you time to use the habits in your Plan, which fast games rarely allow.`);
+  if (i.timeTrouble) why.push(`${pct(i.timeTrouble.fromShare)} of your ${i.timeTrouble.from} mistakes came with almost no clock left, against ${pct(i.timeTrouble.toShare)} in ${i.timeTrouble.to}.`);
+  if (i.most === "bullet") why.push("Bullet games also get no performance estimate in the app (play quality at that speed doesn't track strength), so they tell you less about progress.");
+  const para2 = `Why this class: ${why.join(" ")}`;
+
+  const pick = i.gap
+    ? `${i.cls} is the longest class where you have a clear lead over ${i.most}`
+    : i.stuckAtTop
+      ? `you already play ${i.cls}, so the goal asks for longer ones`
+      : `${i.cls} is the next step up from ${i.most}`;
+  const count = i.perWeek >= BUSY_WEEKLY_GAMES ? `${i.target} games is a modest share of the ${Math.round(i.perWeek)} or so you play a week` : `${i.target} games is a light target because you've been playing about ${Math.max(1, Math.round(i.perWeek))} a week`;
+  const para3 = `What it gives you: ${i.target} ${i.cls} games (${i.clock}) this week are games with room to use your Plan habits, and games worth reviewing, since the Time per move chart, your drills and the Progress card say more about them. We chose ${i.cls} because ${pick}; ${count}.`;
+
+  return [para1, para2, para3].filter(Boolean).join("\n\n");
+}
+
+const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
 
 /** Monday 00:00 local to next Monday 00:00 local, as [start, end) in ms. DST-safe: the end is a calendar date, not start + 7*24h. */
 export function weekBounds(weekKey: string): { start: number; end: number } {
