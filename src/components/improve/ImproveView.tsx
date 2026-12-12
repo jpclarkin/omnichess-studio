@@ -12,6 +12,7 @@ import { InsightsTab } from "./InsightsTab";
 import { ProgressCard } from "./ProgressCard";
 import { indexMistakes } from "../../services/progress";
 import { GamesTab } from "./GamesTab";
+import { clearReturnTo, peekReturnTo } from "../../services/playItOut";
 import { DrillTrainer } from "./DrillTrainer";
 import { useGames, useInsights } from "./hooks";
 import { useConfirmations } from "./useConfirmations";
@@ -41,6 +42,8 @@ interface Props {
 }
 
 export function ImproveView({ theme, onOpenGame }: Props) {
+  // Coming back from a "Play it out" game: reopen the drill it started from (read once, cleared below).
+  const [comeback] = useState(() => peekReturnTo());
   const { games, loading } = useGames();
   // The weekly plan always covers all games; everything else follows the time-control selector.
   const insAll = useInsights(games);
@@ -54,7 +57,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
   // Mined once per games / time-control change, not per render.
   const patternsAll = useMemo(() => minePatterns(games), [games]);
   const patterns = useMemo(() => (timeControl === "all" ? patternsAll : minePatterns(tcGames)), [timeControl, patternsAll, tcGames]);
-  const [tab, setTab] = useState<Tab>(() => readImproveState().tab);
+  const [tab, setTab] = useState<Tab>(() => (comeback?.kind === "improve" && comeback.tab) || readImproveState().tab);
   const [savedPlan, setSavedPlan] = useState<WeeklyPlan | null>(() => loadPlan());
   const [progress, setProgress] = useState<Record<string, DrillProgress>>(() => loadDrillProgress());
   const [rawFilter, setFilter] = useState<ShowFilter>(() => readImproveState().filter);
@@ -66,7 +69,10 @@ export function ImproveView({ theme, onOpenGame }: Props) {
   // Deeper re-search of mistakes (background, low priority, only while this tab is open). Covers all games.
   const { confirmed, hiddenAlways, workerState } = useConfirmations(insAll.mistakes, progress, tab === "drills" && !loading);
   // The drill on screen is pinned by id so a re-sorted list (new analysis landing) can't swap it out.
-  const [drillId, setDrillId] = useState<string | null>(null);
+  const [drillId, setDrillId] = useState<string | null>(() => (comeback?.kind === "improve" ? comeback.drillId ?? null : null));
+  useEffect(() => {
+    if (comeback) clearReturnTo();
+  }, [comeback]);
 
   // This week's time-control goal, from your games; only used when a plan is (re)built, then it stays in the plan.
   const suggestedGoal = useMemo(() => suggestGoal(games), [games]);
