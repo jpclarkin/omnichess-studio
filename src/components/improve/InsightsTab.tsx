@@ -147,7 +147,10 @@ function CompareByTimeControl({ cmp }: { cmp: TimeControlComparison }) {
             {cols.map((c) => <td key={c.key} className="text-right font-mono">{fmtPct(c.accuracy)}</td>)}
           </tr>
           <tr className="border-t border-[#232733]">
-            <td className="py-1.5">Mistakes in time trouble</td>
+            <td className="py-1.5" title={`Time trouble: ${timeTroubleRule()}`}>
+              Mistakes in time trouble
+              <span className="block text-[10px] font-normal text-slate-500">time trouble = {timeTroubleRule()}</span>
+            </td>
             {cols.map((c) => <td key={c.key} className="text-right font-mono">{fmtPct(c.timeTroubleShare == null ? null : c.timeTroubleShare * 100)}</td>)}
           </tr>
         </tbody>
@@ -278,7 +281,8 @@ export function InsightsTab({ ins, timeControl = "all", comparison, patterns, on
         <div className="bg-[#151822] border border-[#2b3142] rounded-xl p-4">
           <h3 className="text-white font-bold text-sm mb-1">Where your mistakes come from</h3>
           <p className="text-xs text-slate-500 mb-3">
-            {ins.timeTroubleMistakes} of {ins.totalMistakes} happened in time trouble.
+            <span title={`Time trouble: ${timeTroubleRule()}`}>{ins.timeTroubleMistakes} of {ins.totalMistakes} happened in time trouble</span>
+            {" "}(time trouble = {timeTroubleRule()}).
           </p>
           <div className="space-y-2">
             {types.map((t) => (
