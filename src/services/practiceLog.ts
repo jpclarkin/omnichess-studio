@@ -12,7 +12,7 @@ export interface DrillAttemptPayload { drillId: string; correct: boolean; firstT
 export interface TaskDonePayload { taskId: string; done: boolean; weekKey: string; kind: string; focusId: string }
 export interface BotGamePayload { botId: string; elo?: number; result: "win" | "loss" | "draw"; plies: number; timeControl: string; source?: "play_it_out"; startFen?: string; drillId?: string }
 export interface PuzzleAttemptPayload { puzzleId: string; correct: boolean; hintsUsed: number; ms: number; theme: string; rating: number }
-export interface EngineMatchPayload { matched: boolean; strict: boolean; goal: number; streak: number; source: "game" | "puzzle" | "opening"; phase: "opening" | "middlegame" | "endgame"; ms: number }
+export interface EngineMatchPayload { matched: boolean; strict: boolean; goal: number; streak: number; source: "game" | "puzzle" | "opening"; phase: "opening" | "middlegame" | "endgame"; ms: number; /** 1-based position in the Engine match sequence. */ seqIndex?: number; /** Side to move for this guess. */ side?: "w" | "b" }
 export interface PlanBuiltPayload { weekKey: string; focusIds: string[] }
 export interface FeedbackPayload { target: "drill" | "task"; id: string; value: "too_easy" | "too_hard" | "ok" }
 
@@ -98,7 +98,10 @@ export function shapePayload<K extends PracticeKind>(kind: K, raw: PracticePaylo
       const source = MATCH_SOURCES.find((v) => v === p.source);
       const phase = MATCH_PHASES.find((v) => v === p.phase);
       if (!source || !phase) return null;
-      return out({ matched: bool(p.matched), strict: bool(p.strict), goal: count(p.goal, 10), streak: count(p.streak, 1000), source, phase, ms: count(p.ms, MAX_MS) });
+      const body: EngineMatchPayload = { matched: bool(p.matched), strict: bool(p.strict), goal: count(p.goal, 10), streak: count(p.streak, 1000), source, phase, ms: count(p.ms, MAX_MS) };
+      if (typeof p.seqIndex === "number" && Number.isFinite(p.seqIndex)) body.seqIndex = Math.max(1, count(p.seqIndex, 99));
+      if (p.side === "w" || p.side === "b") body.side = p.side;
+      return out(body);
     }
     case "plan_built": {
       const weekKey = text(p.weekKey, 20);

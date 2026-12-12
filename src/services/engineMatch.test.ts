@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { Chess } from "chess.js";
 import type { AnalyzedMove, EngineCandidateLine } from "../types/chess";
 import {
-  addRecent, advanceLine, applyGuess, clampGoal, createLineCache, defaultStats, isMatch, judgeMove, localDateKey, normalizeStoredLines,
+  addRecent, applyGuess, clampGoal, createLineCache, defaultStats, isMatch, judgeMove, localDateKey, normalizeStoredLines,
   CLEAR_BEST_MARGIN_CP, displayEvals, hasClearBestMove, parseStats, pickEngineMatchPositions, vetPosition, recordGuess, resolveGuess, suggestedGoal, type AnalyzeLines, type MatchLine, type PickGame,
 } from "./engineMatch";
-import { formatMoverEval, formatPv, progressText, flameLevel, resultHeadline, matchPercent, sideToMoveLabel, ENGINE_MATCH_BOARD_SIZE } from "./engineMatchDisplay";
+import { formatMoverEval, formatPv, progressText, flameLevel, resultHeadline, matchPercent, sideToMoveLabel, sideRatesText, matchConfirmation, ENGINE_MATCH_BOARD_SIZE } from "./engineMatchDisplay";
 
 const line = (uci: string, san: string, cp: number, mate: number | null = null): MatchLine => ({ uci, san, cp, mate, pvSan: [san], pvUci: [uci] });
 
@@ -172,7 +172,50 @@ describe("streak and goal", () => {
   });
 });
 
+describe("run per line", () => {
+  const d = new Date(2026, 11, 11, 10);
+  it("three lines each matched once never reach goal 3 (the run restarts per line)", () => {
+    let st = { ...defaultStats(d), goal: 3 };
+    let reached = 0;
+    for (let line = 0; line < 3; line++) {
+      const r = recordGuess(st, 0, true, "middlegame", d, true); // a new line starts at 0
+      st = r.stats;
+      if (r.goalReached) reached++;
+    }
+    expect(reached).toBe(0);
+    expect(st).toMatchObject({ best: 1, todayMatches: 3, todayGoals: 0 });
+  });
+  it("one line matched three times reaches goal 3 once and counts the goal", () => {
+    let st = { ...defaultStats(d), goal: 3 };
+    let run = 0;
+    const hits: boolean[] = [];
+    for (let i = 0; i < 4; i++) {
+      const r = recordGuess(st, run, true, "opening", d, i % 2 === 0);
+      st = r.stats;
+      run = r.streak;
+      hits.push(r.goalReached);
+    }
+    expect(hits).toEqual([false, false, true, false]);
+    expect(st).toMatchObject({ best: 4, todayGoals: 1 });
+  });
+  it("counts own-side and opponent-side plies, and leaves them alone when the side is unknown", () => {
+    let st = defaultStats(d);
+    st = recordGuess(st, 0, true, "opening", d, true).stats;
+    st = recordGuess(st, 1, false, "opening", d, false).stats;
+    st = recordGuess(st, 0, true, "opening", d).stats;
+    expect(st).toMatchObject({ ownMatched: 1, ownTotal: 1, oppMatched: 0, oppTotal: 1 });
+  });
+});
+
 describe("parseStats", () => {
+  it("old saves parse: new counters default to zero and best is kept", () => {
+    const old = JSON.stringify({ v: 1, goal: 4, strict: false, best: 6, dayKey: "2026-12-11", todayMatches: 2, todayGuesses: 3, totalGuesses: 10, totalMatches: 7, phases: {} });
+    expect(parseStats(old, new Date(2026, 11, 11))).toMatchObject({ best: 6, goal: 4, ownMatched: 0, ownTotal: 0, oppMatched: 0, oppTotal: 0, todayGoals: 0 });
+  });
+  it("repairs the side counters", () => {
+    const s = parseStats(JSON.stringify({ ownMatched: 9, ownTotal: 3, oppMatched: "x", oppTotal: -1, todayGoals: 2.7 }), new Date(2026, 11, 11));
+    expect(s).toMatchObject({ ownMatched: 3, ownTotal: 3, oppMatched: 0, oppTotal: 0, todayGoals: 2 });
+  });
   const now = new Date(2026, 11, 11);
   it("falls back to defaults on junk", () => {
     for (const raw of [null, "", "{", "[]", "42", '"x"']) expect(parseStats(raw, now)).toEqual(defaultStats(now));
@@ -283,19 +326,6 @@ describe("pickEngineMatchPositions", () => {
   });
 });
 
-describe("advanceLine", () => {
-  it("plays the user's move and the engine reply", () => {
-    const step = advanceLine(new Chess().fen(), "e2e4", "e7e5");
-    expect(step?.replySan).toBe("e5");
-    expect(new Chess(step!.fen).turn()).toBe("w");
-  });
-  it("ends the chain on a missing, illegal or terminal reply", () => {
-    expect(advanceLine(new Chess().fen(), "e2e4", null)).toBeNull();
-    expect(advanceLine(new Chess().fen(), "e2e4", "e2e4")).toBeNull();
-    expect(advanceLine(new Chess().fen(), "e2e5", "e7e5")).toBeNull();
-  });
-});
-
 describe("display helpers", () => {
   it("formats evals from the mover's side", () => {
     expect(formatMoverEval({ cp: 35, mate: null }, "w")).toBe("+0.35");
@@ -305,8 +335,9 @@ describe("display helpers", () => {
     expect(formatMoverEval({ cp: 1000, mate: 3 }, "b")).toBe("#-3");
   });
   it("progress, flame, headline, percent", () => {
-    expect(progressText(2, 3)).toBe("2 / 3 in a row");
-    expect(progressText(5, 3)).toBe("3 / 3 in a row");
+    expect(progressText(2, 3)).toBe("In this line: 2 / 3 plies");
+    expect(progressText(5, 3)).toBe("In this line: 3 / 3 plies");
+    expect(progressText(1, 1)).toBe("In this line: 1 / 1 ply");
     expect([0, 1, 3, 6].map(flameLevel)).toEqual([0, 1, 2, 3]);
     expect(resultHeadline(false, false)).toBe("Not quite");
     expect(resultHeadline(true, true)).toMatch(/top move/);
@@ -327,6 +358,25 @@ describe("engine-match tab wiring", () => {
   it("the tab is restorable on reload", async () => {
     const { parseLastTab } = await import("./lastTab");
     expect(parseLastTab("engine-match")).toBe("engine-match");
+  });
+});
+
+describe("follow-up positions are judged without the clarity filter", () => {
+  const fen = new Chess().fen();
+  const flat = [line("e2e4", "e4", 30), line("d2d4", "d4", 28), line("g1f3", "Nf3", 25)]; // three moves within tolerance
+  it("the position would be skipped as a start but accepts every near-best move", async () => {
+    expect(hasClearBestMove(flat, { color: "w" })).toBe(false);
+    for (const uci of ["e2e4", "d2d4", "g1f3"]) {
+      const r = await resolveGuess({ fen, played: { uci }, stored: flat, strict: false, analyze: async () => ({ lines: [], available: false }) });
+      expect(r.matched).toBe(true);
+    }
+  });
+  it("vetPosition requires a long enough engine line only when asked", async () => {
+    const short = async () => ({ lines: [line("e2e4", "e4", 100), line("d2d4", "d4", 20), line("g1f3", "Nf3", 10)], available: true });
+    expect((await vetPosition(fen, short)).status).toBe("clear");
+    expect((await vetPosition(fen, short, undefined, { minPlies: 3 })).status).toBe("unclear");
+    const long = async () => ({ lines: [{ ...line("e2e4", "e4", 100), pvSan: ["e4", "e5", "Nf3"], pvUci: ["e2e4", "e7e5", "g1f3"] }, line("d2d4", "d4", 20), line("g1f3", "Nf3", 10)], available: true });
+    expect((await vetPosition(fen, long, undefined, { minPlies: 3 })).status).toBe("clear");
   });
 });
 
@@ -421,6 +471,12 @@ describe("miss card data and labels", () => {
     expect(r).toMatchObject({ matched: false, playedIndex: 1, playedCp: 20, bestCp: 80 });
     expect(r.lines).toHaveLength(3);
     expect(formatPv(fen, r.lines[0].pvSan)).toBe("1. e4 e5 2. Nf3");
+  });
+  it("side rates show only with ten of each, and the confirmation hides other moves", () => {
+    expect(sideRatesText({ ownMatched: 8, ownTotal: 10, oppMatched: 5, oppTotal: 9 })).toBeNull();
+    expect(sideRatesText({ ownMatched: 78, ownTotal: 100, oppMatched: 54, oppTotal: 100 })).toBe("Your moves 78% \u00b7 opponent's replies 54%");
+    expect(matchConfirmation("Nf3", true, "Nf3")).toBe("Match: Nf3 was the engine's choice");
+    expect(matchConfirmation("Nc3", false, "Nf3")).toBe("Match: Nc3 (within 0.15 of the engine's best Nf3)");
   });
   it("the board size constant caps at 640px", () => expect(ENGINE_MATCH_BOARD_SIZE).toContain("640px"));
 });
