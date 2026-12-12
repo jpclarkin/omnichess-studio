@@ -10,7 +10,7 @@
 import type { GamePhase } from "../types/chess";
 import type { GameRecord, TimeClass } from "./gameStore";
 import { profileComparisonLine, compareTimeControls } from "./timeControlCompare";
-import { computeInsightsByTimeControl } from "./timeControlFilter";
+import { computeInsightsByTimeControl, TC_LABELS, TC_KEYS, type TcKey } from "./timeControlFilter";
 import { computeInsights, MISTAKE_LABELS, type MistakeType } from "./insights";
 import { buildOpeningTree } from "./openingTree";
 import { compareToRepertoire, parseRepertoire, type RepertoireColor } from "./repertoire";
@@ -22,6 +22,10 @@ export const MIN_MISTAKES_PER_TYPE = 3;
 export const MIN_TOTAL_MISTAKES = 8;
 export const MIN_PHASE_MOVES = 30;
 export const MIN_REPERTOIRE_GAMES = 5;
+/** Below this many analysed games the patterns are tentative (three times the minimum). */
+export const SMALL_SAMPLE_GAMES = MIN_ANALYZED_GAMES * 3;
+/** Minimum analysed games for a time control to get its own profile line. */
+export const MIN_TC_GAMES = MIN_ANALYZED_GAMES;
 
 export interface ProfileRating {
   timeClass: TimeClass;
@@ -60,8 +64,23 @@ export interface PlayerProfile {
   trend: { timeClass: TimeClass; gap: number; window: number; summary: string } | null;
   repertoire: { w: RepertoireNote | null; b: RepertoireNote | null; imported: boolean };
   planFocus: string[];
+  /** Games analysed in the stats window (what every pattern below is based on). */
+  windowGames: number;
+  /** Per-time-control stats, only for time controls with MIN_TC_GAMES+ analysed games, and only when at least two qualify. */
+  byTimeControl: ProfileTimeControl[];
   /** One line such as "Blitz vs rapid: hangs material about twice as often in blitz"; only when a clear difference exists. */
   timeControlNote: string | null;
+}
+
+export interface ProfileTimeControl {
+  timeClass: TcKey;
+  label: string;
+  games: number;
+  accuracy: number | null;
+  /** Share (0..1) of that time control's mistakes made in time trouble; null with too few mistakes. */
+  timeTroubleShare: number | null;
+  mistakes: number;
+  topMistake: { label: string; count: number } | null;
 }
 
 export interface RepertoireNote {
@@ -152,6 +171,23 @@ export function buildPlayerProfile(games: GameRecord[], opts: ProfileOptions = {
 
   const timeControlNote = reliable ? profileComparisonLine(compareTimeControls(computeInsightsByTimeControl(games, opts.window ?? 100))) : null;
 
+  const byTc = computeInsightsByTimeControl(games, opts.window ?? 100);
+  const byTimeControl: ProfileTimeControl[] = [];
+  for (const k of TC_KEYS) {
+    const x = byTc[k];
+    if (!x || x.windowGames < MIN_TC_GAMES) continue;
+    const top = (Object.entries(x.mistakeCounts) as [MistakeType, number][]).filter(([, c]) => c >= MIN_MISTAKES_PER_TYPE).sort((a, b) => b[1] - a[1])[0];
+    byTimeControl.push({
+      timeClass: k,
+      label: TC_LABELS[k],
+      games: x.windowGames,
+      accuracy: x.avgAccuracy != null ? Math.round(x.avgAccuracy) : null,
+      timeTroubleShare: x.totalMistakes >= MIN_TOTAL_MISTAKES / 2 ? x.timeTroubleMistakes / x.totalMistakes : null,
+      mistakes: x.totalMistakes,
+      topMistake: top ? { label: MISTAKE_LABELS[top[0]], count: top[1] } : null,
+    });
+  }
+
   const t = ins.perfTrends.trends[0];
   const rep = opts.repertoire;
   const wNote = rep ? repertoireNote(games, rep.w, "w") : null;
@@ -172,6 +208,8 @@ export function buildPlayerProfile(games: GameRecord[], opts: ProfileOptions = {
     trend: t && t.gap != null ? { timeClass: t.timeClass, gap: t.gap, window: t.window, summary: t.summary } : null,
     repertoire: { w: wNote, b: bNote, imported: !!(wNote || bNote) },
     planFocus: (opts.planFocus ?? []).slice(0, 3),
+    windowGames: ins.windowGames,
+    byTimeControl: byTimeControl.length >= 2 ? byTimeControl : [],
     timeControlNote,
   };
 }
@@ -194,9 +232,11 @@ export function formatPlayerProfile(p: PlayerProfile): string {
   const L: string[] = [];
   const { win, draw, loss } = p.record;
   L.push(`Games in archive: ${p.gamesTotal} (${p.analyzedGames} engine-analysed; record ${win}W ${draw}D ${loss}L).`);
-  if (!p.reliable) L.push(`Only ${p.analyzedGames} analysed game(s): not enough games yet for reliable patterns. Do not claim habits.`);
+  L.push(`Everything below is based on ${p.windowGames} analysed game(s).`);
+  if (!p.reliable) L.push(`Only ${p.windowGames} analysed game(s): not enough games yet for reliable patterns. Do not claim habits.`);
+  else if (p.windowGames < SMALL_SAMPLE_GAMES) L.push(`Caution: small sample (under ${SMALL_SAMPLE_GAMES} games); present patterns as tentative.`);
 
-  if (p.ratings.length) L.push("Ratings: " + p.ratings.slice(0, 3).map((r) => `${r.timeClass} ${r.rating}`).join(", ") + ".");
+  if (p.ratings.length) L.push("Ratings: " + p.ratings.slice(0, 4).map((r) => `${r.timeClass} ${r.rating}`).join(", ") + ".");
 
   for (const c of ["w", "b"] as const) {
     const o = p.openings[c];
@@ -221,7 +261,14 @@ export function formatPlayerProfile(p: PlayerProfile): string {
 
   const ph = Object.entries(p.phaseAccuracy);
   if (ph.length) L.push("Accuracy by phase: " + ph.map(([k, v]) => `${k} ${v}%`).join(", ") + ".");
-  if (p.timeTroubleShare != null) L.push(`Time trouble: ${pct(p.timeTroubleShare)}% of mistakes came with under 30s or 10% of the clock left.`);
+  if (p.timeTroubleShare != null) L.push(`Time trouble overall: ${pct(p.timeTroubleShare)}% of mistakes came with under 30s or 10% of the clock left.`);
+  for (const t of p.byTimeControl) {
+    const bits = [`${t.games} games`];
+    if (t.accuracy != null) bits.push(`accuracy ${t.accuracy}%`);
+    if (t.timeTroubleShare != null) bits.push(`${pct(t.timeTroubleShare)}% of ${t.mistakes} mistakes in time trouble`);
+    if (t.topMistake) bits.push(`top mistake ${t.topMistake.label} (${t.topMistake.count})`);
+    L.push(`${t.label}: ${bits.join(", ")}.`);
+  }
   if (p.trend) L.push(`Recent trend: ${p.trend.summary}`);
   if (p.timeControlNote) L.push(p.timeControlNote + ".");
 

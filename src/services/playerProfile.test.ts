@@ -141,3 +141,40 @@ describe("time control note", () => {
     expect(formatPlayerProfile(p)).toContain("Blitz vs rapid:");
   });
 });
+
+describe("profile sample-size and per-time-control lines", () => {
+  const mixed = () => [
+    ...many(7, { timeClass: "bullet", blunders: 3, clock: 4 }),
+    ...Array.from({ length: 7 }, (_, i) => game(50 + i, { timeClass: "blitz", blunders: 3 })),
+  ];
+
+  it("states the sample size and a small-sample caution", () => {
+    const t = formatPlayerProfile(buildPlayerProfile(many(8, { blunders: 2 })));
+    expect(t).toContain("based on 8 analysed game(s)");
+    expect(t).toContain("Caution: small sample");
+    expect(t).toContain("Ratings: blitz");
+    expect(t).toContain("As White: Italian Game 8g");
+    const big = formatPlayerProfile(buildPlayerProfile(many(20, { blunders: 2 })));
+    expect(big).toContain("based on 20 analysed game(s)");
+    expect(big).not.toContain("Caution: small sample");
+  });
+
+  it("adds one line per time control with enough games, with that control's own time-trouble share", () => {
+    const p = buildPlayerProfile(mixed());
+    expect(p.byTimeControl.map((t) => t.timeClass)).toEqual(["bullet", "blitz"]);
+    const t = formatPlayerProfile(p);
+    expect(t).toMatch(/Bullet: 7 games, accuracy \d+%, 100% of 21 mistakes in time trouble/);
+    expect(t).toMatch(/Blitz: 7 games, accuracy \d+%, 0% of 21 mistakes in time trouble/);
+    expect(t).toContain("Time trouble overall:");
+  });
+
+  it("omits per-time-control lines for controls under the minimum or when only one qualifies", () => {
+    expect(buildPlayerProfile(many(8, { blunders: 2 })).byTimeControl).toEqual([]);
+    const p = buildPlayerProfile([...many(7, { blunders: 2 }), ...Array.from({ length: 3 }, (_, i) => game(70 + i, { timeClass: "rapid" }))]);
+    expect(p.byTimeControl).toEqual([]);
+  });
+
+  it("stays compact (about 250-350 tokens or fewer)", () => {
+    expect(formatPlayerProfile(buildPlayerProfile(mixed())).length / 4).toBeLessThan(350);
+  });
+});

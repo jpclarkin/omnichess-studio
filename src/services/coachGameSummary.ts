@@ -52,12 +52,29 @@ function signedPawns(cp: number): string {
   return `${p >= 0 ? "+" : "-"}${Math.abs(p).toFixed(1)}`;
 }
 
+/** The engine's top-line eval in the position BEFORE the move (what the best move would have kept), White's view. Null when unknown. */
+export function formatBestLineEval(m: AnalyzedMove): string | null {
+  const s = m.scoreBefore;
+  if (s) {
+    if (s.mate != null) return s.mate < 0 ? `-M${Math.abs(s.mate)}` : `M${s.mate}`;
+    if (Number.isFinite(s.cp)) return signedPawns(s.cp);
+  }
+  return Number.isFinite(m.evalBefore) ? signedPawns(m.evalBefore) : null;
+}
+
+/** The engine's preferred move with its move number in the same notation as the played move, e.g. "6... h6". */
+export function preferredLabel(m: AnalyzedMove): string {
+  return moveLabel({ moveNumber: m.moveNumber, color: m.color, san: m.bestMoveSan });
+}
+
 function tableLine(m: AnalyzedMove, studentColor: Side | undefined): string {
   const ev = formatEval(m);
   const g = effGrade(m);
-  const pref = !PERFECT_GRADES.has(g) && m.bestMoveSan && m.bestMoveSan !== m.san ? `; engine preferred ${m.bestMoveSan}` : "";
+  const differs = !PERFECT_GRADES.has(g) && m.bestMoveSan && m.bestMoveSan !== m.san;
+  const kept = differs ? formatBestLineEval(m) : null;
+  const pref = differs ? `; engine's ${preferredLabel(m)} would have kept${kept ? ` ${kept}` : " a better eval"}` : "";
   const mark = studentColor && m.color === studentColor ? " *" : "";
-  return `${moveLabel(m)}${mark} (${gradeText(g)}${ev ? `, ${ev}` : ""}${pref})`;
+  return `${moveLabel(m)}${mark} (${gradeText(g)}${ev ? `, eval after ${ev}` : ""}${pref})`;
 }
 
 /** Grade shown to the coach: an error-graded move that is the engine's own top move counts as best (stored data unchanged). */
@@ -99,9 +116,11 @@ function evalTable(moves: AnalyzedMove[], studentColor: Side | undefined): strin
   const legend = studentColor
     ? "Evals are in pawns from White's point of view (M3 = White mates in 3, -M3 = Black mates in 3); * marks the student's moves."
     : "Evals are in pawns from White's point of view (M3 = White mates in 3, -M3 = Black mates in 3).";
+  const legendEval =
+    ' "eval after" is the evaluation after the played move; "would have kept" is the evaluation the engine\'s preferred move keeps (its top line before the move). They are two alternatives from the same position, NOT a before/after change. Quote the move numbers exactly as listed. If the preferred move uses a different piece than the played move, just say the engine preferred it.';
   const out: string[] = [];
   if (ordered.length <= MAX_TABLE_PLIES) {
-    out.push(`Move-by-move evaluations (every ply, engine-graded; eval is after the move). ${legend}`);
+    out.push(`Move-by-move evaluations (every ply, engine-graded). ${legend}${legendEval}`);
     out.push(...ordered.map((m) => tableLine(m, studentColor)));
     return out;
   }
@@ -110,7 +129,7 @@ function evalTable(moves: AnalyzedMove[], studentColor: Side | undefined): strin
     if (i < TABLE_HEAD_PLIES || i >= ordered.length - TABLE_TAIL_PLIES || effGrade(m) !== "good" && !PERFECT_GRADES.has(effGrade(m))) keep.add(i);
   });
   out.push(
-    `Move-by-move evaluations (trimmed: this game has ${ordered.length} plies, so only the first ${TABLE_HEAD_PLIES}, every inaccuracy/mistake/blunder/missed win, and the last ${TABLE_TAIL_PLIES} are listed; "..." marks omitted good or best moves). ${legend}`
+    `Move-by-move evaluations (trimmed: this game has ${ordered.length} plies, so only the first ${TABLE_HEAD_PLIES}, every inaccuracy/mistake/blunder/missed win, and the last ${TABLE_TAIL_PLIES} are listed; "..." marks omitted good or best moves). ${legend}${legendEval}`
   );
   let prev = -1;
   ordered.forEach((m, i) => {
@@ -159,7 +178,7 @@ function topErrors(moves: AnalyzedMove[], color: Side, cap: number): AnalyzedMov
 }
 
 function momentLine(m: AnalyzedMove, who: string): string {
-  const best = m.bestMoveSan && m.bestMoveSan !== m.san ? `; engine preferred ${m.bestMoveSan}` : "";
+  const best = m.bestMoveSan && m.bestMoveSan !== m.san ? `; engine preferred ${preferredLabel(m)}` : "";
   return `- ${who}${moveLabel(m)} (${gradeText(m.grade)}, ${costText(m)}${best})`;
 }
 
