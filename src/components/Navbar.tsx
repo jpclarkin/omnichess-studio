@@ -78,9 +78,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <header ref={headerRef} className="w-full bg-[#11131a] border-b border-[#232733] sticky top-0 z-40 px-4 py-1.5 sm:py-2.5">
       {/* The controls group below is absolutely pinned to the header's top-right corner (= the viewport corner, since the
-          header is full width and never padded by the coach). This container just leaves room for it at 2xl, where the
-          tabs share the first row. */}
-      <div className="max-w-7xl 2xl:max-w-none mx-auto 2xl:pr-[23rem] flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          header is full width and never padded by the coach). The header is full width with equal px-4 padding: brand at
+          the left padding, controls at the right padding, and at 2xl the tabs are centered on the viewport. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         {/* Brand */}
         <div className="flex items-center gap-3 min-h-9">
           <div className="hidden sm:flex w-8 h-8 rounded-lg bg-[#1a1d27] border border-[#2f3547] items-center justify-center text-emerald-400 font-bold text-lg select-none">
@@ -108,7 +108,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         <nav
           ref={navRef}
           aria-label="Main"
-          className="[mask-image:linear-gradient(to_right,transparent,#000_12px,#000_calc(100%-12px),transparent)] 2xl:[mask-image:none] order-last 2xl:order-none w-full 2xl:w-auto flex flex-nowrap overflow-x-auto 2xl:overflow-visible 2xl:flex-wrap items-center justify-start sm:justify-center gap-1 bg-[#161821] p-1 rounded-lg border border-[#262a36]"
+          className="[mask-image:linear-gradient(to_right,transparent,#000_12px,#000_calc(100%-12px),transparent)] 2xl:[mask-image:none] order-last w-full 2xl:absolute 2xl:left-1/2 2xl:-translate-x-1/2 2xl:order-none 2xl:w-auto flex flex-nowrap overflow-x-auto 2xl:overflow-visible 2xl:flex-wrap items-center justify-start sm:justify-center gap-1 bg-[#161821] p-1 rounded-lg border border-[#262a36]"
         >
           {modes.map((m) => {
             const isActive = currentMode === m.id;
