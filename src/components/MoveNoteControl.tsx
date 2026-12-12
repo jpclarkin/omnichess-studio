@@ -3,6 +3,15 @@ import { NotebookPen, Pencil, Trash2 } from "lucide-react";
 import { useNoteUndo } from "./useNoteUndo";
 import { MAX_NOTE_CHARS, moveNotes, noteKey, type MoveNote, type NoteTarget } from "../services/moveNotes";
 
+/**
+ * Min-height of the note area. Deleting from the editor swaps a tall textarea for a short "Add a note" button, and Undo
+ * swaps it for the saved note, so the area keeps the editor's height (held at delete time) in every non-editing state:
+ * "Add a note", the saved note and the "Note deleted - Undo" moment are all inside one box of the same height.
+ */
+export function noteAreaMinHeight(editing: boolean, heldHeight: number | null): number | undefined {
+  return !editing && heldHeight ? heldHeight : undefined;
+}
+
 interface Props {
   target: NoteTarget;
   /** Callout heading shown above a saved note (drills: "Your note from the review"). */
@@ -24,6 +33,8 @@ export function MoveNoteControl({ target, heading, prominent }: Props) {
   const [saved, setSaved] = useState(false);
   const { deleted, remove, undo } = useNoteUndo();
   const box = useRef<HTMLDivElement>(null);
+  const area = useRef<HTMLDivElement>(null);
+  const [held, setHeld] = useState<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -60,6 +71,7 @@ export function MoveNoteControl({ target, heading, prominent }: Props) {
 
   return (
     <div ref={box} className="text-xs" data-testid="move-note">
+      <div ref={area} style={{ minHeight: noteAreaMinHeight(editing, held) }}>
       {editing ? (
         <div className="flex flex-col gap-1.5">
           <label className="sr-only" htmlFor={`note-${id}`}>
@@ -87,6 +99,7 @@ export function MoveNoteControl({ target, heading, prominent }: Props) {
               <button
                 type="button"
                 onClick={() => {
+                  setHeld(area.current?.offsetHeight ?? null);
                   void remove(id);
                   setEditing(false);
                 }}
@@ -132,6 +145,7 @@ export function MoveNoteControl({ target, heading, prominent }: Props) {
           <NotebookPen className="w-3.5 h-3.5" /> Add a note
         </button>
       )}
+      </div>
       <div className="h-4 text-[10px] text-slate-500 mt-0.5" aria-live="polite">
         {deleted ? (
           <>
