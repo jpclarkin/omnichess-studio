@@ -12,7 +12,7 @@ export interface DrillAttemptPayload { drillId: string; correct: boolean; firstT
 export interface TaskDonePayload { taskId: string; done: boolean; weekKey: string; kind: string; focusId: string }
 export interface BotGamePayload { botId: string; elo?: number; result: "win" | "loss" | "draw"; plies: number; timeControl: string; source?: "play_it_out"; startFen?: string; drillId?: string }
 export interface PuzzleAttemptPayload { puzzleId: string; correct: boolean; hintsUsed: number; ms: number; theme: string; rating: number }
-export interface EngineMatchPayload { matched: boolean; strict: boolean; goal: number; streak: number; source: "game" | "puzzle" | "opening"; phase: "opening" | "middlegame" | "endgame"; ms: number; /** 1-based position in the Engine match sequence. */ seqIndex?: number; /** Side to move for this guess. */ side?: "w" | "b" }
+export interface EngineMatchPayload { matched: boolean; strict: boolean; goal: number; streak: number; source: "game" | "puzzle" | "opening"; phase: "opening" | "middlegame" | "endgame"; ms: number; /** 1-based position in the Engine match sequence. */ seqIndex?: number; /** Side to move for this guess. */ side?: "w" | "b"; /** "calc": one submitted Calculate-the-line round (one event per line). */ mode?: "calc"; /** Calculate the line: plies entered. */ len?: number; /** Calculate the line: unbroken run of matched plies from ply 1. */ run?: number }
 export interface EvalGuessPayload {
   mode: "quick" | "precise";
   /** Actual band, -3 (Black winning) .. 3 (White winning). */
@@ -119,6 +119,11 @@ export function shapePayload<K extends PracticeKind>(kind: K, raw: PracticePaylo
       const body: EngineMatchPayload = { matched: bool(p.matched), strict: bool(p.strict), goal: count(p.goal, 10), streak: count(p.streak, 1000), source, phase, ms: count(p.ms, MAX_MS) };
       if (typeof p.seqIndex === "number" && Number.isFinite(p.seqIndex)) body.seqIndex = Math.max(1, count(p.seqIndex, 99));
       if (p.side === "w" || p.side === "b") body.side = p.side;
+      if (p.mode === "calc") {
+        body.mode = "calc";
+        if (typeof p.len === "number" && Number.isFinite(p.len)) body.len = Math.max(1, count(p.len, 7));
+        if (typeof p.run === "number" && Number.isFinite(p.run)) body.run = count(p.run, 7);
+      }
       return out(body);
     }
     case "eval_guess": {
