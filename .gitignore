@@ -25,3 +25,6 @@ dist-ssr
 
 # Stockfish build is copied from node_modules/stockfish by scripts/sync-engine.mjs
 public/stockfish/
+
+# Agent worktrees (see AGENTS.md)
+.claude/worktrees/
