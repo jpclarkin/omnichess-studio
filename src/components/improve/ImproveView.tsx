@@ -1,6 +1,6 @@
 import { logPractice } from "../../services/practiceLog";
 import { useEffect, useMemo, useState } from "react";
-import { ListChecks, Target, BarChart3, History } from "lucide-react";
+import { ListChecks, Target, BarChart3, History, SlidersHorizontal } from "lucide-react";
 import type { BoardTheme } from "../../types/chess";
 import { SyncPanel } from "./SyncPanel";
 import { PlanTab } from "./PlanTab";
@@ -20,7 +20,7 @@ import { compareTimeControls } from "../../services/timeControlCompare";
 import { computeInsightsByTimeControl, filterByTimeControl, resolveTimeControl, timeControlOptions, type TcFilter, type TcKey } from "../../services/timeControlFilter";
 import { countMotifs, MOTIF_LABELS, type MotifId } from "../../services/tacticMotifs";
 import { badgeCounts, captionCount, dueNowCount, filterDrills, focusCount, motifCounts, formatNextReview, gradeCounts, isDue, nextReviewAt, nextVisibleDrillId, typeCounts, visibleDrills, GRADE_FILTER_LABELS, type DueSpec, type GradeFilter } from "../../services/drillFilter";
-import { readImproveState, resolveShowFilter, saveImproveState, type ImproveTab, type ShowFilter } from "../../services/improveState";
+import { activeFilterCount, readImproveState, resolveShowFilter, saveImproveState, type ImproveTab, type ShowFilter } from "../../services/improveState";
 import { minePatterns, type Pattern } from "../../services/patterns";
 import { MISTAKE_LABELS, type MistakeType } from "../../services/insights";
 import {
@@ -56,7 +56,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
   const [grade, setGrade] = useState<GradeFilter>(() => readImproveState().grade);
   const [showAll, setShowAll] = useState<boolean>(() => readImproveState().showAll);
   const [inacc, setInacc] = useState<boolean>(() => readImproveState().inaccuracies);
-  const [filtersOpen] = useState<boolean>(() => readImproveState().filtersOpen);
+  const [filtersOpen, setFiltersOpen] = useState<boolean>(() => readImproveState().filtersOpen);
   // Deeper re-search of mistakes (background, low priority, only while this tab is open). Covers all games.
   const { confirmed, workerState } = useConfirmations(insAll.mistakes, progress, tab === "drills" && !loading);
   // The drill on screen is pinned by id so a re-sorted list (new analysis landing) can't swap it out.
@@ -162,6 +162,13 @@ export function ImproveView({ theme, onOpenGame }: Props) {
   const shown = useMemo(() => visibleDrills(drills, progress, showAll, drillId, now), [drills, progress, showAll, drillId, now]);
   const captionN = captionCount(showAll || !hiddenAlways.size ? drills : drills.filter((d) => !hiddenAlways.has(d.id)), progress, showAll, now);
   const current = currentDrill(shown, drillId);
+  const activeFilters = activeFilterCount({ filter, grade, inaccuracies: inacc, showAll });
+  // Start: back to the due view and onto the first due drill (the list is already ordered, due first).
+  const firstDueId = useMemo(() => drills.find((d) => isDue(d.id, progress, now) && !hiddenAlways.has(d.id))?.id ?? null, [drills, progress, now, hiddenAlways]);
+  const startDue = () => {
+    setShowAll(false);
+    setDrillId(firstDueId);
+  };
   const nextReview = nextReviewAt(drills, progress, now);
 
   const drillProgressFor = (focusId: FocusId) => {
@@ -246,6 +253,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
           }}
           onStartDrills={(id) => {
             setFilter({ kind: "focus", id });
+            setFiltersOpen(true); // show why the list is filtered
             setTimeControl("all"); // the plan covers all games, so its drills must not be hidden by a time control
             setGrade("all"); // a remembered grade could leave the focus area's drills looking empty
             setShowAll(false); // land on due drills; if none are due the "All caught up" state offers Practise anyway
@@ -256,6 +264,30 @@ export function ImproveView({ theme, onOpenGame }: Props) {
         />
       ) : tab === "drills" ? (
         <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span className="text-sm font-semibold text-white" aria-live="polite">{dueCount} due today</span>
+            <button
+              type="button"
+              disabled={!firstDueId}
+              title={firstDueId ? "Start with the first due drill" : "Nothing is due right now"}
+              onClick={startDue}
+              className="px-4 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold rounded-lg cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-emerald-700"
+            >
+              Start
+            </button>
+            <button
+              type="button"
+              onClick={() => setFiltersOpen((v) => !v)}
+              aria-expanded={filtersOpen}
+              aria-controls="drill-filters"
+              className="ml-auto px-2.5 py-1.5 text-xs bg-[#212634] text-slate-200 rounded-lg border border-[#30384c] cursor-pointer hover:bg-[#2a3042] inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden /> Filters
+              {activeFilters > 0 && <span className="text-[10px] bg-[#2b3245] px-1.5 rounded" aria-label={`${activeFilters} active`}>{activeFilters}</span>}
+            </button>
+          </div>
+          {filtersOpen && (
+          <div id="drill-filters" className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
             <div className="flex flex-nowrap items-center gap-2 min-w-0">
             <label htmlFor="drill-show" className="text-slate-400 shrink-0">Show:</label>
@@ -342,6 +374,8 @@ export function ImproveView({ theme, onOpenGame }: Props) {
           </div>
           {/* Reserved line: always the same height, so the status text never shifts the layout. */}
           <p className="h-4 -mt-2 text-[11px] leading-4 text-slate-500 truncate" aria-live="polite">{confirmStatusText(workerState)}</p>
+          </div>
+          )}
           {filter.kind !== "all" && filter.kind !== "pattern" && (
             <div className="bg-[#151822] border border-[#2b3142] rounded-xl px-4 py-2">
               <ResourceList focusId={filter.kind === "focus" ? filter.id : focusForMistakeType(filter.kind === "motif" ? "missed_tactic" : filter.id)} />
@@ -392,6 +426,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
           motifDueCount={(id: MotifId) => dueNowCount(ins, { grade: "all", motif: id, hidden: hiddenAlways.size ? hiddenAlways : undefined }, progress, now)}
           onPractisePattern={(p: Pattern) => {
             setFilter({ kind: "pattern", id: p.id });
+            setFiltersOpen(true); // show why the list is filtered
             setGrade("all"); // a remembered grade could hide the pattern's drills
             setInacc(false);
             setShowAll(false); // due drills only; "All caught up" offers Practise anyway
@@ -400,6 +435,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
           }}
           onPractiseMotif={(id) => {
             setFilter({ kind: "motif", id });
+            setFiltersOpen(true); // show why the list is filtered
             setGrade("all");
             setShowAll(false); // same landing as the plan's Start drills
             setDrillId(null);
