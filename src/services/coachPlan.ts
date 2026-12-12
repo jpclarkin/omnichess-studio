@@ -11,6 +11,7 @@ import { resourcesFor, type Resource } from "../data/resources";
 import { loadResourceHistory, priorPicks, recordPick, recordedPick, saveResourceHistory, type ResourceHistoryEntry } from "./resourceHistory";
 import type { Pattern } from "./patterns";
 import { nearestStaticFocus, type PatternFocusId, type StaticFocusId } from "./patternFocus";
+import { goalTitle, type GoalClass, type TimeControlGoal } from "./timeControlGoal";
 
 export type FocusId = StaticFocusId | PatternFocusId;
 
@@ -66,6 +67,15 @@ export interface PlanTask {
   /** 1-based ply to open the game at (the move that made it worth reviewing). Absent on older plans. */
   ply?: number;
   target?: number;
+  /**
+   * Tracked time-control goal (kind "play"). Absent on older plans, whose play task is just a generic
+   * "play 3 games" tick-box. `target` is the number of games.
+   */
+  goalClass?: GoalClass;
+  goalMinSeconds?: number;
+  goalMaxSeconds?: number;
+  /** Why this goal, computed from the player's numbers when the plan was built. */
+  goalWhy?: string;
 }
 
 export interface WeeklyPlan {
@@ -418,7 +428,7 @@ export function withTaskPlies(plan: WeeklyPlan, mistakes: readonly MistakeExampl
 }
 
 /** Create this week's tasks for the top focus areas. Keeps `done` for tasks that still exist. */
-export function buildWeeklyPlan(ins: Insights, previous?: WeeklyPlan | null, patterns: readonly Pattern[] = []): WeeklyPlan {
+export function buildWeeklyPlan(ins: Insights, previous?: WeeklyPlan | null, patterns: readonly Pattern[] = [], goal?: TimeControlGoal | null): WeeklyPlan {
   const key = weekKey();
   const focus = rankFocusAreas(ins, patterns).slice(0, 3);
   const tasks: PlanTask[] = [];
@@ -474,7 +484,17 @@ export function buildWeeklyPlan(ins: Insights, previous?: WeeklyPlan | null, pat
     }
   });
 
-  if (focus.length) {
+  // Rebuilding mid-week keeps the goal the week started with, so progress does not jump to another class.
+  const kept = previous && previous.weekKey === key ? previous.tasks.find((t) => t.id === `${key}:play` && taskGoal(t)) : undefined;
+  if (kept) goal = { ...taskGoal(kept)!, explain: kept.goalWhy ?? "" };
+  if (focus.length && goal) {
+    tasks.push({
+      id: `${key}:play`, day: 5, kind: "play", focusId: focus[0].id, target: goal.target,
+      title: goalTitle(goal),
+      detail: "Games from your synced accounts count automatically once they sync, and feed next week's stats.",
+      goalClass: goal.timeClass, goalMinSeconds: goal.minSeconds, goalMaxSeconds: goal.maxSeconds, goalWhy: goal.explain,
+    });
+  } else if (focus.length) {
     tasks.push({
       id: `${key}:play`, day: 5, kind: "play", focusId: focus[0].id, target: 3,
       title: "Play 3 games at 15+10 or slower",
@@ -507,6 +527,23 @@ export function loadPlan(): WeeklyPlan | null {
 /** The saved plan's priorities as "title — evidence" lines, most important first (empty when there is no plan). */
 export function planFocusLines(): string[] {
   return loadPlan()?.focus.slice(0, 3).map((f) => `${f.title} — ${f.evidence}`) ?? [];
+}
+
+/** The tracked goal on a task, or null for older plans / tasks without one. */
+export function taskGoal(t: PlanTask): Pick<TimeControlGoal, "timeClass" | "target" | "minSeconds" | "maxSeconds"> | null {
+  if (!t.goalClass || t.goalMinSeconds == null) return null;
+  return { timeClass: t.goalClass, target: t.target ?? 3, minSeconds: t.goalMinSeconds, maxSeconds: t.goalMaxSeconds };
+}
+
+/** The saved plan's goal for the current week (null when none, or the plan is from an earlier week). */
+export function currentPlanGoal(): { goal: NonNullable<ReturnType<typeof taskGoal>>; weekKey: string } | null {
+  const plan = loadPlan();
+  if (!plan || plan.weekKey !== weekKey()) return null;
+  for (const t of plan.tasks) {
+    const goal = taskGoal(t);
+    if (goal) return { goal, weekKey: plan.weekKey };
+  }
+  return null;
 }
 
 export function savePlan(p: WeeklyPlan) {

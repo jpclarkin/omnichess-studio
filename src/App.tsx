@@ -34,7 +34,7 @@ import { loadRepertoire, subscribeRepertoire } from "./services/repertoire";
 import { cloudSync } from "./services/cloudSync";
 import { getRatingOffsets, offsetKey, type RatingOffset } from "./services/ratingOffset";
 import { syncService } from "./services/syncService";
-import { planFocusLines } from "./services/coachPlan";
+import { currentPlanGoal, planFocusLines } from "./services/coachPlan";
 import { canTakeBack, cloneWithHistory, takeBack, takebackPlies } from "./engine/takeback";
 import { detectOpening } from "./data/openings";
 import { openingLineForView } from "./services/openingLabel";
@@ -208,7 +208,7 @@ export function App() {
   // Player profile for the AI coach: built from past games only, refreshed in the background when the
   // archive or repertoire changes (and once when the coach is first opened). getExtras reads the cache.
   useEffect(() => {
-    const refresh = () => void refreshPlayerProfile(() => gameStore.all(), () => ({ repertoire: loadRepertoire(), planFocus: planFocusLines() }));
+    const refresh = () => void refreshPlayerProfile(() => gameStore.all(), () => ({ repertoire: loadRepertoire(), planFocus: planFocusLines(), weeklyGoal: currentPlanGoal() }));
     const stale = () => {
       invalidatePlayerProfile();
       if (coachOpen) refresh();
