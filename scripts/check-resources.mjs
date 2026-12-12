@@ -11,7 +11,9 @@
  *   CHANGED  YouTube title or channel no longer matches what is stored (or Wikipedia page title differs)
  *   DEAD     404/410, oEmbed refused, DNS or network failure, or other HTTP error
  *   BLOCKED  lichess.org / chess.com answered 403 (Cloudflare blocks automated fetches), so not checked
- * Exit code is 1 when anything is DEAD; CHANGED and BLOCKED are reported but do not fail the run.
+ *   UNREACHABLE  the connection itself failed (refused, timed out, no DNS): this machine could not reach the site,
+ *            which says nothing about the link, so it is not checked
+ * Exit code is 1 when anything is DEAD; CHANGED, BLOCKED and UNREACHABLE are reported but do not fail the run.
  * Books are Open Library catalogue records, checked through its JSON API (title compared with the stored one);
  * Open Library requests run one at a time to stay polite.
  */
@@ -93,14 +95,19 @@ async function checkOnce(r) {
     if (host === "openlibrary.org") return await checkOpenLibrary(r);
     return await checkPage(r);
   } catch (e) {
-    return { status: "DEAD", detail: e?.cause?.code ?? e?.name ?? String(e) };
+    const code = e?.cause?.code ?? e?.code ?? e?.name ?? String(e);
+    // A failed connection is about this machine's network, not the link: don't call the link dead.
+    if (/^(ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|UND_ERR_CONNECT_TIMEOUT|TimeoutError|AbortError)$/.test(String(code))) {
+      return { status: "UNREACHABLE", detail: `${code} (could not connect from this machine)` };
+    }
+    return { status: "DEAD", detail: code };
   }
 }
 
 /** Retries flaky results (timeouts, rate limits, error pages) up to 3 times before reporting them. */
 async function check(r) {
   let out = await checkOnce(r);
-  for (let i = 1; i <= 2 && (out.status === "DEAD" || /Wikimedia Error/.test(out.detail)); i++) {
+  for (let i = 1; i <= 2 && (out.status === "DEAD" || out.status === "UNREACHABLE" || /Wikimedia Error/.test(out.detail)); i++) {
     await new Promise((res) => setTimeout(res, 2000 * i));
     out = await checkOnce(r);
   }
@@ -126,5 +133,5 @@ const pad = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s.padEnd(n));
 console.log(`${pad("STATUS", 8)} ${pad("ID", 42)} DETAIL`);
 for (const x of results) console.log(`${pad(x.status, 8)} ${pad(x.r.id, 42)} ${x.detail}`);
 const count = (s) => results.filter((x) => x.status === s).length;
-console.log(`\n${results.length} links: ${count("OK")} OK, ${count("CHANGED")} CHANGED TITLE, ${count("BLOCKED")} BLOCKED (not checked), ${count("DEAD")} DEAD`);
+console.log(`\n${results.length} links: ${count("OK")} OK, ${count("CHANGED")} CHANGED TITLE, ${count("BLOCKED")} BLOCKED and ${count("UNREACHABLE")} UNREACHABLE (not checked), ${count("DEAD")} DEAD`);
 process.exit(count("DEAD") ? 1 : 0);
