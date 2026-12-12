@@ -64,3 +64,13 @@ export function computeInsightsByTimeControl(games: GameRecord[], window = 100):
   }
   return out;
 }
+
+/** Screen-reader name for a time-control button, e.g. "Bullet, 34 games (34 analyzed)". */
+export function tcAriaLabel(o: Pick<TcOption, "label" | "games" | "analyzed">): string {
+  return `${o.label}, ${o.games} ${o.games === 1 ? "game" : "games"} (${o.analyzed} analyzed)`;
+}
+
+/** Tab badge counts: the Plan tab always covers all games, so its badges ignore the time-control selector. */
+export function pickBadgeSource<T>(tab: string, all: T, selected: T): T {
+  return tab === "plan" ? all : selected;
+}

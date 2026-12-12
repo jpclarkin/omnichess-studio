@@ -119,7 +119,7 @@ function CompareByTimeControl({ cmp }: { cmp: TimeControlComparison }) {
           <tr>
             <th className="text-left font-normal pb-1">Mistake type</th>
             {cols.map((c) => (
-              <th key={c.key} className="text-right font-normal">{c.label}<div className="text-[10px]">{c.games} games{c.comparable ? "" : " (too few)"}</div></th>
+              <th key={c.key} className="text-right font-normal px-2 min-w-[4.5rem] align-bottom">{c.label}<div className="text-[10px] leading-tight">{c.games} games{c.comparable ? "" : <><br />(too few)</>}</div></th>
             ))}
           </tr>
         </thead>
@@ -156,15 +156,15 @@ function CompareByTimeControl({ cmp }: { cmp: TimeControlComparison }) {
       <table className="w-full text-xs">
         <thead className="text-slate-500">
           <tr>
-            <th className="text-left font-normal pb-1">Opening</th><th className="text-left font-normal">As</th>
+            <th className="text-left font-normal pb-1">Opening</th><th className="text-left font-normal px-2">As</th>
             {cols.map((c) => <th key={c.key} className="text-right font-normal">{c.label}</th>)}
           </tr>
         </thead>
         <tbody className="text-slate-200">
           {cmp.openings.map((o) => (
             <tr key={o.color + o.name} className="border-t border-[#232733]">
-              <td className="py-1.5">{o.name}</td>
-              <td>{o.color === "w" ? "White" : "Black"}</td>
+              <td className="py-1.5 pr-2 min-w-[8rem]">{o.name}</td>
+              <td className="px-2 whitespace-nowrap">{o.color === "w" ? "White" : "Black"}</td>
               {cols.map((c) => {
                 const cell = o.cells[c.key as TcKey];
                 if (!cell) return <td key={c.key} className="text-right text-slate-600">—</td>;
@@ -200,9 +200,9 @@ function ExpectedCells({ o }: { o: OpeningStat }) {
   const dim = low ? "opacity-60 italic" : "";
   return (
     <>
-      <td className={`text-right font-mono ${dim}`} title={tip}>{o.expectedScore == null ? "—" : fmtPct(o.expectedScore * 100)}</td>
-      <td className="text-right font-mono">{fmtPct(o.score * 100)}</td>
-      <td className={`text-right font-mono ${dim} ${TONE_CLASS[low ? "neutral" : gapTone(gap)]}`} title={tip}>
+      <td className={`text-right font-mono px-2 whitespace-nowrap ${dim}`} title={tip}>{o.expectedScore == null ? "—" : fmtPct(o.expectedScore * 100)}</td>
+      <td className="text-right font-mono px-2 whitespace-nowrap">{fmtPct(o.score * 100)}</td>
+      <td className={`text-right font-mono px-2 whitespace-nowrap ${dim} ${TONE_CLASS[low ? "neutral" : gapTone(gap)]}`} title={tip}>
         {gap == null ? "—" : `${gap > 0 ? "+" : ""}${Math.round(gap)}`}
       </td>
     </>
@@ -290,7 +290,7 @@ export function InsightsTab({ ins, timeControl = "all", comparison, onOpenGame }
           <h3 className="text-white font-bold text-sm mb-3">By phase of the game</h3>
           <table className="w-full text-xs">
             <thead className="text-slate-500">
-              <tr><th className="text-left font-normal pb-1">Phase</th><th className="text-right font-normal">Accuracy</th><th className="text-right font-normal">Mistakes / 100 moves</th></tr>
+              <tr><th className="text-left font-normal pb-1">Phase</th><th className="text-right font-normal px-2 whitespace-nowrap">Accuracy</th><th className="text-right font-normal px-2 whitespace-nowrap">Mistakes / 100 moves</th></tr>
             </thead>
             <tbody className="text-slate-200">
               {(["opening", "middlegame", "endgame"] as const).map((p) => (
@@ -321,22 +321,22 @@ export function InsightsTab({ ins, timeControl = "all", comparison, onOpenGame }
         <table className="w-full text-xs">
           <thead className="text-slate-500">
             <tr>
-              <th className="text-left font-normal pb-1">Opening</th><th className="text-left font-normal">As</th>
-              <th className="text-right font-normal">Games</th><th className="text-right font-normal">Score</th>
-              <th className="text-right font-normal">After move 12</th><th className="text-right font-normal" title="Average win probability after move 12, per game">Expected</th><th className="text-right font-normal">Actual</th><th className="text-right font-normal" title="Actual minus expected, in percentage points">Gap</th><th className="text-right font-normal">Accuracy (moves 1–12)</th><th className="text-right font-normal">Latest game</th>
+              <th className="text-left font-normal pb-1">Opening</th><th className="text-left font-normal px-2">As</th>
+              <th className="text-right font-normal px-2 whitespace-nowrap">Games</th><th className="text-right font-normal px-2 whitespace-nowrap">Score</th>
+              <th className="hidden sm:table-cell text-right font-normal px-2 whitespace-nowrap">After move 12</th><th className="text-right font-normal px-2 whitespace-nowrap" title="Average win probability after move 12, per game">Expected</th><th className="text-right font-normal px-2 whitespace-nowrap">Actual</th><th className="text-right font-normal px-2 whitespace-nowrap" title="Actual minus expected, in percentage points">Gap</th><th className="text-right font-normal px-2 whitespace-nowrap">Accuracy (moves 1–12)</th><th className="hidden sm:table-cell text-right font-normal px-2 whitespace-nowrap">Latest game</th>
             </tr>
           </thead>
           <tbody className="text-slate-200">
             {ins.openings.slice(0, 15).map((o) => (
               <tr key={o.key} className="border-t border-[#232733]">
-                <td className="py-1.5">{o.name}</td>
-                <td>{o.color === "w" ? "White" : "Black"}</td>
-                <td className="text-right font-mono">{o.games}</td>
-                <td className="text-right font-mono">{fmtPct(o.score * 100)}</td>
-                <td className={`text-right font-mono ${(o.avgEvalAt12 ?? 0) <= -60 ? "text-rose-400" : (o.avgEvalAt12 ?? 0) >= 60 ? "text-emerald-400" : ""}`}>{fmtPawns(o.avgEvalAt12)}</td>
+                <td className="py-1.5 pr-2 min-w-[8rem]">{o.name}</td>
+                <td className="px-2 whitespace-nowrap">{o.color === "w" ? "White" : "Black"}</td>
+                <td className="text-right font-mono px-2 whitespace-nowrap">{o.games}</td>
+                <td className="text-right font-mono px-2 whitespace-nowrap">{fmtPct(o.score * 100)}</td>
+                <td className={`hidden sm:table-cell text-right font-mono px-2 whitespace-nowrap ${(o.avgEvalAt12 ?? 0) <= -60 ? "text-rose-400" : (o.avgEvalAt12 ?? 0) >= 60 ? "text-emerald-400" : ""}`}>{fmtPawns(o.avgEvalAt12)}</td>
                 <ExpectedCells o={o} />
-                <td className="text-right font-mono">{fmtPct(o.openingAccuracy)}</td>
-                <td className="text-right">
+                <td className="text-right font-mono px-2 whitespace-nowrap">{fmtPct(o.openingAccuracy)}</td>
+                <td className="hidden sm:table-cell text-right px-2 whitespace-nowrap">
                   <button onClick={() => onOpenGame(o.latestGameId)} title="Open your most recent game in this opening" className="text-sky-300 hover:text-sky-200 cursor-pointer">{fmtDate(o.latestEndTime)}</button>
                 </td>
               </tr>

@@ -9,6 +9,7 @@ import { InsightsTab } from "./InsightsTab";
 import { GamesTab } from "./GamesTab";
 import { DrillTrainer } from "./DrillTrainer";
 import { useGames, useInsights } from "./hooks";
+import { pickBadgeSource } from "../../services/timeControlFilter";
 import { TimeControlSelector } from "./TimeControlSelector";
 import { compareTimeControls } from "../../services/timeControlCompare";
 import { computeInsightsByTimeControl, filterByTimeControl, resolveTimeControl, timeControlOptions, type TcFilter, type TcKey } from "../../services/timeControlFilter";
@@ -101,11 +102,15 @@ export function ImproveView({ theme, onOpenGame }: Props) {
     return solvedThisWeek(progress, new Set(drillsFor(area, insAll.mistakes).map((m) => m.id)), plan.weekKey);
   };
 
+  // The Plan tab covers all games (selector disabled), so its badges must not show the remembered time control.
+  const badgeIns = pickBadgeSource(tab, insAll, ins);
+  const badgeGames = pickBadgeSource(tab, games, tcGames);
+
   const tabs: { id: Tab; label: string; icon: typeof ListChecks; badge?: string }[] = [
     { id: "plan", label: "Plan", icon: ListChecks },
-    { id: "drills", label: "My mistakes", icon: Target, badge: ins.mistakes.length ? String(ins.mistakes.length) : undefined },
+    { id: "drills", label: "My mistakes", icon: Target, badge: badgeIns.mistakes.length ? String(badgeIns.mistakes.length) : undefined },
     { id: "insights", label: "Insights", icon: BarChart3 },
-    { id: "games", label: "Games", icon: History, badge: tcGames.length ? String(tcGames.length) : undefined },
+    { id: "games", label: "Games", icon: History, badge: badgeGames.length ? String(badgeGames.length) : undefined },
   ];
 
   return (
@@ -145,6 +150,10 @@ export function ImproveView({ theme, onOpenGame }: Props) {
         <PlanTab
           plan={plan}
           drillProgressFor={drillProgressFor}
+          drillCountFor={(id) => {
+            const area = plan.focus.find((f) => f.id === id);
+            return area ? drillsFor(area, insAll.mistakes).length : 0;
+          }}
           onToggle={(id) => updatePlan({ ...plan, done: { ...plan.done, [id]: !plan.done[id] } })}
           onRebuild={() => updatePlan(buildWeeklyPlan(insAll, plan))}
           onStartDrills={(id) => {
@@ -158,11 +167,12 @@ export function ImproveView({ theme, onOpenGame }: Props) {
         />
       ) : tab === "drills" ? (
         <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <label htmlFor="drill-show" className="text-slate-400">Show:</label>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+            <div className="flex flex-nowrap items-center gap-2 min-w-0">
+            <label htmlFor="drill-show" className="text-slate-400 shrink-0">Show:</label>
             <select
               id="drill-show"
-              className="bg-[#0f1118] border border-[#2b3142] rounded-lg px-2 py-1.5 text-slate-200"
+              className="bg-[#0f1118] border border-[#2b3142] rounded-lg px-2 py-1.5 text-slate-200 min-w-0 max-w-full"
               value={filter.kind === "all" ? "all" : `${filter.kind}:${filter.id}`}
               onChange={(e) => {
                 const v = e.target.value;
@@ -182,7 +192,9 @@ export function ImproveView({ theme, onOpenGame }: Props) {
                 <option key={t} value={`type:${t}`}>{MISTAKE_LABELS[t]} ({byType[t] ?? 0})</option>
               ))}
             </select>
-            <label htmlFor="drill-grade" className="text-slate-400">Grade:</label>
+            </div>
+            <div className="flex flex-nowrap items-center gap-2">
+            <label htmlFor="drill-grade" className="text-slate-400 shrink-0">Grade:</label>
             <select
               id="drill-grade"
               className="bg-[#0f1118] border border-[#2b3142] rounded-lg px-2 py-1.5 text-slate-200"
@@ -197,6 +209,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
                 <option key={g} value={g}>{GRADE_FILTER_LABELS[g]} ({counts[g]})</option>
               ))}
             </select>
+            </div>
             <span className="text-slate-500">{drills.length} {drills.length === 1 ? "position" : "positions"} · due and costliest first</span>
           </div>
           {filter.kind !== "all" && (
