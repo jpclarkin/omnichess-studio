@@ -14,7 +14,8 @@ import { pickBadgeSource } from "../../services/timeControlFilter";
 import { TimeControlSelector } from "./TimeControlSelector";
 import { compareTimeControls } from "../../services/timeControlCompare";
 import { computeInsightsByTimeControl, filterByTimeControl, resolveTimeControl, timeControlOptions, type TcFilter, type TcKey } from "../../services/timeControlFilter";
-import { captionCount, filterDrills, focusCount, formatNextReview, gradeCounts, isDue, nextReviewAt, nextVisibleDrillId, typeCounts, visibleDrills, GRADE_FILTER_LABELS, type DueSpec, type GradeFilter } from "../../services/drillFilter";
+import { countMotifs, MOTIF_LABELS, type MotifId } from "../../services/tacticMotifs";
+import { captionCount, filterDrills, focusCount, motifCounts, formatNextReview, gradeCounts, isDue, nextReviewAt, nextVisibleDrillId, typeCounts, visibleDrills, GRADE_FILTER_LABELS, type DueSpec, type GradeFilter } from "../../services/drillFilter";
 import { readImproveState, resolveShowFilter, saveImproveState, type ImproveTab, type ShowFilter } from "../../services/improveState";
 import { MISTAKE_LABELS, type MistakeType } from "../../services/insights";
 import {
@@ -70,10 +71,12 @@ export function ImproveView({ theme, onOpenGame }: Props) {
     setSavedPlan(p);
   };
 
+  const countsByMotif = useMemo(() => Object.fromEntries(countMotifs(ins.mistakes).map((m) => [m.id, m.count])), [ins.mistakes]);
+
   // A remembered focus / type may no longer exist (plan rebuilt, data changed): fall back to All.
   const filter = useMemo(
-    () => (loading ? rawFilter : resolveShowFilter(rawFilter, plan.focus.map((f) => f.id), ins.mistakeCounts)),
-    [loading, rawFilter, plan.focus, ins.mistakeCounts],
+    () => (loading ? rawFilter : resolveShowFilter(rawFilter, plan.focus.map((f) => f.id), ins.mistakeCounts, countsByMotif)),
+    [loading, rawFilter, plan.focus, ins.mistakeCounts, countsByMotif],
   );
 
   // Remember the sub-tab and filters for this browser session.
@@ -86,6 +89,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
       grade,
       inaccuracies: inacc,
       type: filter.kind === "type" ? filter.id : undefined,
+      motif: filter.kind === "motif" ? filter.id : undefined,
       area: filter.kind === "focus" ? plan.focus.find((f) => f.id === filter.id) : undefined,
     });
     return orderDrills(list, progress);
@@ -99,12 +103,14 @@ export function ImproveView({ theme, onOpenGame }: Props) {
   const due = useMemo<DueSpec | undefined>(() => (showAll ? undefined : { progress, now }), [showAll, progress, now]);
   const scope = useMemo(() => ({
     type: filter.kind === "type" ? filter.id : undefined,
+    motif: filter.kind === "motif" ? filter.id : undefined,
     area: filter.kind === "focus" ? plan.focus.find((f) => f.id === filter.id) : undefined,
     due,
     inaccuracies: inacc,
   }), [filter, plan.focus, due, inacc]);
   const counts = useMemo(() => gradeCounts(ins, scope), [ins, scope]);
   const byType = useMemo(() => typeCounts(ins, grade, due, inacc), [ins, grade, due, inacc]);
+  const byMotif = useMemo(() => motifCounts(ins, grade, due, inacc), [ins, grade, due, inacc]);
   const totalInFilter = drills.length;
   const dueCount = useMemo(() => filterDrills(ins, { ...scope, grade, due: { progress, now } }).length, [ins, scope, grade, progress, now]);
   // The drill on screen stays in the due list (pinned) until Next, even once solved.
@@ -211,7 +217,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
                 if (v === "all") setFilter({ kind: "all" });
                 else {
                   const [kind, id] = v.split(":");
-                  setFilter(kind === "focus" ? { kind: "focus", id: id as FocusId } : { kind: "type", id: id as MistakeType });
+                  setFilter(kind === "focus" ? { kind: "focus", id: id as FocusId } : kind === "motif" ? { kind: "motif", id: id as MotifId } : { kind: "type", id: id as MistakeType });
                 }
               }}
             >
@@ -221,6 +227,9 @@ export function ImproveView({ theme, onOpenGame }: Props) {
               ))}
               {(Object.keys(MISTAKE_LABELS) as MistakeType[]).filter((t) => ins.mistakeCounts[t]).map((t) => (
                 <option key={t} value={`type:${t}`}>{MISTAKE_LABELS[t]} ({byType[t] ?? 0})</option>
+              ))}
+              {countMotifs(ins.mistakes).filter((m) => m.id !== "other").map((m) => (
+                <option key={m.id} value={`motif:${m.id}`}>Tactic: {MOTIF_LABELS[m.id]} ({byMotif[m.id] ?? 0})</option>
               ))}
             </select>
             </div>
@@ -271,7 +280,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
           </div>
           {filter.kind !== "all" && (
             <div className="bg-[#151822] border border-[#2b3142] rounded-xl px-4 py-2">
-              <ResourceList focusId={filter.kind === "focus" ? filter.id : focusForMistakeType(filter.id)} />
+              <ResourceList focusId={filter.kind === "focus" ? filter.id : focusForMistakeType(filter.kind === "motif" ? "missed_tactic" : filter.id)} />
             </div>
           )}
           {current ? (
@@ -309,7 +318,15 @@ export function ImproveView({ theme, onOpenGame }: Props) {
           )}
         </div>
       ) : tab === "insights" ? (
-        <InsightsTab ins={ins} timeControl={timeControl} comparison={comparison} onOpenGame={(id) => onOpenGame(id)} />
+        <InsightsTab ins={ins} timeControl={timeControl} comparison={comparison} onOpenGame={(id) => onOpenGame(id)}
+          onPractiseMotif={(id) => {
+            setFilter({ kind: "motif", id });
+            setGrade("all");
+            setShowAll(false); // same landing as the plan's Start drills
+            setDrillId(null);
+            setTab("drills");
+          }}
+        />
       ) : (
         <GamesTab games={tcGames} allGames={games} onOpenGame={(id) => onOpenGame(id)} />
       )}
