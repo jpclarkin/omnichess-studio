@@ -4,7 +4,7 @@ import type { Insights, MistakeExample, MistakeType } from "./insights";
 export type GradeFilter = "all" | "inaccuracy" | "mistake" | "blunder" | "missed_win";
 
 export const GRADE_FILTER_LABELS: Record<Exclude<GradeFilter, "all">, string> = {
-  inaccuracy: "Inaccuracies",
+  inaccuracy: "Inaccuracies only",
   mistake: "Mistakes",
   blunder: "Blunders",
   missed_win: "Missed wins",
@@ -18,6 +18,8 @@ export interface DrillFilterSpec {
   area?: FocusArea;
   /** When set, keep only drills that are due at `now` (see isDue). */
   due?: DueSpec;
+  /** "Include inaccuracies" box: the `all` grade then also holds the inaccuracy list. Other grades ignore it. */
+  inaccuracies?: boolean;
 }
 
 export interface DueSpec {
@@ -35,15 +37,16 @@ type Source = Pick<Insights, "mistakes" | "inaccuracies">;
 
 /**
  * Counts per grade option, narrowed by the current Show selection (type / focus area) and the
- * Due now / All toggle (`scope.due`). `all` is the mistake/blunder/missed-win set and does NOT
- * include inaccuracies, which are a separate list; every count here uses the same scope, so no
- * option exceeds what that scope holds. With no scope these are the unfiltered totals.
+ * Due now / All toggle (`scope.due`). `all` is mistakes + blunders + missed wins, plus the
+ * inaccuracies when `scope.inaccuracies` is set, so mistake + blunder + missed_win (+ inaccuracy
+ * when the box is ticked) always sums to `all`. `inaccuracy` is always the count of the
+ * inaccuracy list in this scope (the "Include inaccuracies (n)" label and the "only" option).
  */
 export function gradeCounts(ins: Source, scope: Omit<DrillFilterSpec, "grade"> = {}): Record<GradeFilter, number> {
   const c: Record<GradeFilter, number> = { all: 0, inaccuracy: 0, mistake: 0, blunder: 0, missed_win: 0 };
-  const base = filterDrills(ins, { ...scope, grade: "all" });
-  c.all = base.length;
+  const base = filterDrills(ins, { ...scope, grade: "all", inaccuracies: false });
   c.inaccuracy = filterDrills(ins, { ...scope, grade: "inaccuracy" }).length;
+  c.all = base.length + (scope.inaccuracies ? c.inaccuracy : 0);
   for (const m of base) {
     if (m.grade === "mistake" || m.grade === "blunder" || m.grade === "missed_win") c[m.grade]++;
   }
@@ -51,21 +54,21 @@ export function gradeCounts(ins: Source, scope: Omit<DrillFilterSpec, "grade"> =
 }
 
 /** Counts per mistake type for the current grade selection. */
-export function typeCounts(ins: Source, grade: GradeFilter, due?: DueSpec): Record<MistakeType, number> {
+export function typeCounts(ins: Source, grade: GradeFilter, due?: DueSpec, inaccuracies = false): Record<MistakeType, number> {
   const c = {} as Record<MistakeType, number>;
-  for (const m of filterDrills(ins, { grade, due })) c[m.type] = (c[m.type] ?? 0) + 1;
+  for (const m of filterDrills(ins, { grade, due, inaccuracies })) c[m.type] = (c[m.type] ?? 0) + 1;
   return c;
 }
 
 /** Number of drills in a focus area for the current grade selection. */
-export function focusCount(ins: Source, grade: GradeFilter, area: FocusArea, due?: DueSpec): number {
-  return filterDrills(ins, { grade, area, due }).length;
+export function focusCount(ins: Source, grade: GradeFilter, area: FocusArea, due?: DueSpec, inaccuracies = false): number {
+  return filterDrills(ins, { grade, area, due, inaccuracies }).length;
 }
 
 /** Pure drill filtering: grade first, then the existing type / focus filter. Order is preserved. */
 export function filterDrills(ins: Source, spec: DrillFilterSpec): MistakeExample[] {
   let list: MistakeExample[];
-  if (spec.grade === "all") list = ins.mistakes;
+  if (spec.grade === "all") list = spec.inaccuracies ? [...ins.mistakes, ...ins.inaccuracies] : ins.mistakes;
   else if (spec.grade === "inaccuracy") list = ins.inaccuracies;
   else list = ins.mistakes.filter((m) => m.grade === spec.grade);
   if (spec.type) list = list.filter((m) => m.type === spec.type);

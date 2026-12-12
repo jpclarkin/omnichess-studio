@@ -42,15 +42,15 @@ describe("typeCounts / focusCount", () => {
 
 describe("parseImproveState", () => {
   it("defaults on junk", () => {
-    expect(parseImproveState("nope")).toEqual({ tab: "plan", filter: { kind: "all" }, grade: "all", timeControl: "all", showAll: false });
+    expect(parseImproveState("nope")).toEqual({ tab: "plan", filter: { kind: "all" }, grade: "all", timeControl: "all", showAll: false, inaccuracies: false });
     expect(parseImproveState(null).tab).toBe("plan");
   });
   it("round-trips valid state and rejects bad fields", () => {
     const s = parseImproveState(JSON.stringify({ tab: "drills", grade: "blunder", filter: { kind: "type", id: "hung_material" } }));
-    expect(s).toEqual({ tab: "drills", grade: "blunder", filter: { kind: "type", id: "hung_material" }, timeControl: "all", showAll: false });
+    expect(s).toEqual({ tab: "drills", grade: "blunder", filter: { kind: "type", id: "hung_material" }, timeControl: "all", showAll: false, inaccuracies: false });
     expect(parseImproveState(JSON.stringify({ timeControl: "blitz" })).timeControl).toBe("blitz");
     expect(parseImproveState(JSON.stringify({ timeControl: "hyperbullet" })).timeControl).toBe("all");
-    expect(parseImproveState(JSON.stringify({ tab: "x", grade: "y", filter: { kind: "z", id: 1 } }))).toEqual({ tab: "plan", filter: { kind: "all" }, grade: "all", timeControl: "all", showAll: false });
+    expect(parseImproveState(JSON.stringify({ tab: "x", grade: "y", filter: { kind: "z", id: 1 } }))).toEqual({ tab: "plan", filter: { kind: "all" }, grade: "all", timeControl: "all", showAll: false, inaccuracies: false });
   });
 });
 
@@ -154,5 +154,41 @@ describe("captionCount and scoped grade counts", () => {
     const due = { progress: { "1": pr(NOW + DAY), "3": pr(NOW + DAY) }, now: NOW };
     expect(gradeCounts(ins, { type: "missed_mate", due })).toMatchObject({ all: 0, inaccuracy: 0 });
     expect(filterDrills(ins, { grade: "inaccuracy", due })).toHaveLength(1);
+  });
+});
+
+describe("Include inaccuracies reconciles in every combination", () => {
+  const NOW = 1_000_000;
+  const progress = { "2": { dueAt: NOW + 86_400_000 }, "5": { dueAt: NOW + 86_400_000 } } as never;
+  const area = { drillTypes: ["hung_material"] } as unknown as FocusArea;
+  const shows = [{}, { type: "hung_material" as MistakeType }, { area }];
+  const dues = [undefined, { progress, now: NOW }];
+  for (const [si, show] of shows.entries()) {
+    for (const [di, due] of dues.entries()) {
+      for (const inc of [false, true]) {
+        it(`show ${si} due ${di} box ${inc}`, () => {
+          const scope = { ...show, due, inaccuracies: inc };
+          const c = gradeCounts(ins, scope);
+          expect(c.mistake + c.blunder + c.missed_win + (inc ? c.inaccuracy : 0)).toBe(c.all);
+          expect(filterDrills(ins, { ...scope, grade: "all" })).toHaveLength(c.all);
+          expect(Object.values(typeCounts(ins, "all", due, inc)).reduce((a, b) => a + b, 0)).toBe(
+            filterDrills(ins, { ...scope, grade: "all", type: undefined, area: undefined }).length,
+          );
+          if (show.area) expect(focusCount(ins, "all", area, due, inc)).toBe(c.all);
+          expect(filterDrills(ins, { ...scope, grade: "inaccuracy" })).toHaveLength(c.inaccuracy);
+        });
+      }
+    }
+  }
+  it("1 mistake + 2 inaccuracies case", () => {
+    const one = { mistakes: [mk("m", "mistake", "missed_tactic" as MistakeType)], inaccuracies: [mk("i1", "inaccuracy", "missed_tactic" as MistakeType), mk("i2", "inaccuracy", "missed_tactic" as MistakeType)] };
+    expect(gradeCounts(one, { type: "missed_tactic" as MistakeType, inaccuracies: true })).toMatchObject({ all: 3, inaccuracy: 2, mistake: 1 });
+    expect(typeCounts(one, "all", undefined, true)).toEqual({ missed_tactic: 3 });
+    expect(typeCounts(one, "all")).toEqual({ missed_tactic: 1 });
+  });
+  it("inaccuracies flag parses defensively", () => {
+    expect(parseImproveState('{"inaccuracies":true}').inaccuracies).toBe(true);
+    expect(parseImproveState('{"inaccuracies":"yes"}').inaccuracies).toBe(false);
+    expect(parseImproveState("junk").inaccuracies).toBe(false);
   });
 });

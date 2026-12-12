@@ -46,6 +46,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
   const [rawFilter, setFilter] = useState<ShowFilter>(() => readImproveState().filter);
   const [grade, setGrade] = useState<GradeFilter>(() => readImproveState().grade);
   const [showAll, setShowAll] = useState<boolean>(() => readImproveState().showAll);
+  const [inacc, setInacc] = useState<boolean>(() => readImproveState().inaccuracies);
   // The drill on screen is pinned by id so a re-sorted list (new analysis landing) can't swap it out.
   const [drillId, setDrillId] = useState<string | null>(null);
 
@@ -77,19 +78,20 @@ export function ImproveView({ theme, onOpenGame }: Props) {
 
   // Remember the sub-tab and filters for this browser session.
   useEffect(() => {
-    saveImproveState({ tab, filter, grade, timeControl, showAll });
-  }, [tab, filter, grade, timeControl, showAll]);
+    saveImproveState({ tab, filter, grade, timeControl, showAll, inaccuracies: inacc });
+  }, [tab, filter, grade, timeControl, showAll, inacc]);
 
   const drills = useMemo(() => {
     const list = filterDrills(ins, {
       grade,
+      inaccuracies: inacc,
       type: filter.kind === "type" ? filter.id : undefined,
       area: filter.kind === "focus" ? plan.focus.find((f) => f.id === filter.id) : undefined,
     });
     return orderDrills(list, progress);
     // progress intentionally excluded: re-ordering mid-session would skip drills.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ins, grade, filter, plan.focus]);
+  }, [ins, grade, inacc, filter, plan.focus]);
 
   // "Now" is taken when progress changes (an attempt moves a drill's due date) or the list is rebuilt.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -99,9 +101,10 @@ export function ImproveView({ theme, onOpenGame }: Props) {
     type: filter.kind === "type" ? filter.id : undefined,
     area: filter.kind === "focus" ? plan.focus.find((f) => f.id === filter.id) : undefined,
     due,
-  }), [filter, plan.focus, due]);
+    inaccuracies: inacc,
+  }), [filter, plan.focus, due, inacc]);
   const counts = useMemo(() => gradeCounts(ins, scope), [ins, scope]);
-  const byType = useMemo(() => typeCounts(ins, grade, due), [ins, grade, due]);
+  const byType = useMemo(() => typeCounts(ins, grade, due, inacc), [ins, grade, due, inacc]);
   const totalInFilter = drills.length;
   const dueCount = useMemo(() => filterDrills(ins, { ...scope, grade, due: { progress, now } }).length, [ins, scope, grade, progress, now]);
   // The drill on screen stays in the due list (pinned) until Next, even once solved.
@@ -124,7 +127,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
 
   const tabs: { id: Tab; label: string; icon: typeof ListChecks; badge?: string; title?: string }[] = [
     { id: "plan", label: "Plan", icon: ListChecks },
-    { id: "drills", label: "My mistakes", icon: Target, badge: mistakesDue ? String(mistakesDue) : undefined, title: mistakesTotal ? `${mistakesDue} due of ${mistakesTotal} total` : undefined },
+    { id: "drills", label: "My mistakes", icon: Target, badge: mistakesDue ? String(mistakesDue) : undefined, title: mistakesTotal ? `${mistakesDue} due of ${mistakesTotal} total. Inaccuracies not included` : undefined },
     { id: "insights", label: "Insights", icon: BarChart3 },
     { id: "games", label: "Games", icon: History, badge: badgeGames.length ? String(badgeGames.length) : undefined },
   ];
@@ -212,9 +215,9 @@ export function ImproveView({ theme, onOpenGame }: Props) {
                 }
               }}
             >
-              <option value="all">All my mistakes ({filterDrills(ins, { grade, due }).length})</option>
+              <option value="all">All my mistakes ({filterDrills(ins, { grade, due, inaccuracies: inacc }).length})</option>
               {plan.focus.map((f) => (
-                <option key={f.id} value={`focus:${f.id}`}>Focus: {f.title} ({focusCount(ins, grade, f, due)})</option>
+                <option key={f.id} value={`focus:${f.id}`}>Focus: {f.title} ({focusCount(ins, grade, f, due, inacc)})</option>
               ))}
               {(Object.keys(MISTAKE_LABELS) as MistakeType[]).filter((t) => ins.mistakeCounts[t]).map((t) => (
                 <option key={t} value={`type:${t}`}>{MISTAKE_LABELS[t]} ({byType[t] ?? 0})</option>
@@ -232,12 +235,23 @@ export function ImproveView({ theme, onOpenGame }: Props) {
                 setGrade(e.target.value as GradeFilter);
               }}
             >
-              <option value="all">All, without inaccuracies ({counts.all})</option>
+              <option value="all">All ({counts.all})</option>
               {(Object.keys(GRADE_FILTER_LABELS) as Exclude<GradeFilter, "all">[]).map((g) => (
                 <option key={g} value={g}>{GRADE_FILTER_LABELS[g]} ({counts[g]})</option>
               ))}
             </select>
             </div>
+            <label className="flex items-center gap-1.5 text-slate-300 cursor-pointer" title="Adds inaccuracies to the All grade, the Show counts and the list">
+              <input
+                type="checkbox"
+                checked={inacc}
+                onChange={(e) => {
+                  setDrillId(null);
+                  setInacc(e.target.checked);
+                }}
+              />
+              Include inaccuracies ({counts.inaccuracy})
+            </label>
             <div role="group" aria-label="Which drills" className="flex rounded-lg border border-[#2b3142] overflow-hidden">
               {([false, true] as const).map((all) => (
                 <button
