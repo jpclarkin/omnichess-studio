@@ -122,8 +122,8 @@ describe("R13-4 helpers", () => {
   });
   it("header says how many of the due drills are in the session", () => {
     expect(dueHeaderText(126, null)).toBe("126 due today");
-    expect(dueHeaderText(126, 10)).toBe("10 of 126 due today in this session");
-    expect(dueHeaderText(5, 10)).toBe("5 of 5 due today in this session");
+    expect(dueHeaderText(122, { left: 7 })).toBe("7 left in this session · 122 due today");
+    expect(dueHeaderText(122, { left: 0 })).toBe("Session drills done · 122 due today");
   });
   it("maps steps to sub-tabs and shows the reminder only before the summary", () => {
     expect(stepTab({ kind: "drills", id: "drills" })).toBe("drills");

@@ -7,7 +7,10 @@ import {
   canPlayItOut,
   canPlayItOutFromReview,
   latestRatingsByClass,
+  autoOptionLabel,
   levelText,
+  resolvedLevelText,
+  levelBasisText,
   pickPlayItOutElo,
   playItOutLabel,
   requestPlayItOut,
@@ -76,7 +79,7 @@ export function PlayItOutButton({ fen, color, source, gameId, drillId, wasAhead 
         <Swords className="w-3.5 h-3.5 text-amber-400" /> {label}
       </button>
       <p className="text-[11px] text-slate-400 flex flex-wrap items-center gap-1.5">
-        <span>Start from this position as {side} vs Stockfish {levelText(bot)}.</span>
+        <span>Start from this position as {side} vs Stockfish{choice === "auto" ? `, about your level: ${resolvedLevelText(auto)} (${levelBasisText(auto)})` : ` ${levelText(bot)}`}.</span>
         <label className="flex items-center gap-1">
           <span className="sr-only">Opponent strength</span>
           <select
@@ -84,7 +87,7 @@ export function PlayItOutButton({ fen, color, source, gameId, drillId, wasAhead 
             onChange={(e) => setChoice(e.target.value)}
             className="bg-[#11131a] border border-[#30384c] rounded px-1 py-0.5 text-[11px] text-slate-200"
           >
-            <option value="auto">About your rating (auto)</option>
+            <option value="auto">{autoOptionLabel(auto)}</option>
             {PLAY_IT_OUT_PRESETS.map((b) => (
               <option key={b.id} value={b.id}>{b.strengthLabel}</option>
             ))}

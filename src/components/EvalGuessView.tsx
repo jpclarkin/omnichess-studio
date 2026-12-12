@@ -8,13 +8,13 @@ import { logPractice } from "../services/practiceLog";
 import { EngineCancelled } from "../engine/stockfishService";
 import { analyzeEvalWithStockfish } from "../services/evalGuessLive";
 import {
-  addRecent, bandLabel, BANDS, biasSummary, clampGuessPawns, createTruthCache, describeTruth, findVettedPosition, formatPawns, formatTruth, loadRecent, loadStats,
+  addRecent, bandLabel, BANDS, biasSummary, clampGuessPawns, createTruthCache, describeTruth, findVettedPosition, formatPawns, formatTruth, loadRecent, loadStats, parsePawnInput,
   pickEvalPositions, PRECISE_MAX_PAWNS, PRECISE_STEP, recordEvalGuess, saveRecent, saveStats, scorePrecise, scoreQuick, teachingLine, totalGuesses, vetEvalPosition,
   type Band, type EvalPosition, type EvalGuessStats, type EvalTruth, type InputMode, type Streaks, type Outcome,
 } from "../services/evalGuess";
 import { buildEvalGuessRound, evalGuessRounds, type EvalGuessRound } from "../services/evalGuessCoach";
 import { BAND_STYLE, bandForKey, RESULT_HEADLINE } from "../services/evalGuessDisplay";
-import { ENGINE_MATCH_BOARD_SIZE, flameLevel, formatPv, progressText, sideToMoveLabel } from "../services/engineMatchDisplay";
+import { engineBoardSize, flameLevel, formatPv, guessGoalText, sideToMoveLabel } from "../services/engineMatchDisplay";
 import { clampGoal, MAX_GOAL, suggestedGoal, type PickGame, type PickPuzzle } from "../services/engineMatch";
 import type { BoardTheme } from "../types/chess";
 
@@ -41,6 +41,7 @@ export const EvalGuessView: React.FC<{ theme: BoardTheme }> = ({ theme }) => {
   const [truth, setTruth] = useState<EvalTruth | null>(null);
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [pawns, setPawns] = useState(0);
+  const [rawPawns, setRawPawns] = useState("0");
   const [goalPrompt, setGoalPrompt] = useState(false);
 
   const queue = useRef<EvalPosition[]>([]);
@@ -94,6 +95,7 @@ export const EvalGuessView: React.FC<{ theme: BoardTheme }> = ({ theme }) => {
       setTruth(r.truth);
       setAnswer(null);
       setPawns(0);
+      setRawPawns("0");
       setPhase("asking");
     } catch (e) {
       if (my !== token.current || e instanceof EngineCancelled) return;
@@ -204,7 +206,7 @@ export const EvalGuessView: React.FC<{ theme: BoardTheme }> = ({ theme }) => {
   const guessText = answer ? (stats.inputMode === "precise" && answer.guessPawns !== undefined ? `${formatPawns(answer.guessPawns)} pawns` : bandLabel(answer.guessedBand)) : "";
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 w-full max-w-6xl mx-auto items-start overflow-x-clip" style={{ "--board-size": ENGINE_MATCH_BOARD_SIZE } as React.CSSProperties}>
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 w-full max-w-6xl mx-auto items-start overflow-x-clip" style={{ "--board-size": engineBoardSize("eval") } as React.CSSProperties}>
       <div className="lg:col-span-7 flex flex-col items-center gap-2">
         <div className="w-full flex items-center justify-between text-xs text-slate-400 px-1">
           <span data-testid="side-to-move">{sideToMoveLabel(pos ? pos.fen : null)}</span>
@@ -225,7 +227,7 @@ export const EvalGuessView: React.FC<{ theme: BoardTheme }> = ({ theme }) => {
               </div>
             </div>
             <div className="text-right text-xs text-slate-300">
-              <div className="font-semibold" data-testid="goal-progress">{progressText(streaks.exact, stats.goal)}</div>
+              <div className="font-semibold" data-testid="goal-progress">{guessGoalText(streaks.exact, stats.goal)}</div>
               <div className="text-slate-400">Best {stats.best} · Today {stats.today}</div>
             </div>
           </div>
@@ -280,11 +282,13 @@ export const EvalGuessView: React.FC<{ theme: BoardTheme }> = ({ theme }) => {
           )}
 
           {phase === "asking" && stats.inputMode === "precise" && (
-            <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); submit("precise", 0, clampGuessPawns(pawns)); }}>
+            <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); const v = parsePawnInput(rawPawns).value ?? pawns; setPawns(v); setRawPawns(String(v)); submit("precise", 0, v); }}>
               <label htmlFor="eg-slider" className="text-xs text-slate-300">Your estimate in pawns, from White's view (negative = Black is better)</label>
-              <input id="eg-slider" type="range" min={-PRECISE_MAX_PAWNS} max={PRECISE_MAX_PAWNS} step={PRECISE_STEP} value={pawns} onChange={(e) => setPawns(clampGuessPawns(Number(e.target.value)))} className="w-full accent-emerald-500" />
+              <input id="eg-slider" type="range" min={-PRECISE_MAX_PAWNS} max={PRECISE_MAX_PAWNS} step={PRECISE_STEP} value={pawns} onChange={(e) => { const v = clampGuessPawns(Number(e.target.value)); setPawns(v); setRawPawns(String(v)); }} className="w-full accent-emerald-500" />
               <div className="flex items-center gap-2">
-                <input aria-label="Estimate in pawns" type="number" min={-PRECISE_MAX_PAWNS} max={PRECISE_MAX_PAWNS} step={PRECISE_STEP} value={pawns} onChange={(e) => setPawns(clampGuessPawns(Number(e.target.value)))} className="w-24 bg-[#1a1e2b] border border-[#30384c] rounded-lg px-2 py-1.5 text-sm text-slate-100 font-mono" />
+                <input aria-label="Estimate in pawns" type="text" inputMode="decimal" autoComplete="off" value={rawPawns}
+                  onChange={(e) => { const p = parsePawnInput(e.target.value); if (!p.valid) return; setRawPawns(e.target.value); if (p.value !== null) setPawns(p.value); }}
+                  onBlur={() => setRawPawns(String(pawns))} className="w-24 bg-[#1a1e2b] border border-[#30384c] rounded-lg px-2 py-1.5 text-sm text-slate-100 font-mono" />
                 <button type="submit" className="px-4 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-sm font-semibold rounded-lg border border-emerald-500/50 cursor-pointer">Submit</button>
               </div>
             </form>

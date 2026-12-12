@@ -19,6 +19,6 @@ export function bandForKey(key: string): Band | null {
 }
 
 export const RESULT_HEADLINE: Record<"correct" | "close" | "off" | "hit" | "miss", string> = {
-  correct: "Correct!", close: "Close", off: "Off", hit: "Hit!", miss: "Miss",
+  correct: "Correct!", close: "Close", off: "Off", hit: "Hit!", miss: "Off",
 };
 

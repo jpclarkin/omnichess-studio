@@ -163,6 +163,18 @@ export interface PreciseScore {
 
 export const preciseTolerance = (truthPawnsValue: number) => Math.max(PRECISE_MIN_TOLERANCE, PRECISE_REL_TOLERANCE * Math.abs(truthPawnsValue));
 
+/**
+ * Parse what the Precise box holds while the user types. `valid` = the text may stay in the box; `value` = the clamped pawns,
+ * or null while there is no number yet ("", "-", "-.", "."). Accepts a leading + or -, one dot or comma, digits only.
+ */
+export function parsePawnInput(raw: string): { valid: boolean; value: number | null } {
+  const s = raw.trim().replace(",", ".");
+  if (!/^[+-]?\d*\.?\d*$/.test(s)) return { valid: false, value: null };
+  if (!/\d/.test(s)) return { valid: true, value: null };
+  const n = Number(s);
+  return Number.isFinite(n) ? { valid: true, value: clampGuessPawns(n) } : { valid: false, value: null };
+}
+
 export const clampGuessPawns = (g: number) => (Number.isFinite(g) ? Math.max(-PRECISE_MAX_PAWNS, Math.min(PRECISE_MAX_PAWNS, Math.round(g * 10) / 10)) : 0);
 
 /** Precise mode: HIT when the error is within max(0.5, 20% of |truth|) pawns; the score falls to 0 at twice the tolerance. */

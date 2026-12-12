@@ -73,6 +73,33 @@ export function sansAlong(tree: RecTree, path: Path): string[] {
   return out;
 }
 
+export const DEFAULT_NAME_PLIES = 6;
+
+/**
+ * Name used when the Line name field is empty: the opening's name when one is known, else
+ * "Line: 1.e4 e5 2.Nf3" (the first 6 plies of the main line). Empty when fewer than 2 plies exist.
+ */
+export function defaultLineName(tree: RecTree, openingName?: string | null): string {
+  const sans = sansAlong(tree, endOfLine(tree, []));
+  if (sans.length < 2) return "";
+  if (openingName && !tree.startFen) return openingName;
+  let moveNo = 1;
+  let white = true;
+  if (tree.startFen) {
+    const f = tree.startFen.split(" ");
+    white = f[1] !== "b";
+    moveNo = Number(f[5]) || 1;
+  }
+  const parts: string[] = [];
+  sans.slice(0, DEFAULT_NAME_PLIES).forEach((san, i) => {
+    if (white) parts.push(`${moveNo}.${san}`);
+    else parts.push(i === 0 ? `${moveNo}...${san}` : san);
+    if (!white) moveNo++;
+    white = !white;
+  });
+  return `Line: ${parts.join(" ")}`;
+}
+
 /** Position after the moves along `path`. */
 export function fenAt(tree: RecTree, path: Path): string {
   const chess = new Chess(tree.startFen ?? undefined);

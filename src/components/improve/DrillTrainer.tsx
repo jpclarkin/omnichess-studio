@@ -53,9 +53,11 @@ export function DrillTrainer({ drill, confirm, progress, theme, onNext, onProgre
 
   // Tell the AI Coach which position this drill is showing (cleared on unmount / next drill).
   const coachFen = game.fen();
+  // `answered` keeps the coach to hints until the drill is solved or the answer shown.
+  const answered = revealed || state.kind === "correct";
   useEffect(
-    () => coachBoards.publish("training", { fen: coachFen, movesSan: [], orientation: drill.color === "b" ? "b" : "w" }),
-    [coachFen, drill.color]
+    () => coachBoards.publish("training", { fen: coachFen, movesSan: [], orientation: drill.color === "b" ? "b" : "w", answered }),
+    [coachFen, drill.color, answered]
   );
 
   // A confirmed mistake shows the deeper best move and line; otherwise the stored depth-12 ones.

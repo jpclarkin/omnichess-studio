@@ -139,6 +139,41 @@ export function suggestGoal(games: readonly GameRecord[], opts: { now?: number }
   return { ...base, explain };
 }
 
+/**
+ * The "Why this goal" text for an existing goal, recomputed from the current games. Keeps the goal's class and
+ * target (so a mid-week Rebuild or a stale stored text never changes what was chosen) and refreshes every number.
+ * Null when there are no games with a known time control (callers fall back to the stored text).
+ */
+export function liveGoalExplanation(
+  goal: Pick<TimeControlGoal, "timeClass" | "target" | "minSeconds" | "maxSeconds">,
+  games: readonly GameRecord[],
+  opts: { now?: number } = {},
+): string | null {
+  const stats = classStats(games);
+  const total = [...stats.values()].reduce((n, s) => n + s.games, 0);
+  if (!total) return null;
+  const now = opts.now ?? Date.now();
+  const most = RANKED.filter((c) => stats.has(c)).sort((a, b) => stats.get(b)!.games - stats.get(a)!.games || ORDER[a] - ORDER[b])[0];
+  const mostStats = stats.get(most)!;
+  const cls = goal.timeClass;
+  const recent = games.filter((g) => RANKED.includes(g.timeClass) && g.endTime >= now - FOUR_WEEKS_MS && g.endTime <= now).length;
+  const clsStats = stats.get(cls);
+  const gap = mostStats.rating !== null && ORDER[cls] > ORDER[most] && clsStats && clsStats.ratedGames >= MIN_RATED_GAMES && clsStats.rating !== null && clsStats.rating >= mostStats.rating + STRONGER_BY
+    ? { rating: clsStats.rating, base: mostStats.rating }
+    : null;
+  return explainGoal({
+    cls, most, gap,
+    mostGames: mostStats.games,
+    share: mostStats.games / total,
+    target: goal.target,
+    perWeek: recent / 4,
+    clock: goalClockLabel(goal),
+    ratedInClass: clsStats?.ratedGames ?? 0,
+    stuckAtTop: cls === most,
+    timeTrouble: timeTroubleContrast(games, most, cls),
+  });
+}
+
 export interface TimeTroubleContrast { from: TimeClass; fromShare: number; to: TimeClass; toShare: number }
 
 /**

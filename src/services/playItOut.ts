@@ -34,6 +34,9 @@ export interface PlayItOutLevel {
   skill?: number;
   basis: "manual" | "rating" | "default";
   kind: PlayItOutKind;
+  /** The rating the level came from (basis "rating"), and the time class it is for; null class = latest rated game. */
+  rating?: number;
+  ratingClass?: TimeClass | null;
 }
 
 /** Newest rated game per time class (and overall) gives the user's current rating. */
@@ -79,8 +82,9 @@ export function pickPlayItOutElo(
 ): PlayItOutLevel {
   const manual = prefs?.adaptation.botLevel === "manual" ? prefs.manual.botElo : null;
   if (manual) return { ...levelFor(manual), basis: "manual", kind: mistakeKind };
-  const rating = (timeClass ? ratings?.byClass[timeClass] : undefined) ?? ratings?.latest ?? null;
-  if (rating) return { ...levelFor(rating), basis: "rating", kind: mistakeKind };
+  const classRating = timeClass ? ratings?.byClass[timeClass] : undefined;
+  const rating = classRating ?? ratings?.latest ?? null;
+  if (rating) return { ...levelFor(rating), basis: "rating", kind: mistakeKind, rating, ratingClass: classRating !== undefined ? timeClass : null };
   return { elo: DEFAULT_PLAY_IT_OUT_ELO, basis: "default", kind: mistakeKind };
 }
 
@@ -109,12 +113,35 @@ export function botForLevel(level: { elo?: number; skill?: number }): BotProfile
   };
 }
 
+/** "Skill Level 4" or "about 1450 Elo": the resolved level, in words. */
+export function resolvedLevelText(level: { elo?: number; skill?: number }): string {
+  return level.elo !== undefined ? `about ${level.elo} Elo` : `Skill Level ${level.skill ?? 0}`;
+}
+
+/** Where the automatic level came from: "your bullet rating 1187", "your latest rating 1187", ... */
+export function levelBasisText(level: PlayItOutLevel): string {
+  if (level.basis === "manual") return "your saved bot level";
+  if (level.basis === "default") return "no rating found, using the default";
+  return `your ${level.ratingClass ?? "latest"} rating ${level.rating}`;
+}
+
+/** Dropdown label for the auto option: "About your rating: Skill Level 4 (your bullet rating 1187)". */
+export function autoOptionLabel(level: PlayItOutLevel): string {
+  return `${level.basis === "manual" ? "Your saved level" : "About your rating"}: ${resolvedLevelText(level)} (${levelBasisText(level)})`;
+}
+
+/** Bot name for an automatically chosen level, so the game header says what was picked rather than a preset name. */
+export function autoBotName(level: { elo?: number; skill?: number }): string {
+  return `Stockfish, about your level (${resolvedLevelText(level)})`;
+}
+
 export function resolvePlayItOutBot(choice: PlayItOutChoice, auto: PlayItOutLevel): BotProfile {
   if (choice !== "auto") {
     const preset = BOT_PROFILES.find((b) => b.id === choice);
     if (preset) return preset;
   }
-  return botForLevel(auto);
+  // The id (and engine settings) stay those of the matching preset; only the shown name changes.
+  return { ...botForLevel(auto), name: autoBotName(auto) };
 }
 
 /** "about 1450" / "Skill Level 4" for the line under the button. */
@@ -181,7 +208,7 @@ export function buildPositionGame(fen: string, userColor: "w" | "b"): PositionGa
 
 /** Where "Back to drill" goes. Read once by the screen it names, then cleared. */
 export type ReturnTo =
-  | { kind: "improve"; tab?: "plan" | "drills" | "insights" | "games"; drillId?: string }
+  | { kind: "improve"; tab?: "plan" | "drills" | "insights" | "games"; drillId?: string; /** Back to endgames: the card to scroll to. */ endgameId?: string }
   | { kind: "review"; gameId: string; ply?: number };
 
 export const RETURN_TO_KEY = "omnichess_play_it_out_return_v1";
@@ -196,7 +223,8 @@ export function parseReturnTo(raw: unknown): ReturnTo | null {
   if (o.kind === "improve") {
     const tab = IMPROVE_TABS.find((t) => t === o.tab);
     const drillId = typeof o.drillId === "string" && o.drillId ? o.drillId.slice(0, 200) : undefined;
-    return { kind: "improve", ...(tab ? { tab } : {}), ...(drillId ? { drillId } : {}) };
+    const endgameId = typeof o.endgameId === "string" && o.endgameId ? o.endgameId.slice(0, 200) : undefined;
+    return { kind: "improve", ...(tab ? { tab } : {}), ...(drillId ? { drillId } : {}), ...(endgameId ? { endgameId } : {}) };
   }
   if (o.kind === "review" && typeof o.gameId === "string" && o.gameId) {
     const ply = typeof o.ply === "number" && Number.isInteger(o.ply) && o.ply >= 0 ? o.ply : undefined;

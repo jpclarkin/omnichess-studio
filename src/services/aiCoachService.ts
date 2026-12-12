@@ -12,6 +12,9 @@ import { describeEvalGuessRound, type EvalGuessRound } from "./evalGuessCoach";
 
 export const GAME_REVIEW_PROMPT = "Review this game with me";
 
+/** The only suggestions offered for a puzzle or drill the student has not solved or revealed yet. */
+export const HINT_PROMPTS = ["Give me a hint without the answer", "What kind of mistake is this?", "What should I check before moving here?"] as const;
+
 /** What Stockfish said about the coached position (or why we have nothing). */
 export type EngineFacts =
   | { status: "ok"; fen: string; depth: number; lines: { san: string; evalText: string; pvSan: string[] }[] }
@@ -280,6 +283,7 @@ class AiCoachService {
         hasProfile: !!context.playerProfile,
         rating: context.playerRating,
         hasEngineData,
+        answered: context.board?.answered,
       })
     );
 
@@ -604,8 +608,14 @@ class AiCoachService {
 
     if (context.evalGuess) prompts.push("Why is this position evaluated that way?");
 
+    const src = context.board.source;
+    if ((src === "drill" || src === "puzzle") && context.board.answered === false) {
+      // Unsolved: only hint-style questions, never one whose answer is the solution.
+      return [...HINT_PROMPTS];
+    }
     const side = context.board.fen.split(" ")[1] === "b" ? "Black" : "White";
     prompts.push(`What should ${side} play here and why?`);
+    if (src === "drill" || src === "puzzle") prompts.push("Why was my move wrong?");
     if (context.board.openingName) {
       prompts.push(`What are the key plans in the ${context.board.openingName}?`);
     } else {

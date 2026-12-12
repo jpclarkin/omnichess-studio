@@ -84,12 +84,28 @@ export function priorityIndexFor(focus: readonly { id: string }[], focusId: stri
   return focus.findIndex((f) => f.id === focusId);
 }
 
+/** Tag text for a task that serves the weekly play goal rather than a priority. */
+export const WEEKLY_GOAL_TAG = "Weekly goal";
+/** Neutral grey for the weekly-goal tag and its week-strip dot. */
+export const NEUTRAL_COLOR = { color: "#94a3b8", tint: "rgba(148,163,184,0.15)" } as const;
+
+/** Weekly-goal (play) tasks serve the time-control goal, not a priority, so they carry no P-number. */
+export const isWeeklyGoalTask = (t: Pick<PlanTask, "kind">): boolean => t.kind === "play";
+
+/** The pill for a task: the weekly goal, a priority rank (0-based) with the focus title, or none. */
+export function taskTag(focus: readonly { id: string; title: string }[], t: Pick<PlanTask, "kind" | "focusId">):
+  { kind: "goal"; label: string } | { kind: "priority"; rank: number; title: string } | null {
+  if (isWeeklyGoalTask(t)) return { kind: "goal", label: WEEKLY_GOAL_TAG };
+  const rank = priorityIndexFor(focus, t.focusId);
+  return rank >= 0 ? { kind: "priority", rank, title: focus[rank].title } : null;
+}
+
 /** Short tag name: the focus title up to any colon ("Opening: Englund (Black)" -> "Opening"). */
 export function priorityShortName(title: string): string {
   return title.split(":")[0].trim();
 }
 
-export interface ChipDot { priority: number; done: boolean }
+export interface ChipDot { priority: number; done: boolean; neutral?: boolean }
 export interface ChipModel {
   day: number;
   weekday: string;
@@ -128,7 +144,7 @@ export function chipModels(
       (rest ? ", rest day" : `, ${doneCount} of ${total} done`);
     return {
       day: d.day, weekday: d.weekday, dateNum, status, label, isToday: d.isToday, overdue, rest, total, doneCount,
-      dots: dayTasks.map((t) => ({ priority: priorityIndexFor(focus, t.focusId), done: !!done[t.id] })),
+      dots: dayTasks.map((t) => ({ priority: priorityIndexFor(focus, t.focusId), done: !!done[t.id], ...(isWeeklyGoalTask(t) ? { neutral: true } : {}) })),
     };
   });
 }

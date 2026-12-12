@@ -3,7 +3,7 @@ import type { GameRecord, TimeClass } from "./gameTypes";
 import { buildWeeklyPlan, taskGoal, type PlanTask } from "./coachPlan";
 import { computeInsights } from "./insights";
 import { buildPlayerProfile, formatPlayerProfile } from "./playerProfile";
-import { goalProgress, goalTitle, meetsGoalClock, playLink, suggestGoal, timeTroubleContrast, weekBounds } from "./timeControlGoal";
+import { goalProgress, goalTitle, liveGoalExplanation, meetsGoalClock, playLink, suggestGoal, timeTroubleContrast, weekBounds } from "./timeControlGoal";
 
 const NOW = new Date(2026, 5, 10, 12).getTime(); // Wed 10 Jun 2026, local
 const DAY = 86_400_000;
@@ -199,5 +199,21 @@ describe("explainGoal and the time-trouble contrast", () => {
     expect(busy.explain).toContain("a modest share");
     const light = suggestGoal(many(3, "bullet", 1500, { endTime: NOW - 86_400_000 }), { now: NOW })!;
     expect(light.explain).toContain("a light target");
+  });
+});
+
+describe("liveGoalExplanation", () => {
+  const goal = { timeClass: "blitz" as const, target: 3, minSeconds: 180, maxSeconds: 480 };
+  it("replaces a stale stored text with the current numbers, in three paragraphs", () => {
+    const stale = "68% of your games are bullet.";
+    const games = [...many(34, "bullet", 1187), ...many(19, "blitz", 1461)];
+    const text = liveGoalExplanation(goal, games, { now: NOW })!;
+    expect(text).not.toBe(stale);
+    expect(text).toContain("64% of your games are bullet");
+    expect(text.split("\n\n")).toHaveLength(3);
+    expect(text).toContain("3 blitz games (between 3 and 8 minutes each)");
+  });
+  it("is null with no games so callers can fall back to the stored text", () => {
+    expect(liveGoalExplanation(goal, [], { now: NOW })).toBeNull();
   });
 });

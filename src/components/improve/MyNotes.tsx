@@ -14,13 +14,29 @@ export function MyNotes({ games, onOpenGame }: { games: GameRecord[]; onOpenGame
     return moveNotes.subscribe(sync);
   }, []);
   const { deleted, remove, undo } = useNoteUndo();
+  // Where the deleted row was and how tall: a placeholder of that height holds its place (and carries the Undo
+  // message) so the page doesn't move on delete or undo.
+  const [hole, setHole] = useState<{ index: number; height: number } | null>(null);
   if (!notes.length && !deleted) return null;
+  const rows: (MoveNote | "hole")[] = [...notes];
+  if (deleted && hole) rows.splice(Math.min(hole.index, rows.length), 0, "hole");
   const byId = new Map(games.map((g) => [g.id, g]));
   return (
     <section className="bg-[#151822] border border-[#2b3142] rounded-xl p-4 mb-4" aria-label="My notes">
       <h3 className="text-sm font-bold text-white mb-2">My notes</h3>
       <ul className="divide-y divide-[#232733]">
-        {notes.map((n) => {
+        {rows.map((n) => {
+          if (n === "hole")
+            return (
+              <li key="deleted-note" className="py-2 flex items-center text-xs text-slate-400" style={{ minHeight: hole!.height }} aria-live="polite">
+                <span>
+                  Note deleted ·{" "}
+                  <button type="button" onClick={() => void undo()} className="text-sky-300 hover:text-sky-200 underline cursor-pointer">
+                    Undo
+                  </button>
+                </span>
+              </li>
+            );
           const game = n.gameId ? byId.get(n.gameId) : undefined;
           const open = n.gameId && game ? () => onOpenGame(n.gameId!, n.ply) : null;
           return (
@@ -38,7 +54,11 @@ export function MyNotes({ games, onOpenGame }: { games: GameRecord[]; onOpenGame
               </div>
               <button
                 type="button"
-                onClick={() => void remove(n.id)}
+                onClick={(e) => {
+                  const li = e.currentTarget.closest("li");
+                  setHole({ index: notes.findIndex((x) => x.id === n.id), height: li?.offsetHeight ?? 0 });
+                  void remove(n.id);
+                }}
                 aria-label={`Delete note on ${noteLabel(n, game)}`}
                 className="p-1 text-slate-400 hover:text-rose-300 cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-sky-400"
               >
@@ -48,17 +68,6 @@ export function MyNotes({ games, onOpenGame }: { games: GameRecord[]; onOpenGame
           );
         })}
       </ul>
-      {/* Reserved line, so the Undo message never moves the list. */}
-      <div className="h-4 mt-1 text-[11px] text-slate-400" aria-live="polite">
-        {deleted && (
-          <>
-            Note deleted ·{" "}
-            <button type="button" onClick={() => void undo()} className="text-sky-300 hover:text-sky-200 underline cursor-pointer">
-              Undo
-            </button>
-          </>
-        )}
-      </div>
     </section>
   );
 }

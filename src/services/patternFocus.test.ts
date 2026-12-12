@@ -78,6 +78,11 @@ describe("only specific patterns become Plan priorities", () => {
     expect(isSpecificPattern({ check: "check" })).toBe(true);
     expect(isSpecificPattern({ opponent: "higher" })).toBe(true);
     expect(isSpecificPattern({})).toBe(false);
+    // A moderate clock (or plenty of time) alone names nothing to fix; it only counts next to something else.
+    expect(isSpecificPattern({ time: "medium" })).toBe(false);
+    expect(isSpecificPattern({ time: "plenty" })).toBe(false);
+    expect(isSpecificPattern({ time: "medium", piece: "R" })).toBe(true);
+    expect(isSpecificPattern({ piece: "R", phase: "endgame" } as never)).toBe(true);
     expect(isSpecificPattern({ phase: "middlegame", moveNo: "10-15", color: "w", timeControl: "blitz" } as never)).toBe(false);
     expect(isSpecificPattern({ state: "balanced" })).toBe(false);
   });
