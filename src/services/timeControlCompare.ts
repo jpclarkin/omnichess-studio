@@ -12,6 +12,7 @@
  *  - Opening cells with fewer than LOW_SAMPLE_GAMES (3) games are marked low sample; two cells are
  *    a clear difference when both have >= 3 games and their scores differ by >= SCORE_GAP (25 points).
  */
+import { plural } from "./plural";
 import { MISTAKE_LABELS, type Insights, type MistakeType, type OpeningStat } from "./insights";
 import { TC_KEYS, TC_LABELS, type TcKey } from "./timeControlFilter";
 
@@ -106,7 +107,7 @@ function openingHeadlineFor(row: OpeningCompareRow): string | null {
   if (!f) return null;
   const hi = row.cells[f.high]!;
   const lo = row.cells[f.low]!;
-  return `As ${row.color === "w" ? "White" : "Black"} in the ${row.name} you score ${Math.round(hi.score * 100)}% in ${lc(f.high)} (${hi.games} games) but ${Math.round(lo.score * 100)}% in ${lc(f.low)} (${lo.games} games).`;
+  return `As ${row.color === "w" ? "White" : "Black"} in the ${row.name} you score ${Math.round(hi.score * 100)}% in ${lc(f.high)} (${plural(hi.games, "game")}) but ${Math.round(lo.score * 100)}% in ${lc(f.low)} (${plural(lo.games, "game")}).`;
 }
 
 export function compareTimeControls(byClass: TcInsights): TimeControlComparison {

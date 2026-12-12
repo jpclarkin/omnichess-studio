@@ -64,7 +64,7 @@ describe("resolveShowFilter", () => {
   });
 });
 
-import { isDue, visibleDrills, nextVisibleDrillId, nextReviewAt, formatNextReview } from "./drillFilter";
+import { isDue, visibleDrills, nextVisibleDrillId, nextReviewAt, formatNextReview, captionCount } from "./drillFilter";
 import type { DrillProgress } from "./coachPlan";
 
 const NOW = 1_800_000_000_000;
@@ -114,9 +114,15 @@ describe("due drills", () => {
     const p = { "1": pr(NOW + 3 * DAY), "2": pr(NOW + DAY), "3": pr(NOW - DAY) };
     expect(nextReviewAt(list, p, NOW)).toBe(NOW + DAY);
     expect(nextReviewAt(list, {}, NOW)).toBeNull();
-    expect(formatNextReview(NOW + DAY, NOW)).toMatch(/^tomorrow/);
-    expect(formatNextReview(NOW + 3 * DAY, NOW)).toMatch(/^in 3 days/);
-    expect(formatNextReview(NOW + 5 * 3_600_000, NOW)).toBe("in 5 h");
+  });
+
+  it("formatNextReview uses calendar days and one format", () => {
+    const morning = new Date(2026, 11, 11, 9, 0).getTime();
+    expect(formatNextReview(new Date(2026, 11, 11, 17, 0).getTime(), morning)).toBe("today at 5 PM");
+    expect(formatNextReview(morning + 20 * 60_000, morning)).toBe("within the hour");
+    expect(formatNextReview(new Date(2026, 11, 12, 9, 0).getTime(), morning)).toBe("tomorrow (Dec 12)");
+    expect(formatNextReview(new Date(2026, 11, 12, 0, 5).getTime(), new Date(2026, 11, 11, 23, 0).getTime())).toBe("tomorrow (Dec 12)");
+    expect(formatNextReview(new Date(2026, 11, 14, 9, 0).getTime(), morning)).toBe("in 3 days (Dec 14)");
   });
 });
 
@@ -126,5 +132,27 @@ describe("improve state showAll", () => {
     expect(parseImproveState(JSON.stringify({ showAll: true })).showAll).toBe(true);
     expect(parseImproveState(JSON.stringify({ showAll: "yes" })).showAll).toBe(false);
     expect(parseImproveState("{bad").showAll).toBe(false);
+  });
+});
+
+describe("captionCount and scoped grade counts", () => {
+  const mk = (id: string, grade: string, type: string) => ({ id, grade, type, timeTrouble: false }) as unknown as MistakeExample;
+  const ins = {
+    mistakes: [mk("1", "blunder", "missed_mate"), mk("2", "mistake", "hung_material")],
+    inaccuracies: [mk("3", "inaccuracy", "missed_mate"), mk("4", "inaccuracy", "hung_material")],
+  };
+  it("caption counts due drills only, ignoring the pinned attempted one", () => {
+    const progress = { "1": pr(NOW + DAY) }; // just attempted, no longer due
+    const drills = ins.mistakes;
+    expect(visibleDrills(drills, progress, false, "1", NOW)).toHaveLength(2); // still on screen
+    expect(captionCount(drills, progress, false, NOW)).toBe(1);
+    expect(captionCount(drills, progress, true, NOW)).toBe(2);
+    expect(captionCount(drills, { "1": pr(NOW - 1) }, false, NOW)).toBe(2); // pinned but still due
+  });
+  it("every grade count follows the Show filter and the due toggle", () => {
+    expect(gradeCounts(ins, { type: "missed_mate" })).toMatchObject({ all: 1, inaccuracy: 1, blunder: 1, mistake: 0 });
+    const due = { progress: { "1": pr(NOW + DAY), "3": pr(NOW + DAY) }, now: NOW };
+    expect(gradeCounts(ins, { type: "missed_mate", due })).toMatchObject({ all: 0, inaccuracy: 0 });
+    expect(filterDrills(ins, { grade: "inaccuracy", due })).toHaveLength(1);
   });
 });
