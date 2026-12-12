@@ -7,6 +7,9 @@ import { InsightsTab } from "./InsightsTab";
 import { GamesTab } from "./GamesTab";
 import { DrillTrainer } from "./DrillTrainer";
 import { useGames, useInsights } from "./hooks";
+import { TimeControlSelector } from "./TimeControlSelector";
+import { compareTimeControls } from "../../services/timeControlCompare";
+import { computeInsightsByTimeControl, filterByTimeControl, resolveTimeControl, timeControlOptions, type TcFilter, type TcKey } from "../../services/timeControlFilter";
 import { filterDrills, focusCount, gradeCounts, typeCounts, GRADE_FILTER_LABELS, type GradeFilter } from "../../services/drillFilter";
 import { readImproveState, resolveShowFilter, saveImproveState, type ImproveTab, type ShowFilter } from "../../services/improveState";
 import { MISTAKE_LABELS, type MistakeType } from "../../services/insights";
@@ -24,7 +27,15 @@ interface Props {
 
 export function ImproveView({ theme, onOpenGame }: Props) {
   const { games, loading } = useGames();
-  const ins = useInsights(games);
+  // The weekly plan always covers all games; everything else follows the time-control selector.
+  const insAll = useInsights(games);
+  const [rawTc, setTimeControl] = useState<TcFilter>(() => readImproveState().timeControl);
+  const tcOptions = useMemo(() => timeControlOptions(games), [games]);
+  const timeControl = loading ? rawTc : resolveTimeControl(rawTc, tcOptions);
+  const byTc = useMemo(() => computeInsightsByTimeControl(games), [games]);
+  const comparison = useMemo(() => compareTimeControls(byTc), [byTc]);
+  const ins = timeControl === "all" ? insAll : byTc[timeControl as TcKey] ?? insAll;
+  const tcGames = useMemo(() => filterByTimeControl(games, timeControl), [games, timeControl]);
   const [tab, setTab] = useState<Tab>(() => readImproveState().tab);
   const [savedPlan, setSavedPlan] = useState<WeeklyPlan | null>(() => loadPlan());
   const [progress, setProgress] = useState<Record<string, DrillProgress>>(() => loadDrillProgress());
@@ -36,9 +47,9 @@ export function ImproveView({ theme, onOpenGame }: Props) {
   // Use the saved plan for this week; otherwise derive one from current insights.
   // Deriving (rather than setting state in an effect) keeps renders single-pass.
   const plan = useMemo<WeeklyPlan>(() => {
-    const stale = !savedPlan || savedPlan.weekKey !== weekKey() || (!savedPlan.focus.length && ins.windowGames > 0);
-    return stale ? buildWeeklyPlan(ins, savedPlan) : refreshEvidence(savedPlan, ins);
-  }, [savedPlan, ins]);
+    const stale = !savedPlan || savedPlan.weekKey !== weekKey() || (!savedPlan.focus.length && insAll.windowGames > 0);
+    return stale ? buildWeeklyPlan(insAll, savedPlan) : refreshEvidence(savedPlan, insAll);
+  }, [savedPlan, insAll]);
 
   // Persist a freshly derived plan (external storage only — no React state update).
   useEffect(() => {
@@ -58,8 +69,8 @@ export function ImproveView({ theme, onOpenGame }: Props) {
 
   // Remember the sub-tab and filters for this browser session.
   useEffect(() => {
-    saveImproveState({ tab, filter, grade });
-  }, [tab, filter, grade]);
+    saveImproveState({ tab, filter, grade, timeControl });
+  }, [tab, filter, grade, timeControl]);
 
   const drills = useMemo(() => {
     const list = filterDrills(ins, {
@@ -85,14 +96,14 @@ export function ImproveView({ theme, onOpenGame }: Props) {
   const drillProgressFor = (focusId: FocusId) => {
     const area = plan.focus.find((f) => f.id === focusId);
     if (!area) return 0;
-    return solvedThisWeek(progress, new Set(drillsFor(area, ins.mistakes).map((m) => m.id)), plan.weekKey);
+    return solvedThisWeek(progress, new Set(drillsFor(area, insAll.mistakes).map((m) => m.id)), plan.weekKey);
   };
 
   const tabs: { id: Tab; label: string; icon: typeof ListChecks; badge?: string }[] = [
     { id: "plan", label: "Plan", icon: ListChecks },
     { id: "drills", label: "My mistakes", icon: Target, badge: ins.mistakes.length ? String(ins.mistakes.length) : undefined },
     { id: "insights", label: "Insights", icon: BarChart3 },
-    { id: "games", label: "Games", icon: History, badge: games.length ? String(games.length) : undefined },
+    { id: "games", label: "Games", icon: History, badge: tcGames.length ? String(tcGames.length) : undefined },
   ];
 
   return (
@@ -101,6 +112,16 @@ export function ImproveView({ theme, onOpenGame }: Props) {
         gameCount={games.length}
         analyzedCount={games.filter((g) => g.analysis).length}
         pendingCount={games.filter((g) => !g.analysis && !g.analysisError).length}
+      />
+
+      <TimeControlSelector
+        options={tcOptions}
+        value={timeControl}
+        onChange={(v) => {
+          setDrillId(null);
+          setTimeControl(v);
+        }}
+        disabled={tab === "plan"}
       />
 
       <div className="flex gap-1 bg-[#11131a] border border-[#232733] rounded-xl p-1 w-fit max-w-full flex-wrap">
@@ -123,9 +144,10 @@ export function ImproveView({ theme, onOpenGame }: Props) {
           plan={plan}
           drillProgressFor={drillProgressFor}
           onToggle={(id) => updatePlan({ ...plan, done: { ...plan.done, [id]: !plan.done[id] } })}
-          onRebuild={() => updatePlan(buildWeeklyPlan(ins, plan))}
+          onRebuild={() => updatePlan(buildWeeklyPlan(insAll, plan))}
           onStartDrills={(id) => {
             setFilter({ kind: "focus", id });
+            setTimeControl("all"); // the plan covers all games, so its drills must not be hidden by a time control
             setGrade("all"); // a remembered grade could leave the focus area's drills looking empty
             setDrillId(null);
             setTab("drills");
@@ -194,9 +216,9 @@ export function ImproveView({ theme, onOpenGame }: Props) {
           )}
         </div>
       ) : tab === "insights" ? (
-        <InsightsTab ins={ins} onOpenGame={(id) => onOpenGame(id)} />
+        <InsightsTab ins={ins} timeControl={timeControl} comparison={comparison} onOpenGame={(id) => onOpenGame(id)} />
       ) : (
-        <GamesTab games={games} onOpenGame={(id) => onOpenGame(id)} />
+        <GamesTab games={tcGames} allGames={games} onOpenGame={(id) => onOpenGame(id)} />
       )}
     </div>
   );

@@ -9,6 +9,8 @@
  */
 import type { GamePhase } from "../types/chess";
 import type { GameRecord, TimeClass } from "./gameStore";
+import { profileComparisonLine, compareTimeControls } from "./timeControlCompare";
+import { computeInsightsByTimeControl } from "./timeControlFilter";
 import { computeInsights, MISTAKE_LABELS, type MistakeType } from "./insights";
 import { buildOpeningTree } from "./openingTree";
 import { compareToRepertoire, parseRepertoire, type RepertoireColor } from "./repertoire";
@@ -58,6 +60,8 @@ export interface PlayerProfile {
   trend: { timeClass: TimeClass; gap: number; window: number; summary: string } | null;
   repertoire: { w: RepertoireNote | null; b: RepertoireNote | null; imported: boolean };
   planFocus: string[];
+  /** One line such as "Blitz vs rapid: hangs material about twice as often in blitz"; only when a clear difference exists. */
+  timeControlNote: string | null;
 }
 
 export interface RepertoireNote {
@@ -146,6 +150,8 @@ export function buildPlayerProfile(games: GameRecord[], opts: ProfileOptions = {
     }
   }
 
+  const timeControlNote = reliable ? profileComparisonLine(compareTimeControls(computeInsightsByTimeControl(games, opts.window ?? 100))) : null;
+
   const t = ins.perfTrends.trends[0];
   const rep = opts.repertoire;
   const wNote = rep ? repertoireNote(games, rep.w, "w") : null;
@@ -166,6 +172,7 @@ export function buildPlayerProfile(games: GameRecord[], opts: ProfileOptions = {
     trend: t && t.gap != null ? { timeClass: t.timeClass, gap: t.gap, window: t.window, summary: t.summary } : null,
     repertoire: { w: wNote, b: bNote, imported: !!(wNote || bNote) },
     planFocus: (opts.planFocus ?? []).slice(0, 3),
+    timeControlNote,
   };
 }
 
@@ -216,6 +223,7 @@ export function formatPlayerProfile(p: PlayerProfile): string {
   if (ph.length) L.push("Accuracy by phase: " + ph.map(([k, v]) => `${k} ${v}%`).join(", ") + ".");
   if (p.timeTroubleShare != null) L.push(`Time trouble: ${pct(p.timeTroubleShare)}% of mistakes came with under 30s or 10% of the clock left.`);
   if (p.trend) L.push(`Recent trend: ${p.trend.summary}`);
+  if (p.timeControlNote) L.push(p.timeControlNote + ".");
 
   for (const c of ["w", "b"] as const) {
     const r = p.repertoire[c];
