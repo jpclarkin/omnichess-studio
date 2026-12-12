@@ -11,6 +11,10 @@ import { gamePhase, winProb } from "../engine/grading";
 import type { AnalyzedMove, EngineCandidateLine, GameAnalysisReport, GamePhase } from "../types/chess";
 
 export const MATCH_TOLERANCE_CP = 15;
+/** A position needs a clear best move: it must beat the third-best by at least this much (mover POV, mates clamped). */
+export const CLEAR_BEST_MARGIN_CP = 50;
+/** At most this many moves may count as a match (lie within the tolerance of the best). */
+export const MAX_MATCHING_MOVES = 2;
 export const LIVE_DEPTH = 12;
 export const LIVE_MULTIPV = 3;
 export const MAX_GOAL = 10;
@@ -132,6 +136,37 @@ export function matchingIndexes(lines: MatchLine[], opts: JudgeOptions): number[
   return lines.flatMap((l, i) => (moverCp(l, opts.color) >= best - tol ? [i] : []));
 }
 
+// ---- Position clarity ----
+
+export interface ClarityOptions {
+  color: "w" | "b";
+  marginCp?: number;
+  toleranceCp?: number;
+}
+
+/**
+ * True when the position has a clear best move: fewer than three moves lie within the match tolerance of the
+ * best, and the best beats the third-best by the margin. With only two lines known (stored analysis is
+ * MultiPV 2, or the position has two legal moves) the third is unknown, so the check is the conservative
+ * best - second >= margin. One line or none is never enough evidence.
+ */
+export function hasClearBestMove(lines: MatchLine[], opts: ClarityOptions): boolean {
+  if (lines.length < 2) return false;
+  const margin = opts.marginCp ?? CLEAR_BEST_MARGIN_CP;
+  const tol = opts.toleranceCp ?? MATCH_TOLERANCE_CP;
+  const cps = lines.map((l) => moverCp(l, opts.color)).sort((a, b) => b - a);
+  if (cps.filter((c) => c >= cps[0] - tol).length > MAX_MATCHING_MOVES) return false;
+  const reference = cps.length >= 3 ? cps[2] : cps[1];
+  return cps[0] - reference >= margin;
+}
+
+/** What to show for the played move next to the best: search noise can rate it above the "best", so the two are shown as equal. */
+export function displayEvals(bestCp: number, playedCp: number | null): { bestCp: number; playedCp: number | null; alsoBest: boolean } {
+  if (playedCp === null) return { bestCp, playedCp, alsoBest: false };
+  const best = Math.max(bestCp, playedCp);
+  return { bestCp: best, playedCp, alsoBest: playedCp >= bestCp };
+}
+
 // ---- Guess resolution (stored lines, else a live search through an injected function) ----
 
 export interface AnalyzeResult {
@@ -185,7 +220,8 @@ export async function resolveGuess(inp: GuessInput): Promise<GuessResult> {
   const color = g.turn();
   const jo: JudgeOptions = { color, strict: inp.strict, toleranceCp: inp.toleranceCp };
   const cache = inp.cache;
-  let lines = inp.stored?.length ? inp.stored : cache?.get(inp.fen) ?? [];
+  const cached = cache?.get(inp.fen) ?? [];
+  let lines = inp.stored?.length && inp.stored.length >= cached.length ? inp.stored : cached;
   let searched = false;
 
   const unavailable = (): GuessResult => ({ status: "engine_unavailable", matched: false, lines: [], matchIndexes: [], playedIndex: -1, bestCp: 0, playedCp: null, replyUci: null, searched });
@@ -205,31 +241,45 @@ export async function resolveGuess(inp: GuessInput): Promise<GuessResult> {
   const playedLine = j.playedIndex >= 0 ? lines[j.playedIndex] : null;
   if (playedLine) replyUci = playedLine.pvUci[1] ?? null;
 
-  if (j.verdict === "unrated") {
-    // Still unlisted but possibly within tolerance: rate the move itself from the position after it.
+  if (j.playedCp === null) {
+    // The move is not listed: rate it from the position after it (needed for a verdict when unrated, and for the "Your move" eval).
+    const needed = j.verdict === "unrated";
     const m = moveFromUci(new Chess(inp.fen), inp.played.uci ?? "") ?? (inp.played.san ? safeSan(inp.fen, inp.played.san) : null);
-    if (!m) return unavailable();
-    const after = new Chess(inp.fen);
-    after.move(m);
-    let whiteCp: number;
-    if (after.isCheckmate()) whiteCp = color === "w" ? CP_CEILING : -CP_CEILING;
-    else if (after.isDraw() || after.isStalemate()) whiteCp = 0;
-    else {
-      const afterFen = after.fen();
-      let al = cache?.get(afterFen);
-      if (!al) {
-        const r = await inp.analyze(afterFen, { depth: LIVE_DEPTH, multipv: 1 });
-        if (!r.available || !r.lines.length) return unavailable();
-        searched = true;
-        al = r.lines.slice(0, 1);
-        cache?.set(afterFen, al);
+    if (!m) {
+      if (needed) return unavailable();
+    } else {
+      const after = new Chess(inp.fen);
+      after.move(m);
+      let whiteCp: number | null;
+      if (after.isCheckmate()) whiteCp = color === "w" ? CP_CEILING : -CP_CEILING;
+      else if (after.isDraw() || after.isStalemate()) whiteCp = 0;
+      else {
+        const afterFen = after.fen();
+        let al = cache?.get(afterFen);
+        if (!al) {
+          let r: AnalyzeResult | null = null;
+          try {
+            r = await inp.analyze(afterFen, { depth: LIVE_DEPTH, multipv: 1 });
+          } catch (e) {
+            if (needed) throw e;
+          }
+          if (r && r.available && r.lines.length) {
+            searched = true;
+            al = r.lines.slice(0, 1);
+            cache?.set(afterFen, al);
+          }
+        }
+        whiteCp = al ? al[0].cp : null;
+        if (al) replyUci = al[0].uci;
       }
-      whiteCp = al[0].cp;
-      replyUci = al[0].uci;
+      if (whiteCp === null) {
+        if (needed) return unavailable();
+      } else {
+        playedCp = color === "w" ? whiteCp : -whiteCp;
+        const tol = inp.toleranceCp ?? MATCH_TOLERANCE_CP;
+        j = needed ? { ...j, verdict: playedCp >= j.bestCp - tol ? "match" : "miss", playedCp } : { ...j, playedCp };
+      }
     }
-    playedCp = color === "w" ? whiteCp : -whiteCp;
-    const tol = inp.toleranceCp ?? MATCH_TOLERANCE_CP;
-    j = { ...j, verdict: playedCp >= j.bestCp - tol ? "match" : "miss", playedCp };
   }
 
   return {
@@ -531,6 +581,8 @@ export function gamePositionFromMove(game: PickGame, idx: number): EngineMatchPo
   const wp = winProb(lines[0].cp);
   const mover = game.playerColor === "w" ? wp : 1 - wp;
   if (mover > 0.95 || mover < 0.05) return null; // decided either way
+  // Stored analysis has two lines: the conservative best-vs-second margin stands in for best-vs-third.
+  if (!hasClearBestMove(lines, { color: game.playerColor })) return null;
   if (isForcedRecapture(moves[idx - 1], chess, mv.bestMoveUci ?? lines[0].uci)) return null;
   return {
     id: `g:${game.id}:${mv.ply}`,
@@ -637,4 +689,28 @@ export function chainPosition(base: EngineMatchPosition, step: ChainStep, depth:
     phase: gamePhase(step.fen, Number.parseInt(step.fen.split(" ")[5] ?? "20", 10) || 20),
     label: base.label,
   };
+}
+
+// ---- Vetting before a position is shown ----
+
+export interface VetResult {
+  /** "clear": show it. "unclear": skip silently. "unavailable": the engine could not run (never fake lines). */
+  status: "clear" | "unclear" | "unavailable";
+  lines: MatchLine[];
+}
+
+/**
+ * Check a position with a live MultiPV 3 search (cached by FEN) before it is shown, so the clear-best-move test
+ * applies to every source, chain positions included. The lines stay in the cache and are reused to judge the guess.
+ */
+export async function vetPosition(fen: string, analyze: AnalyzeLines, cache?: LineCache): Promise<VetResult> {
+  const color = new Chess(fen).turn();
+  let lines = cache?.get(fen) ?? [];
+  if (lines.length < Math.min(LIVE_MULTIPV, new Chess(fen).moves().length)) {
+    const r = await analyze(fen, { depth: LIVE_DEPTH, multipv: LIVE_MULTIPV });
+    if (!r.available || !r.lines.length) return { status: "unavailable", lines: [] };
+    lines = r.lines.slice(0, LIVE_MULTIPV);
+    cache?.set(fen, lines);
+  }
+  return { status: hasClearBestMove(lines, { color }) ? "clear" : "unclear", lines };
 }

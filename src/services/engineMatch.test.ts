@@ -3,9 +3,9 @@ import { Chess } from "chess.js";
 import type { AnalyzedMove, EngineCandidateLine } from "../types/chess";
 import {
   addRecent, advanceLine, applyGuess, clampGoal, createLineCache, defaultStats, isMatch, judgeMove, localDateKey, normalizeStoredLines,
-  parseStats, pickEngineMatchPositions, recordGuess, resolveGuess, suggestedGoal, type AnalyzeLines, type MatchLine, type PickGame,
+  CLEAR_BEST_MARGIN_CP, displayEvals, hasClearBestMove, parseStats, pickEngineMatchPositions, vetPosition, recordGuess, resolveGuess, suggestedGoal, type AnalyzeLines, type MatchLine, type PickGame,
 } from "./engineMatch";
-import { formatMoverEval, progressText, flameLevel, resultHeadline, matchPercent } from "./engineMatchDisplay";
+import { formatMoverEval, formatPv, progressText, flameLevel, resultHeadline, matchPercent, sideToMoveLabel, ENGINE_MATCH_BOARD_SIZE } from "./engineMatchDisplay";
 
 const line = (uci: string, san: string, cp: number, mate: number | null = null): MatchLine => ({ uci, san, cp, mate, pvSan: [san], pvUci: [uci] });
 
@@ -71,11 +71,25 @@ describe("resolveGuess", () => {
     expect(r).toMatchObject({ status: "ok", matched: true, playedIndex: 1, searched: false });
     expect(r.matchIndexes).toEqual([0, 1]);
   });
-  it("needs no search for a definite miss", async () => {
+  it("needs no search for a definite verdict, but rates the unlisted move once for the \"Your move\" eval", async () => {
     const log: string[] = [];
-    const r = await resolveGuess({ fen, played: { uci: "a2a3" }, stored: [line("e2e4", "e4", 80), line("d2d4", "d4", 20)], strict: false, analyze: make(null, log) });
+    const after = [line("e7e5", "e5", -12)]; // White POV after 1.a3 e5
+    const r = await resolveGuess({ fen, played: { uci: "a2a3" }, stored: [line("e2e4", "e4", 80), line("d2d4", "d4", 20)], strict: false, analyze: make(after, log) });
     expect(r.matched).toBe(false);
-    expect(log).toEqual([]);
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatch(/\|1\|12$/);
+    expect(r.playedCp).toBe(-12);
+  });
+  it("a definite miss stays a miss with no eval when the engine cannot rate the move", async () => {
+    const r = await resolveGuess({ fen, played: { uci: "a2a3" }, stored: [line("e2e4", "e4", 80), line("d2d4", "d4", 20)], strict: false, analyze: make(null) });
+    expect(r).toMatchObject({ status: "ok", matched: false, playedCp: null });
+  });
+  it("prefers three cached lines over two stored lines", async () => {
+    const cache = createLineCache();
+    cache.set(fen, [line("e2e4", "e4", 90), line("d2d4", "d4", 20), line("g1f3", "Nf3", 10)]);
+    const r = await resolveGuess({ fen, played: { uci: "g1f3" }, stored, strict: false, analyze: make(null), cache });
+    expect(r.lines).toHaveLength(3);
+    expect(r.playedIndex).toBe(2);
   });
   it("runs a live depth 12 / MultiPV 3 search when the guess is unlisted, and caches by FEN", async () => {
     const log: string[] = [];
@@ -87,7 +101,7 @@ describe("resolveGuess", () => {
     expect(cache.get(fen)).toHaveLength(3);
     cache.set(fen, [line("e2e4", "e4", 90), line("d2d4", "d4", 25), line("g1f3", "Nf3", 22)]);
     const r2 = await resolveGuess({ fen, played: { uci: "a2a3" }, strict: false, analyze: make(null, log), cache });
-    expect(log).toHaveLength(1); // cache hit, definite miss
+    expect(log).toHaveLength(2); // cache hit for the position; only the unlisted move is rated
     expect(r2.matched).toBe(false);
   });
   it("searches positions without stored analysis", async () => {
@@ -197,7 +211,8 @@ const plain = (_i: number, san: string, fen: string): EngineCandidateLine[] => {
   const g = new Chess(fen);
   const moves = g.moves();
   const alt = moves.find((m) => m !== san) ?? san;
-  return [{ rank: 1, san, score: 20, pv: [san] }, { rank: 2, san: alt, score: 10, pv: [alt] }];
+  const sign = g.turn() === "w" ? 1 : -1; // stored scores are White's view; the played move is the mover's clear best
+  return [{ rank: 1, san, score: 30 * sign, pv: [san] }, { rank: 2, san: alt, score: -30 * sign, pv: [alt] }];
 };
 
 describe("pickEngineMatchPositions", () => {
@@ -313,4 +328,99 @@ describe("engine-match tab wiring", () => {
     const { parseLastTab } = await import("./lastTab");
     expect(parseLastTab("engine-match")).toBe("engine-match");
   });
+});
+
+describe("hasClearBestMove", () => {
+  const l3 = (a: number, b: number, c: number) => [line("a", "a", a), line("b", "b", b), line("c", "c", c)];
+  it("exports the thresholds", () => expect(CLEAR_BEST_MARGIN_CP).toBe(50));
+  it("needs the best to beat the third-best by the margin (inclusive)", () => {
+    expect(hasClearBestMove(l3(100, 80, 50), { color: "w" })).toBe(true); // 50 exactly
+    expect(hasClearBestMove(l3(100, 80, 51), { color: "w" })).toBe(false);
+  });
+  it("rejects three moves within the tolerance of the best, accepts two", () => {
+    expect(hasClearBestMove(l3(100, 90, 88), { color: "w", marginCp: 5 })).toBe(false);
+    expect(hasClearBestMove(l3(100, 90, 20), { color: "w" })).toBe(true); // two matches, third far behind
+  });
+  it("uses the mover's view for Black and clamps mates", () => {
+    expect(hasClearBestMove(l3(-100, -60, -20), { color: "b" })).toBe(true);
+    expect(hasClearBestMove(l3(100, 90, 85), { color: "b" })).toBe(false);
+    expect(hasClearBestMove([line("a", "a", 1000, 1), line("b", "b", 1000, 3), line("c", "c", 900)], { color: "w" })).toBe(true); // two mates match, third is 100 behind
+    expect(hasClearBestMove([line("a", "a", 1000, 1), line("b", "b", 1000, 3), line("c", "c", 1000, 5)], { color: "w" })).toBe(false); // three mates
+  });
+  it("with only two lines uses best vs second conservatively; fewer is never enough", () => {
+    expect(hasClearBestMove([line("a", "a", 100), line("b", "b", 50)], { color: "w" })).toBe(true);
+    expect(hasClearBestMove([line("a", "a", 100), line("b", "b", 51)], { color: "w" })).toBe(false);
+    expect(hasClearBestMove([line("a", "a", 100)], { color: "w" })).toBe(false);
+    expect(hasClearBestMove([], { color: "w" })).toBe(false);
+  });
+});
+
+describe("position filter", () => {
+  it("skips own-game positions whose stored lines are not clear", () => {
+    const flat = makeGame("flat", SANS, "w", (_i, san, fen) => {
+      const alt = new Chess(fen).moves().find((m) => m !== san) ?? san;
+      return [{ rank: 1, san, score: 20, pv: [san] }, { rank: 2, san: alt, score: 10, pv: [alt] }];
+    });
+    expect(pickEngineMatchPositions([flat], [], { seed: 1, includeOpenings: false })).toEqual([]);
+    const clear = makeGame("clear", SANS, "w", plain);
+    expect(pickEngineMatchPositions([clear], [], { seed: 1, includeOpenings: false }).length).toBeGreaterThan(0);
+  });
+});
+
+describe("vetPosition", () => {
+  const fen = new Chess().fen();
+  const stub = (lines: MatchLine[] | null, log: string[] = []): AnalyzeLines => async (f, o) => {
+    log.push(`${f}|${o.multipv}`);
+    return lines ? { lines, available: true } : { lines: [], available: false };
+  };
+  it("accepts a clear position, caches the lines and does not search twice", async () => {
+    const log: string[] = [];
+    const cache = createLineCache();
+    const lines = [line("e2e4", "e4", 80), line("d2d4", "d4", 20), line("g1f3", "Nf3", 10)];
+    expect((await vetPosition(fen, stub(lines, log), cache)).status).toBe("clear");
+    expect((await vetPosition(fen, stub(lines, log), cache)).status).toBe("clear");
+    expect(log).toEqual([`${fen}|3`]);
+  });
+  it("rejects a flat position and reports an unavailable engine without faking lines", async () => {
+    const flat = [line("e2e4", "e4", 30), line("d2d4", "d4", 25), line("g1f3", "Nf3", 22)];
+    expect((await vetPosition(fen, stub(flat))).status).toBe("unclear");
+    expect(await vetPosition(fen, stub(null))).toEqual({ status: "unavailable", lines: [] });
+  });
+});
+
+describe("displayEvals (equal display)", () => {
+  it("raises best to the played eval when search noise rates the guess higher", () => {
+    expect(displayEvals(-3, -1)).toEqual({ bestCp: -1, playedCp: -1, alsoBest: true });
+    expect(displayEvals(20, 20)).toMatchObject({ alsoBest: true });
+  });
+  it("keeps best when the guess is worse or unrated", () => {
+    expect(displayEvals(20, -40)).toEqual({ bestCp: 20, playedCp: -40, alsoBest: false });
+    expect(displayEvals(20, null)).toEqual({ bestCp: 20, playedCp: null, alsoBest: false });
+  });
+});
+
+describe("miss card data and labels", () => {
+  it("side-to-move label follows the position on the board", () => {
+    const g = new Chess();
+    expect(sideToMoveLabel(g.fen())).toBe("White to move");
+    g.move("e4");
+    expect(sideToMoveLabel(g.fen())).toBe("Black to move");
+    expect(sideToMoveLabel(null)).toBe("Loading…");
+  });
+  it("formats the engine line as numbered SAN, first six plies", () => {
+    expect(formatPv(new Chess().fen(), "e4 e5 Nf3 Nc6 Bb5 a6 Ba4".split(" "))).toBe("1. e4 e5 2. Nf3 Nc6 3. Bb5 a6");
+    const g = new Chess();
+    g.move("e4");
+    expect(formatPv(g.fen(), ["e5", "Nf3"])).toBe("1... e5 2. Nf3");
+    expect(formatPv(g.fen(), ["Qh5"])).toBe("");
+  });
+  it("a miss carries the played move's eval and the engine's lines", async () => {
+    const fen = new Chess().fen();
+    const top = [{ ...line("e2e4", "e4", 80), pvSan: ["e4", "e5", "Nf3"], pvUci: ["e2e4", "e7e5", "g1f3"] }, line("d2d4", "d4", 20), line("g1f3", "Nf3", 10)];
+    const r = await resolveGuess({ fen, played: { uci: "d2d4" }, stored: top, strict: false, analyze: async () => ({ lines: [], available: false }) });
+    expect(r).toMatchObject({ matched: false, playedIndex: 1, playedCp: 20, bestCp: 80 });
+    expect(r.lines).toHaveLength(3);
+    expect(formatPv(fen, r.lines[0].pvSan)).toBe("1. e4 e5 2. Nf3");
+  });
+  it("the board size constant caps at 640px", () => expect(ENGINE_MATCH_BOARD_SIZE).toContain("640px"));
 });

@@ -212,7 +212,7 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
     setDraftModel(modelId);
   };
 
-  const suggestedPrompts = aiCoachService.getSuggestedPrompts({ board, hasGameSummary: !!extras.gameSummary, playedMove: extras.playedMove, engineMove: extras.engineMove });
+  const suggestedPrompts = aiCoachService.getSuggestedPrompts({ board, hasGameSummary: !!extras.gameSummary, playedMove: extras.playedMove, engineMove: extras.engineMove, engineMatch: extras.engineMatch });
 
   const modelLabels: Record<OpenSourceModelId, string> = {
     "builtin-gm": "Built-in coach (offline, rule-based)",
