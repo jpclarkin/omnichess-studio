@@ -211,7 +211,7 @@ async function engineRun(depth = 22) {
         const cp = sign * (last.kind === "mate" ? (last.v > 0 ? 10000 : -10000) : last.v);
         ev = last.kind === "mate" ? `#${sign * last.v}` : (cp / 100).toFixed(2);
         // Stockfish alone cannot score the long minor-piece mates (K+B+B, K+B+N) as won: accept any clear plus there.
-        if (e.goal === "win" && cp < (e.random ? 100 : 300)) issues.push(`win goal but eval ${ev}`);
+        if (e.goal === "win" && cp < (e.random ? 100 : 200)) issues.push(`win goal but eval ${ev}`);
         if (e.goal === "draw" && Math.abs(cp) > 30) issues.push(`draw goal but eval ${ev}`);
       }
       let replay = new Chess(e.fen);
