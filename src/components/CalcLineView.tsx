@@ -9,7 +9,7 @@ import { soundManager } from "../audio/soundManager";
 import { analyzeWithStockfish } from "../services/engineMatchLive";
 import { addRecent, createLineCache, loadRecent, saveRecent, vetPosition, type EngineMatchPosition } from "../services/engineMatch";
 import { buildSourceQueue, effectiveSource, findStartPosition, type MatchData, type MatchSource } from "../services/engineMatchSource";
-import { ENGINE_MATCH_BOARD_SIZE, formatMoverEval, formatPv, matchPercent, plyText, sideRatesText } from "../services/engineMatchDisplay";
+import { engineBoardSize, formatMoverEval, formatPv, matchPercent, plyText, sideRatesText } from "../services/engineMatchDisplay";
 import { buildCalcLineRound, engineMatchRounds } from "../services/engineMatchCoach";
 import {
   CALC_LENGTHS, CALC_MAX_GOAL, calcGoalText, calcHeadline, calcMissNote, calcStatusText, clampCalcGoal, divergenceEvals, gradeCalcLine, isCalcComplete, loadCalcLen, loadCalcStats,
@@ -275,14 +275,14 @@ export const CalcLineView: React.FC<Props> = ({ theme, source = "mixed", data })
   );
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 w-full max-w-6xl mx-auto items-start overflow-x-clip" style={{ "--board-size": ENGINE_MATCH_BOARD_SIZE } as React.CSSProperties}>
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 w-full max-w-6xl mx-auto items-start overflow-x-clip" style={{ "--board-size": engineBoardSize("calc") } as React.CSSProperties}>
       <div className="lg:col-span-7 flex flex-col items-center gap-2">
         <div className="w-full flex items-center justify-between text-xs text-slate-400 px-1">
           <span data-testid="calc-status" className="text-sm font-semibold text-slate-100">{calc ? calcStatusText(calc) : "Loading…"}</span>
           {pos && <span>{SOURCE_TEXT[pos.source]}</span>}
         </div>
         <Chessboard game={board} onMove={handleMove} isFlipped={startColor === "b"} theme={theme} lastMove={lastMove} interactive={phase === "calculating" && !complete} />
-        <p className="w-full text-sm text-slate-200 text-center min-h-10 font-mono px-2" data-testid="your-line" aria-label="Your moves so far">
+        <p className="w-full text-sm text-slate-200 text-center min-h-8 font-mono px-2" data-testid="your-line" aria-label="Your moves so far">
           {yourLine || (phase === "calculating" ? <span className="text-slate-500 font-sans text-xs">Play {len} plies for both sides: your move, your opponent's best reply, your response… No feedback until you submit.</span> : "")}
         </p>
         <div className="flex items-center gap-2 min-h-9">

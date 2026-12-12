@@ -1007,7 +1007,7 @@ export function App() {
           </div>
         ) : (
           /* Play / Analysis View */
-          <div className={`grid grid-cols-1 gap-6 items-start ${mode === "analysis" ? "lg:grid-cols-[max-content_minmax(0,1fr)] lg:[--board-size:min(720px,max(360px,calc(100dvh_-_220px)),calc(var(--page-w)_*_0.55))]" : "lg:grid-cols-12"}`}>
+          <div className={`grid grid-cols-1 gap-6 items-start ${mode === "analysis" ? "lg:grid-cols-[max-content_minmax(0,1fr)] lg:[--board-size:min(720px,max(360px,calc(100dvh_-_200px)),calc(var(--page-w)_*_0.55))]" : "lg:grid-cols-12"}`}>
             {/* Left: Board & Evaluation Bar. In Review the board column hugs the board (the panel takes the rest), so a height-limited board leaves no gap. */}
             <div className={`${mode === "analysis" ? REVIEW_BOARD_STICKY : "lg:col-span-7 "} flex flex-col items-center`}>
               {/* Active Opening Banner: fixed-height slot, always rendered so the board never shifts
