@@ -2,7 +2,7 @@ import { canRetryMove } from "../engine/retryEligibility";
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { scrollChildIntoContainer } from "../services/scrollIntoContainer";
 import type { GameAnalysisReport, AnalyzedMove, EngineCandidateLine } from "../types/chess";
-import { displayGrade, type DisplayGrade } from "../engine/gradeDisplay";
+import { displayGrade, isEngineTopFlagged, type DisplayGrade } from "../engine/gradeDisplay";
 import { stockfishService } from "../engine/stockfishService";
 import { scoreToDisplayCp } from "../engine/gameAnalysis";
 import { REVIEW_LINES_KEY, legalMoveCount, linesShortfallNotice, needsLiveLines } from "../engine/reviewLines";
@@ -961,7 +961,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
               )}
 
               <div className="flex items-center gap-1.5">
-                {!locked && canRetryMove(selectedMove.color, retrySide) && (selectedMove.grade === "blunder" ||
+                {!locked && canRetryMove(selectedMove.color, retrySide) && !isEngineTopFlagged(selectedMove) && (selectedMove.grade === "blunder" ||
                   selectedMove.grade === "mistake" ||
                   selectedMove.grade === "missed_win") && (
                   <button

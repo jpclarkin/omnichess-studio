@@ -17,6 +17,7 @@ import { NewGameModal } from "./components/NewGameModal";
 import { soundManager } from "./audio/soundManager";
 import { replayToPly } from "./engine/replayToPly";
 import { analyzeGame, scoreToDisplayCp } from "./engine/gameAnalysis";
+import { isEngineTopFlagged } from "./engine/gradeDisplay";
 import { EngineCancelled, stockfishService } from "./engine/stockfishService";
 import { resolveBarEval } from "./engine/reviewDisplay";
 import { engineHelpLocked } from "./engine/engineHelpLock";
@@ -1102,7 +1103,7 @@ export function App() {
             gameSummary,
             moveNumber: m ? m.moveNumber : undefined,
             reviewSan: showing ? m.san : undefined,
-            playedMove: open ? { san: m.san, grade: m.grade, eval: m.evalAfter, explanation: m.explanation } : undefined,
+            playedMove: open ? { san: m.san, grade: isEngineTopFlagged(m) ? ("best" as const) : m.grade, eval: m.evalAfter, explanation: m.explanation } : undefined,
             engineMove: open ? { san: m.bestMoveSan, eval: m.evalBefore } : undefined,
             weaknesses: loadPlan()?.focus.map((f) => `${f.title} — ${f.evidence}`) ?? [],
           };
