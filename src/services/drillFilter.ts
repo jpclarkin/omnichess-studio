@@ -34,9 +34,10 @@ export function isDue(id: string, progress: Record<string, DrillProgress>, now: 
 type Source = Pick<Insights, "mistakes" | "inaccuracies">;
 
 /**
- * Counts per grade option, narrowed by the current Show selection (type / focus area).
- * `all` is the default mistake/blunder/missed-win set (no inaccuracies). With no scope these
- * are the unfiltered totals (All = the tab badge).
+ * Counts per grade option, narrowed by the current Show selection (type / focus area) and the
+ * Due now / All toggle (`scope.due`). `all` is the mistake/blunder/missed-win set and does NOT
+ * include inaccuracies, which are a separate list; every count here uses the same scope, so no
+ * option exceeds what that scope holds. With no scope these are the unfiltered totals.
  */
 export function gradeCounts(ins: Source, scope: Omit<DrillFilterSpec, "grade"> = {}): Record<GradeFilter, number> {
   const c: Record<GradeFilter, number> = { all: 0, inaccuracy: 0, mistake: 0, blunder: 0, missed_win: 0 };
@@ -108,12 +109,29 @@ export function nextReviewAt(drills: MistakeExample[], progress: Record<string, 
   return best;
 }
 
-/** "tomorrow (Dec 12)", "in 3 days (Dec 14)", "later today". */
+const startOfDay = (t: number) => {
+  const d = new Date(t);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+};
+
+/** One format everywhere: "today at 5 PM", "tomorrow (Dec 12)", "in 3 days (Dec 14)". */
 export function formatNextReview(dueAt: number, now: number): string {
-  const ms = dueAt - now;
   const date = new Date(dueAt).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  if (ms < 3_600_000) return "within the hour";
-  if (ms < 86_400_000) return `in ${Math.round(ms / 3_600_000)} h`;
-  const days = Math.round(ms / 86_400_000);
-  return days <= 1 ? `tomorrow (${date})` : `in ${days} days (${date})`;
+  const days = Math.round((startOfDay(dueAt) - startOfDay(now)) / 86_400_000);
+  if (days <= 0) {
+    if (dueAt - now < 3_600_000) return "within the hour";
+    const time = new Date(dueAt).toLocaleTimeString("en-US", { hour: "numeric", minute: dueAt % 3_600_000 === 0 ? undefined : "2-digit" });
+    return `today at ${time}`;
+  }
+  return days === 1 ? `tomorrow (${date})` : `in ${days} days (${date})`;
+}
+
+/**
+ * Number for the "N positions" caption. In Due now view it counts due drills only, so it agrees
+ * with the toggle and badge even while the just-attempted (pinned) drill stays on screen.
+ * In All view it is the full list.
+ */
+export function captionCount(drills: MistakeExample[], progress: Record<string, DrillProgress>, showAll: boolean, now: number): number {
+  return showAll ? drills.length : drills.filter((d) => isDue(d.id, progress, now)).length;
 }

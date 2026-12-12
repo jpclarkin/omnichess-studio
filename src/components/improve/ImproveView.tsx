@@ -13,7 +13,7 @@ import { pickBadgeSource } from "../../services/timeControlFilter";
 import { TimeControlSelector } from "./TimeControlSelector";
 import { compareTimeControls } from "../../services/timeControlCompare";
 import { computeInsightsByTimeControl, filterByTimeControl, resolveTimeControl, timeControlOptions, type TcFilter, type TcKey } from "../../services/timeControlFilter";
-import { filterDrills, focusCount, formatNextReview, gradeCounts, isDue, nextReviewAt, nextVisibleDrillId, typeCounts, visibleDrills, GRADE_FILTER_LABELS, type DueSpec, type GradeFilter } from "../../services/drillFilter";
+import { captionCount, filterDrills, focusCount, formatNextReview, gradeCounts, isDue, nextReviewAt, nextVisibleDrillId, typeCounts, visibleDrills, GRADE_FILTER_LABELS, type DueSpec, type GradeFilter } from "../../services/drillFilter";
 import { readImproveState, resolveShowFilter, saveImproveState, type ImproveTab, type ShowFilter } from "../../services/improveState";
 import { MISTAKE_LABELS, type MistakeType } from "../../services/insights";
 import {
@@ -102,6 +102,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
   const dueCount = useMemo(() => filterDrills(ins, { ...scope, grade, due: { progress, now } }).length, [ins, scope, grade, progress, now]);
   // The drill on screen stays in the due list (pinned) until Next, even once solved.
   const shown = useMemo(() => visibleDrills(drills, progress, showAll, drillId, now), [drills, progress, showAll, drillId, now]);
+  const captionN = captionCount(drills, progress, showAll, now);
   const current = currentDrill(shown, drillId);
   const nextReview = nextReviewAt(drills, progress, now);
 
@@ -217,7 +218,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
                 setGrade(e.target.value as GradeFilter);
               }}
             >
-              <option value="all">All ({counts.all})</option>
+              <option value="all">All, without inaccuracies ({counts.all})</option>
               {(Object.keys(GRADE_FILTER_LABELS) as Exclude<GradeFilter, "all">[]).map((g) => (
                 <option key={g} value={g}>{GRADE_FILTER_LABELS[g]} ({counts[g]})</option>
               ))}
@@ -238,7 +239,7 @@ export function ImproveView({ theme, onOpenGame }: Props) {
                 </button>
               ))}
             </div>
-            <span className="text-slate-500">{shown.length} {shown.length === 1 ? "position" : "positions"} · {showAll ? "due and costliest first" : "due now"}</span>
+            <span className="text-slate-500">{captionN} {captionN === 1 ? "position" : "positions"} · {showAll ? "due and costliest first" : "due now"}</span>
           </div>
           {filter.kind !== "all" && (
             <div className="bg-[#151822] border border-[#2b3142] rounded-xl px-4 py-2">

@@ -5,6 +5,7 @@ import { MIN_ESTIMATED_GAMES, PERF_WINDOW, insufficientLine } from "../../servic
 import { TC_LABELS, type TcFilter, type TcKey } from "../../services/timeControlFilter";
 import { LOW_SAMPLE_GAMES, MIN_COLUMN_GAMES, type TimeControlComparison } from "../../services/timeControlCompare";
 import { EXPECTED_LOW_SAMPLE, expectedHeadline, gapPoints, gapTone, isLowSample } from "../../services/openingExpected";
+import { plural } from "../../services/plural";
 import { fmtDate, fmtPawns, fmtPct } from "./hooks";
 
 function Stat({ label, value, sub, title }: { label: string; value: string; sub?: string; title?: string }) {
@@ -174,7 +175,7 @@ function CompareByTimeControl({ cmp }: { cmp: TimeControlComparison }) {
                   <td
                     key={c.key}
                     className={`text-right font-mono ${cell.lowSample ? "text-slate-500 italic" : ""} ${hl ? (good ? "text-emerald-400 font-bold" : "text-rose-400 font-bold") : ""}`}
-                    title={cell.lowSample ? `Low sample (fewer than ${LOW_SAMPLE_GAMES} games)` : undefined}
+                    title={cell.lowSample ? `Low sample (fewer than ${plural(LOW_SAMPLE_GAMES, "game")})` : undefined}
                   >
                     {Math.round(cell.score * 100)}% <span className="text-slate-500">({cell.games}{cell.lowSample ? ", low" : ""})</span>
                   </td>
@@ -196,7 +197,7 @@ function ExpectedCells({ o }: { o: OpeningStat }) {
   const low = o.expectedScore != null && isLowSample(o.expectedGames);
   const tip = o.expectedScore == null
     ? "No analyzed game in this opening reached move 12."
-    : `Expected is based on ${o.expectedGames} of ${o.games} games (analyzed and reaching move 12).${low ? ` Low sample (fewer than ${EXPECTED_LOW_SAMPLE} games with an expected figure).` : ""}`;
+    : `Expected is based on ${o.expectedGames} of ${plural(o.games, "game")} (analyzed and reaching move 12).${low ? ` Low sample (fewer than ${plural(EXPECTED_LOW_SAMPLE, "game")} with an expected figure).` : ""}`;
   const dim = low ? "opacity-60 italic" : "";
   return (
     <>
@@ -228,9 +229,9 @@ export function InsightsTab({ ins, timeControl = "all", comparison, onOpenGame }
       <p className="text-xs text-slate-500">Based on your last {ins.windowGames} analyzed {timeControl === "all" ? "" : `${TC_LABELS[timeControl].toLowerCase()} `}games ({ins.analyzedGames} analyzed of {ins.gamesTotal} stored).</p>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Stat label="Record" value={`${ins.record.win}–${ins.record.loss}–${ins.record.draw}`} sub={`W–L–D, last ${ins.windowGames} analyzed`} title={`Wins, losses and draws across your last ${ins.windowGames} analyzed games.`} />
-        <Stat label="Avg accuracy" value={fmtPct(ins.avgAccuracy)} sub={`Lichess formula, last ${ins.windowGames} analyzed`} title={`Mean of your per-game accuracy across your last ${ins.windowGames} analyzed games.`} />
-        <Stat label="Mistakes / game" value={(ins.totalMistakes / ins.windowGames).toFixed(1)} sub={`${ins.totalMistakes} mistakes + blunders in ${ins.windowGames} analyzed`} title={`Mistakes and blunders you made, divided by your last ${ins.windowGames} analyzed games.`} />
+        <Stat label="Record" value={`${ins.record.win}–${ins.record.loss}–${ins.record.draw}`} sub={`W–L–D, last ${ins.windowGames} analyzed`} title={`Wins, losses and draws across your last ${plural(ins.windowGames, "analyzed game")}.`} />
+        <Stat label="Avg accuracy" value={fmtPct(ins.avgAccuracy)} sub={`Lichess formula, last ${ins.windowGames} analyzed`} title={`Mean of your per-game accuracy across your last ${plural(ins.windowGames, "analyzed game")}.`} />
+        <Stat label="Mistakes / game" value={(ins.totalMistakes / ins.windowGames).toFixed(1)} sub={`${ins.totalMistakes} mistakes + blunders in ${ins.windowGames} analyzed`} title={`Mistakes and blunders you made, divided by your last ${plural(ins.windowGames, "analyzed game")}.`} />
         <Stat
           label="Converted wins"
           value={ins.conversion.winningGames ? `${ins.conversion.converted}/${ins.conversion.winningGames}` : "—"}

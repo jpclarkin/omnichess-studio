@@ -10,6 +10,8 @@ import { stockfishService } from "../../engine/stockfishService";
 import { winProbFor } from "../../engine/grading";
 import { soundManager } from "../../audio/soundManager";
 import { fmtDate } from "./hooks";
+import { plural } from "../../services/plural";
+import { formatNextReview } from "../../services/drillFilter";
 import { hintHighlights, hintMoveFor, nextHintTier, hintText, type HintTier } from "../../services/puzzleHints";
 
 type State =
@@ -29,6 +31,7 @@ interface Props {
 
 /** "Find the better move" from a position where you made a mistake. Keyed by drill id. */
 export function DrillTrainer({ drill, progress, theme, onNext, onProgress, onOpenGame }: Props) {
+  const [shownAt] = useState(() => Date.now()); // fixed per drill (component is keyed by drill id)
   const [game, setGame] = useState(() => new Chess(drill.fen));
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
   const [state, setState] = useState<State>({ kind: "solving" });
@@ -147,8 +150,8 @@ export function DrillTrainer({ drill, progress, theme, onNext, onProgress, onOpe
               className="text-[11px] text-slate-500 mt-1"
               title="Each visit to this position is scored once, on your first result. Retrying within the same visit doesn't add to these counts or change the review date."
             >
-              Scored visits: {progress.attempts} (first try each time) · solved {progress.solved}× · next review {fmtDate(progress.dueAt)}
-              {tries > 1 ? ` · ${tries} tries this visit` : ""}
+              First-try record: {plural(progress.attempts, "visit")}, {progress.solved} solved · Next review: {formatNextReview(progress.dueAt, shownAt)}
+              {tries > 1 ? ` · This visit: ${tries} tries` : ""}
             </p>
           )}
         </div>

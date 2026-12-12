@@ -1122,9 +1122,11 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
               <PerformanceLine est={perf.b} adj={ratingOffset} />
             </div>
           </div>
-          <p className="text-[11px] text-slate-500 -mt-1 leading-snug">
-            Estimated from how many centipawns each side lost, not from the accuracy percentage. One game is a rough guide.
-          </p>
+          {(perf.w?.kind === "range" || perf.b?.kind === "range") && (
+            <p className="text-[11px] text-slate-500 -mt-1 leading-snug">
+              Estimated from how many centipawns each side lost, not from the accuracy percentage. One game is a rough guide.
+            </p>
+          )}
 
           {/* SVG Advantage Evaluation Timeline */}
           <div className="bg-[#11131a] p-3 rounded-xl border border-[#232733]">
