@@ -3,6 +3,7 @@ import { gameStore, onGamesChanged, type GameRecord } from "../../services/gameS
 import { syncService, type SyncStatus } from "../../services/syncService";
 import { computeInsights, type Insights } from "../../services/insights";
 import { buildOpeningTree } from "../../services/openingTree";
+import { computeRepertoireSuggestions, loadDismissed } from "../../services/repertoireSuggestions";
 import { loadRepertoire, parseRepertoire, subscribeRepertoire, type RepertoireColor } from "../../services/repertoire";
 import { buildRepertoireDrills, type RepertoireDrill } from "../../services/repertoireDrills";
 
@@ -69,14 +70,18 @@ export interface RepertoireData {
   drills: Record<RepertoireColor, RepertoireDrill[]>;
   /** Positions in the saved repertoire per color; null = nothing imported for that color. */
   positions: Record<RepertoireColor, number | null>;
+  /** Open suggestions for the repertoire (new openings, stale chapters); see repertoireSuggestions.ts. */
+  suggestions: number;
 }
 
 /** Repertoire drills for both colors, rebuilt when the games or the saved repertoire change. */
 export function useRepertoireData(games: GameRecord[]): RepertoireData {
   const [stored, setStored] = useState(loadRepertoire);
   useEffect(() => subscribeRepertoire(() => setStored(loadRepertoire())), []);
+  const [openedAt] = useState(Date.now); // suggestions work in day-sized steps; the time the view opened is plenty
+  const suggestions = useMemo(() => computeRepertoireSuggestions({ games, stored, now: openedAt, dismissed: loadDismissed() }).length, [games, stored, openedAt]);
   return useMemo(() => {
-    const out: RepertoireData = { drills: { w: [], b: [] }, positions: { w: null, b: null } };
+    const out: RepertoireData = { drills: { w: [], b: [] }, positions: { w: null, b: null }, suggestions };
     if (!stored.w.trim() && !stored.b.trim()) return out;
     const tree = buildOpeningTree(games);
     for (const c of ["w", "b"] as const) {
@@ -86,5 +91,5 @@ export function useRepertoireData(games: GameRecord[]): RepertoireData {
       out.drills[c] = buildRepertoireDrills(parsed.index, c, tree);
     }
     return out;
-  }, [games, stored]);
+  }, [games, stored, suggestions]);
 }

@@ -121,6 +121,12 @@ export function RepertoireDrills({ data, progress, theme, onProgress, onOpenOpen
           </button>
         )}
       </div>
+      {!sessionIds && data.suggestions > 0 && onOpenOpenings && (
+        <p className="text-xs text-amber-200 flex flex-wrap items-center gap-2">
+          <span>{plural(data.suggestions, "suggestion")} for your repertoire, based on the games you play.</span>
+          <button type="button" onClick={onOpenOpenings} className="text-sky-300 hover:text-sky-200 cursor-pointer">See them in Opening Explorer</button>
+        </p>
+      )}
       {!sessionIds && positions !== null && positions < LOW_REPERTOIRE_POSITIONS && (
         <p className="text-xs text-amber-300/80">
           Your {color === "w" ? "White" : "Black"} repertoire has only {plural(positions, "position")}. Import your full repertoire in Opening Explorer &gt; My games for useful drills.

@@ -53,6 +53,14 @@ interface Props {
   onPractise?: () => void;
   /** Tells the host whether a built repertoire is waiting to be saved (preview only, nothing stored yet). */
   onUnsavedChange?: (unsaved: boolean) => void;
+  /** Ask the builder to pick an opening (a suggestion's "Build it"); a new `nonce` is a new request. */
+  request?: BuilderRequest | null;
+}
+
+export interface BuilderRequest {
+  nonce: number;
+  colour: RepertoireColor;
+  family: string;
 }
 
 type Phase = "idle" | "building" | "checking" | "review";
@@ -152,11 +160,16 @@ const defaultOpen = (nodes: TheoryNode[], prefix: number[] = [], acc: string[] =
   return acc;
 };
 
-export const TheoryBuilder: React.FC<Props> = ({ colour, onColourChange, games, saved, onSave, onOpenAccounts, onPractise, onUnsavedChange }) => {
+export const TheoryBuilder: React.FC<Props> = ({ colour, onColourChange, games, saved, onSave, onOpenAccounts, onPractise, onUnsavedChange, request }) => {
   const ecoReady = useEcoTableReady();
   const detection = useMemo(() => (ecoReady ? detectOpeningFamilies(games, colour) : null), [games, colour, ecoReady]);
   const detectionOther = useMemo(() => (ecoReady ? detectOpeningFamilies(games, colour === "w" ? "b" : "w") : null), [games, colour, ecoReady]);
   const [picked, setPicked] = useState<{ colour: RepertoireColor; family: string } | null>(null);
+  const [seenRequest, setSeenRequest] = useState(0);
+  if (request && request.nonce !== seenRequest) {
+    setSeenRequest(request.nonce);
+    setPicked({ colour: request.colour, family: request.family });
+  }
   const family = picked && picked.colour === colour ? picked.family : (detection?.clear[0]?.family ?? null);
 
   const [depthMoves, setDepthMoves] = useState(12);
@@ -508,6 +521,11 @@ export const TheoryBuilderSection: React.FC<Props> = (props) => {
   const [unsaved, setUnsaved] = useState(false);
   // Once opened it stays mounted (just hidden), so closing the section can't throw away an unsaved build.
   const [everOpen, setEverOpen] = useState(open);
+  const [seenRequest, setSeenRequest] = useState(0);
+  if (props.request && props.request.nonce !== seenRequest) {
+    setSeenRequest(props.request.nonce);
+    setOpen(true);
+  }
   if (open && !everOpen) setEverOpen(true);
   return (
     <div ref={sectionRef} className="bg-[#11131a] rounded-lg border border-[#232733] scroll-mt-2">
