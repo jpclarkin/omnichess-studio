@@ -14,8 +14,10 @@ import {
 } from "../services/repertoire";
 import { EXPECTED_LOW_SAMPLE, gapPoints, gapTone, isLowSample, moveExpected } from "../services/openingExpected";
 import { RepertoireImport, RepertoireReport } from "./RepertoirePanel";
+import { RepertoireSuggestions } from "./improve/RepertoireSuggestions";
+import { computeRepertoireSuggestions, dismissSuggestion, loadDismissed, type RepertoireSuggestion } from "../services/repertoireSuggestions";
 import { RecordLineSection } from "./improve/LineRecorder";
-import { TheoryBuilderSection } from "./improve/TheoryBuilder";
+import { TheoryBuilderSection, type BuilderRequest } from "./improve/TheoryBuilder";
 import type { BoardTheme } from "../types/chess";
 import { useGames } from "./improve/hooks";
 
@@ -137,6 +139,16 @@ export const MyGamesOpenings: React.FC<MyGamesOpeningsProps> = ({ fen, color, on
   const status = (san: string) => bookStatus(index, color, fen, san);
   // A cloud sync can replace the stored text (another device edited it); re-read when that happens.
   useEffect(() => subscribeRepertoire(() => setStored(loadRepertoire())), []);
+
+  const [dismissed, setDismissed] = useState(loadDismissed);
+  const [builderRequest, setBuilderRequest] = useState<BuilderRequest | null>(null);
+  // "Now" only matters in day-sized steps, so it is read when the inputs change, not on every render.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const suggestions = useMemo(() => (loading ? [] : computeRepertoireSuggestions({ games, stored, now: Date.now(), dismissed })), [games, stored, dismissed, loading]);
+  const buildSuggestion = (s: RepertoireSuggestion) => {
+    if (s.colour !== color) onColorChange?.(s.colour);
+    setBuilderRequest((r) => ({ nonce: (r?.nonce ?? 0) + 1, colour: s.colour, family: s.family }));
+  };
   const [cloud, setCloud] = useState(() => cloudSync.getState());
   useEffect(() => cloudSync.subscribe(setCloud), []);
   const handleSaveRepertoire = (pgn: string) => {
@@ -177,7 +189,9 @@ export const MyGamesOpenings: React.FC<MyGamesOpeningsProps> = ({ fen, color, on
         onSave={(c, text) => (c === color ? handleSaveRepertoire(text) : "Switch to that colour first.")}
         theme={theme}
       />
+      <RepertoireSuggestions items={suggestions} onBuild={buildSuggestion} onDismiss={(s) => setDismissed(dismissSuggestion(s.id))} />
       <TheoryBuilderSection
+        request={builderRequest}
         colour={color}
         onColourChange={onColorChange}
         games={games}
