@@ -9,9 +9,9 @@ describe("lineSegments", () => {
     const seg = lineSegments(e.fen, e.line, e.userColor);
     expect(seg.slice(0, 4).map((m) => [m.number, m.san, m.mine])).toEqual([
       ["1...", "Ke7", true],
-      ["2.", "Kd4", false],
-      [null, "Kd6", true],
-      ["3.", "e5+", false],
+      ["2.", "Kd5", false],
+      [null, "Kd7", true],
+      ["3.", "e5", false],
     ]);
     expect(seg.filter((m) => m.mine).map((m) => m.san)).toEqual(e.keyMoves);
   });

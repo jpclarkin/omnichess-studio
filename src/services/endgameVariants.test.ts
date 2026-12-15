@@ -201,6 +201,22 @@ describe("idea texts", () => {
     expect(phraseProblems(e.idea, e.fen)).toEqual([]);
   });
 
+  it.each(ENDGAMES.map((e) => [e.id, e] as const))("%s (R15-4): every move the idea names is played in the line, and keyMoves are the user's moves", (_id, e) => {
+    const g = new Chess(e.fen);
+    const userTurn = e.userColor === "white" ? "w" : "b";
+    const mine: string[] = [];
+    for (const san of e.line) {
+      if (g.turn() === userTurn) mine.push(san);
+      g.move(san);
+    }
+    expect(e.keyMoves).toEqual(mine);
+    const norm = (m: string) => m.replace(/[+#]/g, "");
+    const played = new Set(e.line.map(norm));
+    const named = e.idea.match(/\b(?:[KQRBN][a-h]?[1-8]?x?[a-h][1-8]|[a-h]x[a-h][1-8]|O-O)(?:=[QRBN])?[+#]?(?![a-z0-9])|\b[a-h][1-8](?:=[QRBN])?\+(?![a-z0-9])/g) ?? [];
+    // Qf2 is named on purpose as the stalemating move to avoid.
+    expect(named.filter((m) => !(e.id === "stalemate-trap" && m === "Qf2") && !played.has(norm(m)) && !e.line.some((l) => norm(l).endsWith(norm(m)))), e.id).toEqual([]);
+  });
+
   it("random mates name no squares or moves (their placement is new every time)", () => {
     for (const e of ENDGAMES.filter((x) => x.random)) expect(e.idea.match(SQUARE) ?? []).toEqual([]);
   });

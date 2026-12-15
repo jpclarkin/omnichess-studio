@@ -268,7 +268,10 @@ export async function buildTheoryRepertoire(opts: BuildOptions): Promise<TheoryR
         ? enough.filter((m) => total > 0 && m.games / total >= familyMinShare && sysRoles.has(roleOfSan(m.san)) && !item.played.has(roleOfSan(m.san)) && legal(m.san))
         : [];
       if (sysPool.length) {
-        chosen.push(make(rankUserCandidates(sysPool, total, colour, popular)[0], "me", book.source));
+        // Prefer the best-ranked system move (the family's priority list, then frequency); ties by the usual master ranking.
+        const rank = (m: BookMove) => sys.findIndex((x) => x.role === roleOfSan(m.san));
+        const best = Math.min(...sysPool.map(rank));
+        chosen.push(make(rankUserCandidates(sysPool.filter((m) => rank(m) === best), total, colour, popular)[0], "me", book.source));
       } else if (pool.length) {
         const node = make(rankUserCandidates(pool, total, colour, popular)[0], "me", book.source);
         if (sys.length) {

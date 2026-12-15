@@ -47,6 +47,20 @@ export interface SyncStatus {
 }
 
 /** Default parallel engines: half the cores, between 1 and 4 (leaves room for the UI and live play). */
+/** The one definition of "a sync or analysis is running": the UI reads this, nothing else. */
+export function isSyncBusy(status: Pick<SyncStatus, "phase">): boolean {
+  return status.phase === "fetching" || status.phase === "analyzing";
+}
+
+/**
+ * Called when a run ends by any path (done, cancelled, thrown): a run must never leave the phase busy.
+ * Returns the patch to apply, or null when the phase is already settled.
+ */
+export function settleStatus(status: Pick<SyncStatus, "phase">, error?: string): Partial<SyncStatus> | null {
+  if (!isSyncBusy(status)) return null;
+  return error ? { phase: "error", message: error } : { phase: "idle" };
+}
+
 export function defaultAnalysisWorkers(cores = typeof navigator !== "undefined" ? navigator.hardwareConcurrency : 4): number {
   return Math.max(1, Math.min(4, Math.floor((cores || 4) / 2)));
 }
@@ -215,8 +229,12 @@ class SyncService {
         errors,
         message: added ? `Found ${added} new game${added === 1 ? "" : "s"}.` : "No new games.",
       });
+    } catch (e) {
+      errors.push((e as Error).message || "Sync failed");
     } finally {
       this.running = false;
+      const settle = settleStatus(this.status, errors.length ? errors.join(" ") : undefined);
+      if (settle && this.status.phase === "fetching") this.set(settle);
     }
     await this.analyzePending();
     if (errors.length) this.set({ phase: "error", errors, message: errors.join(" ") });
@@ -255,8 +273,13 @@ class SyncService {
     this.analyzing = true;
     try {
       await this.runAnalysis(opts.all ?? false);
+    } catch (e) {
+      this.set({ phase: "error", message: (e as Error).message || "Analysis failed" });
     } finally {
       this.analyzing = false;
+      // Cancelled or thrown runs return early; never leave the spinner (and the Delete lock) on.
+      const settle = settleStatus(this.status);
+      if (settle) this.set(settle);
     }
     if (this.rerunAll) {
       this.rerunAll = false;

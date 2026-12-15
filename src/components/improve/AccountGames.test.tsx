@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AccountsBody, type AccountsBodyProps } from "./AccountGames";
 import { deleteTooltip, manageSubtitle } from "./busyNote";
+import { isSyncBusy, settleStatus } from "../../services/syncService";
 import type { AccountGroup } from "../../services/accountGames";
 
 const group = (key: string, username: string): AccountGroup => ({
@@ -83,6 +84,31 @@ describe("Manage accounts list: no layout shift", () => {
     expect(manageSubtitle(true).title).toMatch(/Sync or analysis is running/);
     expect(deleteTooltip(false)).toBeUndefined();
     expect(deleteTooltip(true)).toMatch(/Sync or analysis is running/);
+  });
+});
+
+describe("sync busy derivation (R15-1)", () => {
+  it("is busy only while fetching or analyzing", () => {
+    for (const phase of ["idle", "error"] as const) expect(isSyncBusy({ phase })).toBe(false);
+    for (const phase of ["fetching", "analyzing"] as const) expect(isSyncBusy({ phase })).toBe(true);
+  });
+
+  it("settleStatus returns a busy phase to idle (or error) and leaves settled ones alone", () => {
+    expect(settleStatus({ phase: "analyzing" })).toEqual({ phase: "idle" });
+    expect(settleStatus({ phase: "fetching" })).toEqual({ phase: "idle" });
+    expect(settleStatus({ phase: "fetching" }, "boom")).toEqual({ phase: "error", message: "boom" });
+    expect(settleStatus({ phase: "idle" })).toBeNull();
+    expect(settleStatus({ phase: "error" })).toBeNull();
+  });
+
+  it("says 'syncing now' only while busy, and disables Delete only while busy", () => {
+    const g = { ...group("chess.com:a", "a"), syncing: true };
+    const idle = renderToStaticMarkup(<AccountsBody {...base} groups={[g]} />);
+    expect(idle).not.toMatch(/syncing now/);
+    expect(idle).not.toMatch(/disabled=""/);
+    const busy = renderToStaticMarkup(<AccountsBody {...base} groups={[g]} busy />);
+    expect(busy).toMatch(/syncing now/);
+    expect(busy).toMatch(/disabled=""/);
   });
 });
 

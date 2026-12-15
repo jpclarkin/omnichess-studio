@@ -132,7 +132,7 @@ describe("engine match coach round", () => {
       expect("calcLine" in buildEngineMatchRound({ fen, playedSan: "g6", result: result({}), strict: false, streak: 0, goal: 3 })).toBe(false);
     });
     it("the skill is at version 10 and mentions calculation rounds", () => {
-      expect(COACH_SKILL_VERSION).toBe(10);
+      expect(COACH_SKILL_VERSION).toBe(11);
       expect(buildCoachSkill({ mode: "engine-match", hasGameSummary: false, hasProfile: false })).toContain("calculation round");
     });
   });

@@ -135,13 +135,20 @@ export function autoBotName(level: { elo?: number; skill?: number }): string {
   return `Stockfish, about your level (${resolvedLevelText(level)})`;
 }
 
+/** The card's second line for an automatic bot: where the level came from, not a preset ladder number ("Level 2"). */
+export function autoBotSubtitle(level: PlayItOutLevel): string {
+  if (level.basis === "manual") return "Your saved level";
+  if (level.basis === "default") return "Default level";
+  return `From your ${level.ratingClass ?? "latest"} rating ${level.rating}`;
+}
+
 export function resolvePlayItOutBot(choice: PlayItOutChoice, auto: PlayItOutLevel): BotProfile {
   if (choice !== "auto") {
     const preset = BOT_PROFILES.find((b) => b.id === choice);
     if (preset) return preset;
   }
   // The id (and engine settings) stay those of the matching preset; only the shown name changes.
-  return { ...botForLevel(auto), name: autoBotName(auto) };
+  return { ...botForLevel(auto), name: autoBotName(auto), level: autoBotSubtitle(auto) };
 }
 
 /** "about 1450" / "Skill Level 4" for the line under the button. */

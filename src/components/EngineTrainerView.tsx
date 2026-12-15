@@ -29,8 +29,9 @@ export const EngineTrainerView: React.FC<{ theme: BoardTheme }> = ({ theme }) =>
   // The saved source may be unavailable (too few missed tactics): fall back to Mixed without overwriting the saved choice.
   const activeSource: MatchSource = source === "missed" && data && !missedOk ? "mixed" : source;
   return (
-    <div className="flex flex-col gap-4 w-full">
-      <div role="radiogroup" aria-label="Engine trainer exercise" className="self-center flex rounded-xl border border-[#30384c] overflow-hidden text-sm">
+    <div className="flex flex-col gap-3 w-full">
+      <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-slate-300">
+      <div role="radiogroup" aria-label="Engine trainer exercise" className="flex rounded-xl border border-[#30384c] overflow-hidden text-sm">
         {OPTIONS.map((o) => (
           <button
             key={o.id}
@@ -38,14 +39,14 @@ export const EngineTrainerView: React.FC<{ theme: BoardTheme }> = ({ theme }) =>
             role="radio"
             aria-checked={mode === o.id}
             onClick={() => choose(o.id)}
-            className={`px-4 py-2 font-semibold cursor-pointer ${mode === o.id ? "bg-emerald-700 text-white" : "bg-[#151822] text-slate-300 hover:bg-[#212634]"}`}
+            className={`px-4 py-1.5 font-semibold cursor-pointer ${mode === o.id ? "bg-emerald-700 text-white" : "bg-[#151822] text-slate-300 hover:bg-[#212634]"}`}
           >
             {o.label}
           </button>
         ))}
       </div>
       {mode === "match" && (
-        <div className="self-center flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-slate-300">
+        <>
           <div className="flex items-center gap-2">
             <span id="mm-mode-label">Mode</span>
             <div role="radiogroup" aria-labelledby="mm-mode-label" className="flex rounded-lg border border-[#30384c] overflow-hidden">
@@ -60,15 +61,14 @@ export const EngineTrainerView: React.FC<{ theme: BoardTheme }> = ({ theme }) =>
             <select value={activeSource} onChange={(e) => { const v = e.target.value as MatchSource; setSource(v); saveMatchSource(v); }}
               className="bg-[#151822] border border-[#30384c] rounded-lg px-2 py-1.5 text-slate-100 text-xs" aria-describedby="mm-source-hint">
               {MATCH_SOURCES.map((o) => (
-                <option key={o.id} value={o.id} disabled={o.id === "missed" && !missedOk}>{o.label}</option>
+                <option key={o.id} value={o.id} disabled={o.id === "missed" && !missedOk}>{o.id === "missed" && !missedOk && data ? `${o.label} (needs ${MISSED_TACTICS_MIN}, have ${missedCount})` : o.label}</option>
               ))}
             </select>
           </label>
-          <span id="mm-source-hint" className="text-slate-500 min-h-4 min-w-[14rem]">
-            {data && !missedOk ? `My missed tactics unlocks at ${MISSED_TACTICS_MIN} (you have ${missedCount}).` : ""}
-          </span>
-        </div>
+          <span id="mm-source-hint" className="sr-only">{data && !missedOk ? `My missed tactics unlocks at ${MISSED_TACTICS_MIN} (you have ${missedCount}).` : ""}</span>
+        </>
       )}
+      </div>
       <Suspense fallback={<div className="text-sm text-slate-400 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</div>}>
         {mode === "eval" ? <EvalGuessView theme={theme} /> : matchMode === "calc" ? <CalcLineView theme={theme} source={activeSource} data={data} /> : <EngineMatchView theme={theme} source={activeSource} data={data} />}
       </Suspense>

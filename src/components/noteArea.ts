@@ -1,8 +1,12 @@
+/** Height of the saved-note callout with one line of text (the "Add a note" button alone is ~30px shorter). */
+export const NOTE_AREA_FLOOR = 58;
+
 /**
- * Min-height of the note area. Deleting from the editor swaps a tall textarea for a short "Add a note" button, and Undo
- * swaps it for the saved note, so the area keeps the editor's height (held at delete time) in every non-editing state:
- * "Add a note", the saved note and the "Note deleted - Undo" moment are all inside one box of the same height.
+ * Min-height of the note area. The plain states ("Add a note" button, saved note, "Note deleted - Undo") all sit in a
+ * box at least NOTE_AREA_FLOOR tall from the first render, so nothing moves between them or after the first edit.
+ * Deleting from the editor swaps a tall textarea for a short button, so the editor's height (held at delete time)
+ * raises that floor in every non-editing state.
  */
 export function noteAreaMinHeight(editing: boolean, heldHeight: number | null): number | undefined {
-  return !editing && heldHeight ? heldHeight : undefined;
+  return editing ? undefined : Math.max(NOTE_AREA_FLOOR, heldHeight ?? 0);
 }
