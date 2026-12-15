@@ -66,11 +66,11 @@ function classStats(games: readonly GameRecord[]): Map<TimeClass, ClassStats> {
   const out = new Map<TimeClass, ClassStats>();
   const latest = new Map<TimeClass, number>();
   for (const g of games) {
-    if (!RANKED.includes(g.timeClass)) continue;
+    if (g.platform === "local" || !RANKED.includes(g.timeClass)) continue;
     const s = out.get(g.timeClass) ?? { games: 0, ratedGames: 0, rating: null };
     s.games++;
     const rating = g.playerColor === "w" ? g.white.rating : g.black.rating;
-    if (g.rated && g.platform !== "local" && rating) {
+    if (g.rated && rating) {
       s.ratedGames++;
       if (g.endTime >= (latest.get(g.timeClass) ?? -Infinity)) { s.rating = rating; latest.set(g.timeClass, g.endTime); }
     }
@@ -102,7 +102,7 @@ export function suggestGoal(games: readonly GameRecord[], opts: { now?: number }
   const mostStats = stats.get(most)!;
   const share = mostStats.games / total;
 
-  const recent = games.filter((g) => RANKED.includes(g.timeClass) && g.endTime >= now - FOUR_WEEKS_MS && g.endTime <= now).length;
+  const recent = games.filter((g) => g.platform !== "local" && RANKED.includes(g.timeClass) && g.endTime >= now - FOUR_WEEKS_MS && g.endTime <= now).length;
   const target = recent / 4 < BUSY_WEEKLY_GAMES ? LIGHT_TARGET : DEFAULT_TARGET;
 
   let cls: GoalClass | null = null;
@@ -156,7 +156,7 @@ export function liveGoalExplanation(
   const most = RANKED.filter((c) => stats.has(c)).sort((a, b) => stats.get(b)!.games - stats.get(a)!.games || ORDER[a] - ORDER[b])[0];
   const mostStats = stats.get(most)!;
   const cls = goal.timeClass;
-  const recent = games.filter((g) => RANKED.includes(g.timeClass) && g.endTime >= now - FOUR_WEEKS_MS && g.endTime <= now).length;
+  const recent = games.filter((g) => g.platform !== "local" && RANKED.includes(g.timeClass) && g.endTime >= now - FOUR_WEEKS_MS && g.endTime <= now).length;
   const clsStats = stats.get(cls);
   const gap = mostStats.rating !== null && ORDER[cls] > ORDER[most] && clsStats && clsStats.ratedGames >= MIN_RATED_GAMES && clsStats.rating !== null && clsStats.rating >= mostStats.rating + STRONGER_BY
     ? { rating: clsStats.rating, base: mostStats.rating }
