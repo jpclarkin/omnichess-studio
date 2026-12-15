@@ -333,20 +333,20 @@ export const TheoryBuilder: React.FC<Props> = ({ colour, onColourChange, games, 
         )}
       </fieldset>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-slate-300">
+      <div className="grid grid-cols-1 gap-2 text-[11px] text-slate-300">
         <label className="flex flex-col gap-1">
           Depth: {depthMoves} moves
           <input type="range" min={6} max={20} value={depthMoves} onChange={(e) => setDepthMoves(Number(e.target.value))} disabled={busy} aria-label="Depth in moves" />
         </label>
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1 min-w-0">
           <span>Your moves: Masters games (fixed)</span>
-          <label className="flex items-center gap-1.5">
+          <label className="flex flex-col gap-1 min-w-0">
             Opponent replies:
             <select
               value={replyDb}
               onChange={(e) => setReplyDb(e.target.value as "lichess" | "masters")}
               disabled={busy}
-              className="bg-[#0d0f17] border border-[#2e3444] rounded px-1 py-0.5 text-xs"
+              className="bg-[#0d0f17] border border-[#2e3444] rounded px-1 py-0.5 text-xs w-full min-w-0"
             >
               <option value="lichess">Lichess games at your rating</option>
               <option value="masters">Masters games</option>
