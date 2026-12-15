@@ -14,6 +14,7 @@
  */
 import type { GameRecord, Outcome, TimeClass } from "./gameTypes";
 import type { GameAnalysisReport } from "../types/chess";
+import { botKeyFor } from "./botCalibration";
 
 export const INCLUDE_LOCAL_KEY = "omnichess_include_local_games_v1";
 
@@ -82,6 +83,10 @@ export interface LocalGameInput {
   botName: string;
   /** e.g. "Skill Level 4" or "Engine Elo 1400". */
   botStrength: string;
+  /** Preset id and engine settings; written to the PGN as [Bot]/[BotElo]/[BotSkill]/[BotLabel] (see botCalibration.botOfGame). */
+  botId?: string;
+  botElo?: number;
+  botSkill?: number;
   timeCategory: "bullet" | "blitz" | "rapid" | "classical" | "unlimited";
   minutes: number;
   increment: number;
@@ -150,6 +155,13 @@ export function buildLocalPgn(i: LocalGameInput, outcome: Outcome): string {
     ["Result", result],
     ["TimeControl", timeControlTag(i.minutes, i.increment, i.timeCategory === "unlimited")],
   ];
+  const key = botKeyFor({ id: i.botId, elo: i.botElo, skill: i.botSkill });
+  if (key) {
+    headers.push(["Bot", key]);
+    if (i.botElo !== undefined) headers.push(["BotElo", String(i.botElo)]);
+    else if (i.botSkill !== undefined) headers.push(["BotSkill", String(i.botSkill)]);
+    if (i.botStrength) headers.push(["BotLabel", i.botStrength]);
+  }
   const parts: string[] = [];
   i.sans.forEach((san, idx) => {
     const ply = idx + 1;
