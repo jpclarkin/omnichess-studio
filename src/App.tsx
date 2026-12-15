@@ -9,6 +9,9 @@ import { MaterialBar } from "./components/MaterialBar";
 import { MoveHistory, type MoveHistoryItem } from "./components/MoveHistory";
 import { GameControls, BoardClock } from "./components/GameControls";
 import { AnalysisPanel } from "./components/AnalysisPanel";
+import type { MistakeBoard, ReviewMistakesProps } from "./components/ReviewMistakes";
+import type { ReviewGame } from "./services/reviewMistakes";
+import { readImproveState, saveImproveState } from "./services/improveState";
 // Secondary views load on demand to keep the initial bundle small.
 const PuzzlesView = lazy(() => import("./components/PuzzlesView").then((m) => ({ default: m.PuzzlesView })));
 const EngineTrainerView = lazy(() => import("./components/EngineTrainerView").then((m) => ({ default: m.EngineTrainerView })));
@@ -132,6 +135,9 @@ export function App() {
   const [reviewInitialSeconds, setReviewInitialSeconds] = useState<number | null>(null);
   const [reviewOffset, setReviewOffset] = useState<(RatingOffset & { platform: string }) | null>(null);
   const [analysisPly, setAnalysisPly] = useState<number>(0);
+  /** Review my mistakes: what the walkthrough wants on the board (null = normal review stepping) and where the user's moves go. */
+  const [mistakeBoard, setMistakeBoard] = useState<MistakeBoard | null>(null);
+  const mistakeMoveRef = useRef<ReviewMistakesProps["moveRef"]["current"]>(null);
   /**
    * What the board shows while in Game Review. Review stepping and engine-line previews write
    * here, never to `game`/`lastMove`, which stay the live Play position. Null = show `game`.
@@ -214,8 +220,34 @@ export function App() {
   const closeCoach = () => (coachInTab ? setReviewTab("engine") : setIsAiCoachOpen(false));
   const toggleCoach = () => (coachOpen ? closeCoach() : openCoach());
   const selectReviewPly = (ply: number) => {
+    if (mistakeBoard) return; // Review my mistakes owns the board
     setAnalysisPly(ply);
     handleSelectPly(ply);
+  };
+  // Review my mistakes drives the board through this; null hands it back to the ply the user was viewing.
+  const restoreReviewRef = useRef(() => {});
+  useEffect(() => {
+    restoreReviewRef.current = () => {
+      if (mode === "analysis" && analysisReport) handleSelectPly(analysisPly);
+    };
+  });
+  const handleMistakeBoard = (b: MistakeBoard | null) => {
+    setMistakeBoard(b);
+    if (b) setReviewView({ game: new Chess(b.fen), lastMove: b.lastMove });
+    else restoreReviewRef.current();
+  };
+  // The stored game under review in the shape Review my mistakes shares with My mistakes (same ids and rules).
+  const reviewGame = useMemo<ReviewGame | null>(
+    () =>
+      storedGameId && storedPlayers
+        ? { id: storedGameId, playerColor, initialSeconds: reviewInitialSeconds, white: storedPlayers.w, black: storedPlayers.b, endTime: 0, url: "", analysis: analysisReport }
+        : null,
+    [storedGameId, storedPlayers, playerColor, reviewInitialSeconds, analysisReport],
+  );
+  const openMyMistakes = () => {
+    if (!guardLeave("training", "tab")) return;
+    saveImproveState({ ...readImproveState(), tab: "drills" });
+    switchTab("training");
   };
   // A new game clears the game-over reason, which also re-arms a dismissed banner.
   if (!gameOverReason && dismissedBannerFor) setDismissedBannerFor(null);
@@ -270,7 +302,7 @@ export function App() {
 
   // Live evaluation bar: Stockfish on the position currently shown.
   const fen = viewGame.fen();
-  const skipLiveEval = inReview && helpLocked; // Review must not give engine eval mid-game
+  const skipLiveEval = (inReview && helpLocked) || !!mistakeBoard; // Review must not give engine eval mid-game
   useEffect(() => {
     if (!engineReady || skipLiveEval) return;
     let alive = true;
@@ -1071,7 +1103,7 @@ export function App() {
               <BoardClock position="top" {...boardClockProps} />
               <div className="flex gap-2.5 md:gap-3 w-full justify-center">
                 {/* Real-time Vertical Evaluation Bar */}
-                {showEvalBar && !(inReview && helpLocked) && (
+                {showEvalBar && !(inReview && helpLocked) && !mistakeBoard && (
                   <EvaluationBar
                     score={barEval.score}
                     mate={barEval.mate}
@@ -1085,11 +1117,12 @@ export function App() {
                 {/* Primary Interactive Board */}
                 <Chessboard
                   game={viewGame}
-                  onMove={makeMove}
+                  onMove={mistakeBoard ? (mv) => mistakeMoveRef.current?.(mv) : makeMove}
                   isFlipped={isFlipped}
                   theme={theme}
                   lastMove={viewLastMove}
-                  interactive={!inReview && !gameOverReason && (mode === "pass-play" || game.turn() === playerColor)}
+                  interactive={mistakeBoard ? mistakeBoard.interactive : !inReview && !gameOverReason && (mode === "pass-play" || game.turn() === playerColor)}
+                  customSquareStyles={mistakeBoard?.styles}
                 />
               </div>
 
@@ -1207,6 +1240,7 @@ export function App() {
                   coachTab={coachInTab ? { active: reviewTab, onChange: setReviewTab } : undefined}
                   onCoachSlot={setCoachSlot}
                   noteGameId={storedGameId}
+                  reviewMistakes={{ game: reviewGame, onBoard: handleMistakeBoard, moveRef: mistakeMoveRef, onOpenMyMistakes: openMyMistakes }}
                 />
               ) : (
                 <>
@@ -1348,7 +1382,7 @@ export function App() {
           const m = mode === "analysis" && analysisReport ? analysisReport.moves[analysisPly - 1] : undefined;
           const showing = m && viewGame.fen() === m.fenAfter;
           // While a live game is in progress grades and engine data stay out of the coach's context.
-          const open = showing && !helpLocked;
+          const open = showing && !helpLocked && !mistakeBoard;
           // The student's side is known for stored games and engine games (live or reviewed), not pasted or pass-and-play games.
           const studentColor =
             mode === "vs-computer" || (mode === "analysis" && (storedGameId || liveMode === "vs-computer")) ? playerColor : undefined;
@@ -1356,7 +1390,7 @@ export function App() {
           const opponent = storedGameId && storedPlayers ? storedPlayers[opponentColor] : liveMode === "vs-computer" ? { name: bot.name, rating: null } : null;
           // The whole-game summary carries grades and engine data, so it needs a finished review and unlocked help.
           const gameSummary =
-            mode === "analysis" && analysisReport && !helpLocked
+            mode === "analysis" && analysisReport && !helpLocked && !mistakeBoard
               ? summarizeGameForCoach({
                   report: analysisReport,
                   initialSeconds: storedGameId ? reviewInitialSeconds : null,

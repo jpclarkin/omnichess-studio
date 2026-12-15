@@ -2,6 +2,9 @@ import { drillsFor, type DrillProgress, type FocusArea } from "./coachPlan";
 import type { Insights, MistakeExample, MistakeType } from "./insights";
 import type { MotifId } from "./tacticMotifs";
 
+/** A drill answer other than the engine's best move counts when its win chance is within this of the best (0..1). One definition for My mistakes drills and Review my mistakes. */
+export const DRILL_ALT_TOLERANCE = 0.03;
+
 export type GradeFilter = "all" | "inaccuracy" | "mistake" | "blunder" | "missed_win";
 
 export const GRADE_FILTER_LABELS: Record<Exclude<GradeFilter, "all">, string> = {

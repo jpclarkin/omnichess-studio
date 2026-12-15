@@ -98,8 +98,12 @@ export function selectCoachContext(tab: GameMode, inputs: CoachContextInputs): C
     case "vs-computer":
     case "pass-play":
       return { tab, fen: inputs.live.fen, movesSan: inputs.live.movesSan, orientation: flip, source: "live-game", ...(inputs.gameOver ? { gameOver: true } : {}), ...named(inputs.live.movesSan) };
-    case "analysis":
+    case "analysis": {
+      // Review my mistakes publishes its position as a drill (hint-only until answered); see ReviewMistakes.
+      const b = inputs.published.analysis;
+      if (b) return { tab, fen: b.fen, movesSan: b.movesSan, orientation: b.orientation, source: "drill", ...(b.label ? { label: b.label } : {}), ...(b.threadId ? { threadId: b.threadId } : {}), ...(b.answered === undefined ? {} : { answered: b.answered }) };
       return { tab, fen: inputs.review.fen, movesSan: inputs.review.movesSan, orientation: flip, source: "game-review", ...(inputs.reviewPreview ? { preview: true } : {}), ...named(inputs.review.movesSan) };
+    }
     case "openings": {
       const b = inputs.published.openings;
       if (!b) return null;
