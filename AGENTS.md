@@ -37,7 +37,7 @@ Chess.com/Lichess games (`syncService`, or the Edge Function when cloud sync is 
 | `omnichess_weekly_plan_v1`, `_drill_progress_v1` | Saved plan, spaced-repetition progress |
 | `omnichess_improve_state_v1`, `_plan_view_v2` (sessionStorage), `omnichess_last_tab_v1`, `_review_tab` | UI state |
 | `omnichess_cloud_v1`, `_cloud_pending_v1`, `_cloud_pulled_v2_*`, `_practice_pulled_v1_*`, `_notes_pulled_v1_*` | Cloud-sync config, queue, pull cursors |
-| `omnichess_coaching_prefs_v1` (+`_backup_v1`), `omnichess_repertoire_v1` (+`_backup_v1`) | Coaching prefs, repertoires |
+| `omnichess_coaching_prefs_v1` (+`_backup_v1`), `omnichess_repertoire_v1` (+`_backup_v1`), `omnichess_repertoire_suggestions_v1` (dismissed suggestions) | Coaching prefs, repertoires |
 | `omnichess_ai_coach_settings_v1` | Coach provider and API keys (never leave the browser except to their service) |
 | `omnichess_engine_match_v1`, `_recent_v1`, `omnichess_puzzle_*_v1`, `_daily_puzzle_cache_v1`, `_resource_history_v1`, `omnichess.showEvalBar` | Training stats and caches |
 
