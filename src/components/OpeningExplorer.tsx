@@ -36,9 +36,11 @@ interface OpeningExplorerProps {
   theme: BoardTheme;
   /** Opens the My Improvement tab, where the Accounts panel holds the Lichess token. */
   onOpenAccounts?: () => void;
+  /** Open My improvement > Repertoire. */
+  onPractiseRepertoire?: () => void;
 }
 
-export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme, onOpenAccounts }) => {
+export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme, onOpenAccounts, onPractiseRepertoire }) => {
   const [game, setGame] = useState<Chess>(new Chess());
   // Last encyclopedia entry the user loaded; only used by "Reset Line".
   const [loadedOpening, setLoadedOpening] = useState<{ moves: string } | null>(null);
@@ -473,6 +475,7 @@ export const OpeningExplorer: React.FC<OpeningExplorerProps> = ({ theme, onOpenA
               onLoadLine={handleLoadLine}
               theme={theme}
               onOpenAccounts={onOpenAccounts}
+              onPractiseRepertoire={onPractiseRepertoire}
             />
           )}
 
