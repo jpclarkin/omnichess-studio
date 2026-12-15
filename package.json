@@ -11,6 +11,7 @@
     "test": "vitest run",
     "postinstall": "node scripts/sync-engine.mjs",
     "smoke:engine": "node scripts/smoke-engine.mjs",
+    "bot:ladder": "node scripts/bot-ladder.mjs",
     "validate:puzzles": "node scripts/validate-puzzles.mjs",
     "validate:endgames": "node scripts/validate-endgames.mjs",
     "check:resources": "node scripts/check-resources.mjs",
