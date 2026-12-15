@@ -31,7 +31,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
     setWasOpen(isOpen);
     if (isOpen) setMode(initialMode);
   }
-  const [selectedBot, setSelectedBot] = useState<BotProfile>(BOT_PROFILES[2]); // Club
+  const [selectedBot, setSelectedBot] = useState<BotProfile>(BOT_PROFILES[2]); // Casual (Level 3)
   const [selectedColor, setSelectedColor] = useState<"w" | "b" | "random">("w");
   const [selectedTimeControl, setSelectedTimeControl] = useState<TimeControl>(TIME_CONTROLS[3]); // 10 min Rapid
 

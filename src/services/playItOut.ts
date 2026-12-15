@@ -63,8 +63,9 @@ export function latestRatingsByClass(games: readonly GameRecord[]): PlayerRating
 }
 
 function levelFor(rating: number): { elo?: number; skill?: number } {
-  if (rating < 900) return { skill: 0 };
-  if (rating < 1200) return { skill: 4 };
+  // Measured (bot ladder): Skill 4 is stronger than Engine Elo 1400, so it must not be the pick for players
+  // rated below the Elo range. Under 1200 the weakest skill setting is the gentlest level there is.
+  if (rating < 1200) return { skill: 0 };
   const snapped = Math.round(rating / 50) * 50;
   return { elo: Math.min(ENGINE_ELO_MAX, Math.max(ENGINE_ELO_MIN, snapped)) };
 }

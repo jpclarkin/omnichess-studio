@@ -63,7 +63,7 @@ class Engine {
       while ((i = this.buf.indexOf("\n")) >= 0) { const l = this.buf.slice(0, i).trim(); this.buf = this.buf.slice(i + 1); this.waiters.slice().forEach((w) => w(l)); }
     });
   }
-  run(cmd, until, ms = 60000) {
+  run(cmd, until, ms = 90000) {
     return new Promise((res, rej) => {
       const t = setTimeout(() => rej(new Error(`engine timeout after "${cmd.split("\n").pop()}"`)), ms);
       const w = (l) => { if (until(l)) { clearTimeout(t); this.waiters = this.waiters.filter((x) => x !== w); res(l); } };
@@ -118,7 +118,18 @@ async function playPairing(upper, lower) {
     for (let i = 0; i < GAMES; i++) {
       const fen = openingOrder[Math.floor(i / 2) % openingOrder.length];
       const upperWhite = i % 2 === 0;
-      const r = upperWhite ? await playGame(upper, lower, fen, engines) : await playGame(lower, upper, fen, engines);
+      let r;
+      for (let attempt = 0; ; attempt++) {
+        try { r = upperWhite ? await playGame(upper, lower, fen, engines) : await playGame(lower, upper, fen, engines); break; }
+        catch (err) {
+          // An engine process stalled (e.g. a busy machine): restart both and replay this game once.
+          if (attempt >= 1) throw err;
+          console.warn(`  retrying game ${i + 1} of ${upper.strengthLabel} vs ${lower.strengthLabel}: ${err.message}`);
+          engines.forEach((e) => e.quit());
+          engines[0] = new Engine(); engines[1] = new Engine();
+          await Promise.all(engines.map((e) => e.init()));
+        }
+      }
       if (r === "d") d++; else if ((r === "w") === upperWhite) w++; else l++;
     }
   } finally { engines.forEach((e) => e.quit()); }
