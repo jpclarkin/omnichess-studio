@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Chess } from "chess.js";
-import { buildOpeningTree, firstMoves, formatMove, movesAt, moveScore, positionKey } from "../services/openingTree";
+import { MIN_REPEATED_LEAK, buildOpeningTree, firstMoves, formatMove, movesAt, moveScore, positionKey, repeatedLeaks } from "../services/openingTree";
 import type { AnalyzedMove, GameAnalysisReport } from "../types/chess";
 import type { GameRecord, Outcome } from "../services/gameTypes";
 
@@ -103,6 +103,19 @@ describe("opening leaks", () => {
     expect(tree.leaks[0].avgWinDrop).toBeCloseTo(0.3);
     expect(tree.leaks[0].score).toBeCloseTo(1 / 3);
     expect(tree.leaks[0].lineSan).toEqual(line.slice(0, 10));
+  });
+
+  it("lists only repeated mistakes (a single slip is not a pattern) and counts the hidden ones", () => {
+    expect(MIN_REPEATED_LEAK).toBe(2);
+    const once = buildOpeningTree([game("g1", line, "w", "loss", analysisWith(line, blunder)), game("g2", line, "w", "win", analysisWith(line, {}))]);
+    expect(once.leaks).toHaveLength(1); // still tracked in the tree
+    expect(repeatedLeaks(once.leaks, "w")).toEqual({ shown: [], single: 1 });
+    const twice = buildOpeningTree([game("g1", line, "w", "loss", analysisWith(line, blunder)), game("g2", line, "w", "loss", analysisWith(line, blunder))]);
+    const r = repeatedLeaks(twice.leaks, "w");
+    expect(r.shown).toHaveLength(1);
+    expect(r.shown[0]).toMatchObject({ san: "Nxf7", mistakes: 2 });
+    expect(r.single).toBe(0);
+    expect(repeatedLeaks(twice.leaks, "b")).toEqual({ shown: [], single: 0 });
   });
 
   it("ignores mistakes made by the opponent", () => {

@@ -227,6 +227,16 @@ export function buildOpeningTree(
   return { nodes, rootKeys, leaks: findLeaks(nodes), gamesUsed, analyzedGamesUsed, gamesByColor, analyzedByColor };
 }
 
+/** A slip only counts as a pattern once you have made the same graded mistake in the same position this many times. */
+export const MIN_REPEATED_LEAK = 2;
+
+/** The leaks worth showing for one colour: repeated mistakes only, in the order findLeaks ranks them. */
+export function repeatedLeaks(leaks: readonly OpeningLeak[], color: "w" | "b", limit = 8): { shown: OpeningLeak[]; single: number } {
+  const mine = leaks.filter((l) => l.color === color);
+  const repeated = mine.filter((l) => l.mistakes >= MIN_REPEATED_LEAK);
+  return { shown: repeated.slice(0, limit), single: mine.length - repeated.length };
+}
+
 function findLeaks(nodes: Map<string, PositionNode>): OpeningLeak[] {
   const leaks: OpeningLeak[] = [];
   for (const node of nodes.values()) {

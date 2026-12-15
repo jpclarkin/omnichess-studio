@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { cloudSync } from "../services/cloudSync";
 import { AlertTriangle, User, Users } from "lucide-react";
-import { buildOpeningTree, formatLine, formatMove, movesAt, moveScore, type MoveStat } from "../services/openingTree";
+import { MIN_REPEATED_LEAK, buildOpeningTree, formatLine, formatMove, movesAt, moveScore, repeatedLeaks, type MoveStat } from "../services/openingTree";
 import {
   bookStatus,
   compareToRepertoire,
@@ -125,7 +125,7 @@ export const MyGamesOpenings: React.FC<MyGamesOpeningsProps> = ({ fen, color, on
   // Built here (not in the Explorer) so the work only happens while this tab is open.
   const { games, loading } = useGames();
   const tree = useMemo(() => buildOpeningTree(games), [games]);
-  const leaks = useMemo(() => tree.leaks.filter((l) => l.color === color).slice(0, 8), [tree, color]);
+  const { shown: leaks, single: singleSlips } = useMemo(() => repeatedLeaks(tree.leaks, color), [tree, color]);
   const { node, moves } = movesAt(tree, color, fen);
   const mine = moves.filter((m) => m.by === "me");
   const theirs = moves.filter((m) => m.by === "opponent");
@@ -217,6 +217,11 @@ export const MyGamesOpenings: React.FC<MyGamesOpeningsProps> = ({ fen, color, on
         onLoadLine={onLoadLine}
       />
 
+      {leaks.length === 0 && singleSlips > 0 && (
+        <p className="text-[11px] text-slate-500">
+          No opening mistake repeated yet. {singleSlips === 1 ? "One single slip isn't" : `${singleSlips} single slips aren't`} listed: this section shows only mistakes you have made at least {MIN_REPEATED_LEAK} times in the same position.
+        </p>
+      )}
       {leaks.length > 0 && (
         <div className="bg-[#11131a] p-3 rounded-lg border border-[#232733]">
           <h4 className="text-xs font-semibold text-amber-300 uppercase tracking-wider mb-1 flex items-center gap-1.5">
@@ -224,7 +229,7 @@ export const MyGamesOpenings: React.FC<MyGamesOpeningsProps> = ({ fen, color, on
             Where you slip in the opening
           </h4>
           <p className="text-[10px] text-slate-500 mb-2">
-            Your own moves the engine graded as mistakes within the first 12 moves, most repeated first. Click one to set up the position.
+            Your own moves the engine graded as mistakes within the first 12 moves, only ones you have repeated (at least {MIN_REPEATED_LEAK} times in the same position), most repeated first. Click one to set up the position.
           </p>
           <div className="flex flex-col gap-1">
             {leaks.map((l) => (
