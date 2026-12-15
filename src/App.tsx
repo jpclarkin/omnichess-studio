@@ -1066,6 +1066,9 @@ export function App() {
               <OpeningExplorer theme={theme} onOpenAccounts={() => {
                 accountsRequest.request();
                 setMode("training");
+              }} onPractiseRepertoire={() => {
+                saveImproveState({ ...readImproveState(), tab: "repertoire" });
+                setMode("training");
               }} />
             )}
           </Suspense>

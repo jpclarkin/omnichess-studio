@@ -49,6 +49,10 @@ interface Props {
   /** Store the new text for a colour (also triggers cloud sync in the host). Returns an error message or null. */
   onSave: (colour: RepertoireColor, newText: string) => string | null;
   onOpenAccounts?: () => void;
+  /** Open My improvement > Repertoire (shown after a save, so the new lines can be practised). */
+  onPractise?: () => void;
+  /** Tells the host whether a built repertoire is waiting to be saved (preview only, nothing stored yet). */
+  onUnsavedChange?: (unsaved: boolean) => void;
 }
 
 type Phase = "idle" | "building" | "checking" | "review";
@@ -148,7 +152,7 @@ const defaultOpen = (nodes: TheoryNode[], prefix: number[] = [], acc: string[] =
   return acc;
 };
 
-export const TheoryBuilder: React.FC<Props> = ({ colour, onColourChange, games, saved, onSave, onOpenAccounts }) => {
+export const TheoryBuilder: React.FC<Props> = ({ colour, onColourChange, games, saved, onSave, onOpenAccounts, onPractise, onUnsavedChange }) => {
   const ecoReady = useEcoTableReady();
   const detection = useMemo(() => (ecoReady ? detectOpeningFamilies(games, colour) : null), [games, colour, ecoReady]);
   const detectionOther = useMemo(() => (ecoReady ? detectOpeningFamilies(games, colour === "w" ? "b" : "w") : null), [games, colour, ecoReady]);
@@ -168,12 +172,29 @@ export const TheoryBuilder: React.FC<Props> = ({ colour, onColourChange, games, 
   const [dropped, setDropped] = useState<ReadonlySet<string>>(new Set());
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [message, setMessage] = useState<{ kind: "ok" | "error" | "warn"; text: string } | null>(null);
+  /** The last successful save: shown until the next build, so it can't be missed or overwritten by a status line. */
+  const [savedNote, setSavedNote] = useState<{ colour: RepertoireColor; text: string } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => () => {
     abortRef.current?.abort();
     cancelSoundnessCheck();
   }, []);
+
+  const unsaved = review !== null;
+  useEffect(() => {
+    onUnsavedChange?.(unsaved);
+    return () => onUnsavedChange?.(false);
+  }, [unsaved, onUnsavedChange]);
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
 
   const hasToken = !!syncService.getSettings().lichessToken?.trim();
   const live = getConfirmContext().liveGame;
@@ -194,6 +215,7 @@ export const TheoryBuilder: React.FC<Props> = ({ colour, onColourChange, games, 
     const ctl = new AbortController();
     abortRef.current = ctl;
     setMessage(null);
+    setSavedNote(null);
     setReview(null);
     setDropped(new Set());
     setPhase("building");
@@ -264,9 +286,10 @@ export const TheoryBuilder: React.FC<Props> = ({ colour, onColourChange, games, 
     const err = onSave(colour, r.text);
     if (err) return setMessage({ kind: "error", text: err });
     const after = parseRepertoire(r.text, colour);
-    setMessage({
-      kind: "ok",
-      text: `Saved: ${plural(out.moves, "move")}, ${plural(Math.max(0, after.positions - before.positions), "new position")}.${out.note ? ` ${out.note}` : ""}`,
+    setMessage(null);
+    setSavedNote({
+      colour,
+      text: `Saved to your ${colourName(colour)} repertoire: ${plural(out.moves, "move")}, ${plural(Math.max(0, after.positions - before.positions), "new position")}.${out.note ? ` ${out.note}` : ""}`,
     });
     setReview(null);
     setPhase("idle");
@@ -301,7 +324,10 @@ export const TheoryBuilder: React.FC<Props> = ({ colour, onColourChange, games, 
           <button
             key={c}
             type="button"
-            onClick={() => onColourChange?.(c)}
+            onClick={() => {
+              if (c !== colour && unsaved && !window.confirm("You have a built repertoire that is not saved yet. Switch colour anyway? It stays here until you build again, but is not saved.")) return;
+              onColourChange?.(c);
+            }}
             aria-pressed={colour === c}
             disabled={busy || (!onColourChange && colour !== c)}
             className={`px-2.5 py-1 text-xs font-semibold rounded-lg border transition cursor-pointer ${
@@ -418,8 +444,22 @@ export const TheoryBuilder: React.FC<Props> = ({ colour, onColourChange, games, 
         )}
       </div>
 
+      {!shown && savedNote && savedNote.colour === colour && (
+        <div role="status" className="flex flex-wrap items-center gap-2 text-[11px] text-emerald-200 bg-emerald-950/40 border border-emerald-500/30 rounded-lg px-3 py-2">
+          <span>{savedNote.text}</span>
+          {onPractise && (
+            <button type="button" onClick={onPractise} className="px-2 py-0.5 rounded-md bg-emerald-700 hover:bg-emerald-600 text-white font-semibold cursor-pointer">
+              Practise it in My improvement
+            </button>
+          )}
+        </div>
+      )}
+
       {shown && kept && summary && (
         <div className="flex flex-col gap-2 border-t border-[#232733] pt-3">
+          <p role="alert" className="text-[11px] text-amber-200 bg-amber-950/40 border border-amber-500/40 rounded-lg px-3 py-2">
+            <strong>Not saved yet.</strong> This is a preview: nothing is in your repertoire, and nothing can be practised, until you press &ldquo;Save as a new chapter&rdquo; below.
+          </p>
           <h4 className="text-xs font-semibold text-slate-200">
             Review: {shown.tree.family} as {colourName(colour)}
           </h4>
@@ -465,18 +505,23 @@ export const TheoryBuilder: React.FC<Props> = ({ colour, onColourChange, games, 
 /** Collapsed-by-default section: a "Build from theory" button that expands the builder inline. */
 export const TheoryBuilderSection: React.FC<Props> = (props) => {
   const { open, setOpen, sectionRef, headingRef } = useOpenRequest(() => peekOpenTheoryBuilder(), () => clearOpenTheoryBuilder());
+  const [unsaved, setUnsaved] = useState(false);
+  // Once opened it stays mounted (just hidden), so closing the section can't throw away an unsaved build.
+  const [everOpen, setEverOpen] = useState(open);
+  if (open && !everOpen) setEverOpen(true);
   return (
     <div ref={sectionRef} className="bg-[#11131a] rounded-lg border border-[#232733] scroll-mt-2">
       <button ref={headingRef} onClick={() => setOpen(!open)} aria-expanded={open} className="w-full flex items-center justify-between gap-2 p-3 text-left cursor-pointer">
         <span className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
           <Library className="w-3.5 h-3.5 text-sky-400" />
           Build from theory
+          {unsaved && <span className="text-[10px] font-semibold text-amber-300 bg-amber-950/60 border border-amber-500/40 rounded px-1.5">Not saved</span>}
         </span>
         {open ? <ChevronDown className="w-3.5 h-3.5 text-slate-500" /> : <ChevronRight className="w-3.5 h-3.5 text-slate-500" />}
       </button>
-      {open && (
-        <div className="px-3 pb-3">
-          <TheoryBuilder {...props} />
+      {(open || everOpen) && (
+        <div className="px-3 pb-3" hidden={!open}>
+          <TheoryBuilder {...props} onUnsavedChange={setUnsaved} />
         </div>
       )}
     </div>

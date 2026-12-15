@@ -30,6 +30,8 @@ interface MyGamesOpeningsProps {
   theme?: BoardTheme;
   /** Opens the Accounts panel (Lichess token). */
   onOpenAccounts?: () => void;
+  /** Open My improvement > Repertoire. */
+  onPractiseRepertoire?: () => void;
 }
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -117,7 +119,7 @@ function MoveRow({ m, onPlay, status, expected }: { m: MoveStat; onPlay: (san: s
   );
 }
 
-export const MyGamesOpenings: React.FC<MyGamesOpeningsProps> = ({ fen, color, onColorChange, onPlayMove, onLoadLine, theme, onOpenAccounts }) => {
+export const MyGamesOpenings: React.FC<MyGamesOpeningsProps> = ({ fen, color, onColorChange, onPlayMove, onLoadLine, theme, onOpenAccounts, onPractiseRepertoire }) => {
   // Built here (not in the Explorer) so the work only happens while this tab is open.
   const { games, loading } = useGames();
   const tree = useMemo(() => buildOpeningTree(games), [games]);
@@ -182,6 +184,7 @@ export const MyGamesOpenings: React.FC<MyGamesOpeningsProps> = ({ fen, color, on
         saved={stored[color]}
         onSave={(c, text) => (c === color ? handleSaveRepertoire(text) : "Switch to that colour first.")}
         onOpenAccounts={onOpenAccounts}
+        onPractise={onPractiseRepertoire}
       />
 
       {loading && <p className="text-[11px] text-slate-500">Reading your saved games…</p>}
