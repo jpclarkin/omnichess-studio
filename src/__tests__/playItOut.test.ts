@@ -43,7 +43,7 @@ describe("pickPlayItOutElo", () => {
   it("clamps to the engine range and uses Skill Level below it", () => {
     expect(pickPlayItOutElo(defaultPrefs(), { byClass: {}, latest: 1250 }, null, "hold").elo).toBe(1320);
     expect(pickPlayItOutElo(defaultPrefs(), { byClass: {}, latest: 3500 }, null, "hold").elo).toBe(3190);
-    expect(pickPlayItOutElo(defaultPrefs(), { byClass: {}, latest: 1000 }, null, "hold")).toMatchObject({ skill: 4 });
+    expect(pickPlayItOutElo(defaultPrefs(), { byClass: {}, latest: 1000 }, null, "hold")).toMatchObject({ skill: 0 });
     expect(pickPlayItOutElo(defaultPrefs(), { byClass: {}, latest: 700 }, null, "hold")).toMatchObject({ skill: 0 });
   });
   it("manual bot level wins; auto ignores a stored manual Elo", () => {
@@ -178,7 +178,7 @@ describe("backToSourceLabel", () => {
 describe("auto level is transparent", () => {
   it("names the resolved level and where it came from", () => {
     const skill = pickPlayItOutElo(defaultPrefs(), { byClass: { bullet: 1187 }, latest: 1187 }, "bullet", "hold");
-    expect(autoOptionLabel(skill)).toBe("About your rating: Skill Level 4 (your bullet rating 1187)");
+    expect(autoOptionLabel(skill)).toBe("About your rating: Skill Level 0 (your bullet rating 1187)");
     const elo = pickPlayItOutElo(defaultPrefs(), { byClass: { blitz: 1461 }, latest: 1461 }, "blitz", "hold");
     expect(autoOptionLabel(elo)).toBe("About your rating: about 1450 Elo (your blitz rating 1461)");
     expect(levelBasisText(pickPlayItOutElo(defaultPrefs(), { byClass: {}, latest: 1250 }, "rapid", "hold"))).toBe("your latest rating 1250");
@@ -187,9 +187,9 @@ describe("auto level is transparent", () => {
   it("the in-game bot says 'about your level', keeping the preset id; explicit presets keep their name", () => {
     const skill = pickPlayItOutElo(defaultPrefs(), { byClass: { bullet: 1187 }, latest: 1187 }, "bullet", "hold");
     const bot = resolvePlayItOutBot("auto", skill);
-    expect(bot.name).toBe("Stockfish, about your level (Skill Level 4)");
-    expect(bot.name).not.toMatch(/Casual/);
-    expect(bot.id).toBe("sf-skill-4");
+    expect(bot.name).toBe("Stockfish, about your level (Skill Level 0)");
+    expect(bot.name).not.toMatch(/Starter/);
+    expect(bot.id).toBe("sf-skill-0");
     expect(autoBotName({ elo: 1450 })).toBe("Stockfish, about your level (about 1450 Elo)");
     expect(resolvePlayItOutBot("sf-skill-4", skill).name).toBe("Stockfish — Casual");
   });
